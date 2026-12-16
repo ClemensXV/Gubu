@@ -225,6 +225,13 @@ public final class TextPreviewView: NSView {
             statusLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: isCompact ? -4 : -7)
         ]
         imageView.imageScaling = .scaleProportionallyDown
+        // The picture adapts to the preview, never the other way round: an
+        // image view otherwise asks for its full pixel size and pushes the
+        // dividers and the window around.
+        for orientation in [NSLayoutConstraint.Orientation.horizontal, .vertical] {
+            imageView.setContentCompressionResistancePriority(.init(1), for: orientation)
+            imageView.setContentHuggingPriority(.init(1), for: orientation)
+        }
         imageView.imageAlignment = .alignCenter
         imageView.isEditable = false
         imageView.animates = true

@@ -282,6 +282,11 @@ Like OpenLift, Hippo is an independent, clean-room implementation. It
 contains no decompiled code, resources, icons, localizations or branding
 from any commercial product.
 
+## Ideas and feature requests
+
+Missing something? Hippo is under active development, and ideas and feature
+requests are welcome: open an issue and describe what you would like to do.
+
 ## Use at your own risk
 
 Hippo moves, copies, syncs and deletes files. It is careful (staging names,
