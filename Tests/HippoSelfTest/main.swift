@@ -1476,6 +1476,45 @@ do {
     try? FileManager.default.removeItem(at: root)
 }
 
+// MARK: - File comparison
+
+do {
+    let same = FileComparison.rows(left: ["a", "b"], right: ["a", "b"])
+    check(same.allSatisfy { $0.kind == .same } && same.count == 2, "identical lines compare as same")
+
+    let edited = FileComparison.rows(left: ["a", "b", "c"], right: ["a", "B", "c"])
+    check(edited.map(\.kind) == [.same, .changed, .same], "an edited line is shown as changed")
+    check(edited[1].leftText == "b" && edited[1].rightText == "B", "changed rows pair the old and new line")
+
+    let added = FileComparison.rows(left: ["a", "c"], right: ["a", "b", "c"])
+    check(added.map(\.kind) == [.same, .added, .same], "an inserted line is shown as added")
+    check(added[1].leftNumber == nil && added[1].rightNumber == 2, "added rows only have a right line number")
+
+    let removed = FileComparison.rows(left: ["a", "b", "c", "d"], right: ["a", "d"])
+    check(removed.map(\.kind) == [.same, .removed, .removed, .same], "deleted lines are shown as removed")
+    check(FileComparison.summarize(removed).removed == 2, "the summary counts removed lines")
+
+    let empty = FileComparison.rows(left: [], right: ["x"])
+    check(empty.map(\.kind) == [.added], "comparing against an empty file adds every line")
+    check(FileComparison.lines(of: "a\r\nb\n") == ["a", "b"], "lines split on any line ending")
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-file-compare-\(UUID().uuidString)", isDirectory: true)
+    try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let one = root.appendingPathComponent("one.txt")
+    let two = root.appendingPathComponent("two.txt")
+    let blob = root.appendingPathComponent("blob.bin")
+    try? Data("hello\nworld\n".utf8).write(to: one)
+    try? Data("hello\nthere\n".utf8).write(to: two)
+    try? Data([0, 1, 2, 3]).write(to: blob)
+    if case .text(_, let summary)? = try? FileComparison.compare(left: one, right: two) {
+        check(summary.changed == 1 && !summary.isIdentical, "text files are diffed line by line")
+    } else {
+        check(false, "text files are diffed line by line")
+    }
+    check((try? FileComparison.compare(left: blob, right: blob)) == .binary(identical: true, leftSize: 4, rightSize: 4), "binary files are compared byte for byte")
+    try? FileManager.default.removeItem(at: root)
+}
+
 // MARK: - Summary
 
 print("")

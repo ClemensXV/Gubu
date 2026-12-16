@@ -23,6 +23,7 @@ public final class MainWindowController: NSWindowController {
     private var searchWindowController: AdvancedSearchWindowController?
     private var remoteConnectionController: RemoteConnectionWindowController?
     private var folderCompareController: FolderCompareWindowController?
+    private var fileCompareController: FileCompareWindowController?
     private let bookmarkStore = RemoteBookmarkStore()
     private let themeStore = ThemeStore.shared
     private let listTextSizeStore = ListTextSizeStore.shared
@@ -606,6 +607,38 @@ public final class MainWindowController: NSWindowController {
             folderCompareController = controller
         }
         folderCompareController?.present(left: left, right: right)
+    }
+
+    /// The two files Compare Files works on: two files selected in the active
+    /// pane, or one file selected in each pane (left pane's file on the left).
+    private var filesToCompare: (left: URL, right: URL)? {
+        func localFiles(_ pane: BrowserPaneViewController) -> [URL] {
+            guard !pane.model.isRemote, !pane.model.isArchive else { return [] }
+            return pane.selectedItems.filter { !$0.isDirectory }.map(\.url)
+        }
+        let active = localFiles(activePane)
+        if active.count == 2, activePane.selectedItems.count == 2 {
+            return (active[0], active[1])
+        }
+        let left = localFiles(leftTabs.activePane)
+        let right = localFiles(rightTabs.activePane)
+        if left.count == 1, right.count == 1,
+           leftTabs.activePane.selectedItems.count == 1,
+           rightTabs.activePane.selectedItems.count == 1 {
+            return (left[0], right[0])
+        }
+        return nil
+    }
+
+    @objc func compareFiles(_ sender: Any?) {
+        guard let files = filesToCompare else {
+            NSSound.beep()
+            return
+        }
+        if fileCompareController == nil {
+            fileCompareController = FileCompareWindowController()
+        }
+        fileCompareController?.present(left: files.left, right: files.right)
     }
 
     // MARK: - Archives
@@ -1311,6 +1344,8 @@ extension MainWindowController: NSMenuItemValidation {
             return activePane.model.isRemote
                 && !otherPane.model.isRemote
                 && !activePane.selectedItems.isEmpty
+        case #selector(compareFiles(_:)):
+            return filesToCompare != nil
         case #selector(compareFolders(_:)):
             return !activePane.model.isRemote
                 && !otherPane.model.isRemote

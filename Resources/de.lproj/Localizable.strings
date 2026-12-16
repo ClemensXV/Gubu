@@ -547,3 +547,16 @@
 "macOS keeps the Finder favorites in a protected folder. Turn on Hippo under System Settings → Privacy & Security → Full Disk Access, restart Hippo, then try again." = "macOS speichert die Finder-Favoriten in einem geschützten Ordner. Hippo unter Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff aktivieren, Hippo neu starten und den Import erneut ausführen.";
 "Nothing to import" = "Nichts zu importieren";
 "The list was not found or its format has changed in this version of macOS." = "Die Liste wurde nicht gefunden oder ihr Format hat sich in dieser macOS-Version geändert.";
+"%1$@ ↔ %2$@" = "%1$@ ↔ %2$@";
+"%1$ld changed, %2$ld only left, %3$ld only right" = "%1$ld geändert, %2$ld nur links, %3$ld nur rechts";
+"Compare Files" = "Dateien vergleichen";
+"Compare Files…" = "Dateien vergleichen …";
+"Compare two selected files line by line: two files in one pane, or one file in each pane" = "Zwei ausgewählte Dateien zeilenweise vergleichen: zwei Dateien in einem Bereich oder je eine Datei pro Bereich";
+"Jump to the next difference" = "Zum nächsten Unterschied springen";
+"Jump to the previous difference" = "Zum vorherigen Unterschied springen";
+"Next Difference" = "Nächster Unterschied";
+"Previous Difference" = "Vorheriger Unterschied";
+"Read both files again and compare them" = "Beide Dateien neu einlesen und vergleichen";
+"The files are identical." = "Die Dateien sind identisch.";
+"The files are not text. Their contents are identical (%@)." = "Die Dateien sind keine Textdateien. Ihr Inhalt ist identisch (%@).";
+"The files are not text. Their contents differ (%@)." = "Die Dateien sind keine Textdateien. Ihr Inhalt unterscheidet sich (%@).";
