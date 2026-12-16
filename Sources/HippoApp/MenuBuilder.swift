@@ -62,6 +62,8 @@ public enum MenuBuilder {
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("New Folder", comment: "File menu item"), #selector(MainWindowController.newFolder(_:)), "n", [.command, .shift], target))
         menu.addItem(makeItem(NSLocalizedString("Rename…", comment: "File menu item"), #selector(MainWindowController.renameSelection(_:)), "\r", [], target))
+        menu.addItem(makeItem(NSLocalizedString("New Folder with Selection", comment: "File menu item"), #selector(MainWindowController.newFolderWithSelection(_:)), "n", [.command, .control], target))
+        menu.addItem(makeItem(NSLocalizedString("Make Alias", comment: "File menu item"), #selector(MainWindowController.makeAlias(_:)), "a", [.command, .control], target))
         menu.addItem(makeItem(NSLocalizedString("Duplicate", comment: "File menu item"), #selector(MainWindowController.duplicateSelection(_:)), "d", [.command], target))
         menu.addItem(makeItem(NSLocalizedString("Batch Rename…", comment: "File menu item"), #selector(MainWindowController.batchRenameSelection(_:)), "r", [.command, .option], target))
         menu.addItem(makeItem(NSLocalizedString("Compress", comment: "File menu item"), #selector(MainWindowController.compressSelection(_:)), "", [], target))
@@ -101,6 +103,7 @@ public enum MenuBuilder {
         menu.addItem(extractItem)
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("Move to Trash", comment: "File menu item"), #selector(MainWindowController.moveToTrash(_:)), String(UnicodeScalar(NSBackspaceCharacter)!), [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Empty Trash…", comment: "File menu item"), #selector(MainWindowController.emptyTrash(_:)), String(UnicodeScalar(NSBackspaceCharacter)!), [.command, .shift], target))
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("Reveal in Finder", comment: "File menu item"), #selector(MainWindowController.revealInFinder(_:)), "r", [.command, .shift], target))
         menu.addItem(makeItem(NSLocalizedString("Open in Terminal", comment: "File menu item"), #selector(MainWindowController.openInTerminal(_:)), "t", [.command, .control], target))
@@ -123,6 +126,9 @@ public enum MenuBuilder {
         menu.addItem(makeItem(NSLocalizedString("Cut", comment: "Edit menu item"), #selector(MainWindowController.cut(_:)), "x", [.command], target))
         menu.addItem(makeItem(NSLocalizedString("Copy", comment: "Edit menu item"), #selector(MainWindowController.copy(_:)), "c", [.command], target))
         menu.addItem(makeItem(NSLocalizedString("Paste", comment: "Edit menu item"), #selector(MainWindowController.paste(_:)), "v", [.command], target))
+        let moveHere = makeItem(NSLocalizedString("Move Item Here", comment: "Edit menu item"), #selector(MainWindowController.moveItemsHere(_:)), "v", [.command, .option], target)
+        moveHere.toolTip = NSLocalizedString("Move the copied items into this folder instead of copying them", comment: "Edit menu tooltip")
+        menu.addItem(moveHere)
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("Find in Folder…", comment: "Edit menu item"), #selector(MainWindowController.find(_:)), "f", [.command], target))
         menu.addItem(makeItem(NSLocalizedString("Advanced Search…", comment: "Edit menu item"), #selector(MainWindowController.showAdvancedSearch(_:)), "f", [.command, .shift], target))
@@ -207,6 +213,17 @@ public enum MenuBuilder {
         menu.addItem(makeItem(NSLocalizedString("Forward", comment: "Go menu item"), #selector(MainWindowController.goForward(_:)), "]", [.command], target))
         menu.addItem(makeItem(NSLocalizedString("Enclosing Folder", comment: "Go menu item"), #selector(MainWindowController.goUp(_:)), String(UnicodeScalar(NSUpArrowFunctionKey)!), [.command], target))
         menu.addItem(makeItem(NSLocalizedString("Home", comment: "Go menu item"), #selector(MainWindowController.goHome(_:)), "h", [.command, .shift], target))
+        menu.addItem(.separator())
+        for (title, key, keyEquivalent, modifiers) in [
+            (NSLocalizedString("Desktop", comment: "Go menu item"), "desktop", "d", NSEvent.ModifierFlags([.command, .shift])),
+            (NSLocalizedString("Documents", comment: "Go menu item"), "documents", "o", [.command, .shift]),
+            (NSLocalizedString("Downloads", comment: "Go menu item"), "downloads", "l", [.command, .option]),
+            (NSLocalizedString("Applications", comment: "Go menu item"), "applications", "a", [.command, .shift]),
+            (NSLocalizedString("Utilities", comment: "Go menu item"), "utilities", "u", [.command, .shift]),
+            (NSLocalizedString("iCloud Drive", comment: "Go menu item"), "icloud", "i", [.command, .shift])
+        ] {
+            menu.addItem(makeItem(title, #selector(MainWindowController.goToStandardFolder(_:)), keyEquivalent, modifiers, target, represented: key))
+        }
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("Go to Folder…", comment: "Go menu item"), #selector(MainWindowController.goToFolder(_:)), "g", [.command, .shift], target))
         menu.addItem(.separator())

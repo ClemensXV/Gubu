@@ -682,3 +682,14 @@
 "Plain Text" = "Reiner Text";
 "Language for syntax colors" = "Sprache für die Syntaxfarben";
 "Copy Path of “%@”" = "Pfad von „%@“ kopieren";
+"Utilities" = "Dienstprogramme";
+"iCloud Drive" = "iCloud Drive";
+"New Folder with Selection" = "Neuer Ordner mit Auswahl";
+"New Folder With Items" = "Neuer Ordner mit Objekten";
+"Make Alias" = "Alias erzeugen";
+"Move Item Here" = "Objekt hierher bewegen";
+"Move the copied items into this folder instead of copying them" = "Die kopierten Objekte in diesen Ordner bewegen statt sie zu kopieren";
+"Empty Trash…" = "Papierkorb entleeren …";
+"Empty Trash" = "Papierkorb entleeren";
+"Are you sure you want to permanently erase the items in the Trash?" = "Möchtest du die Objekte im Papierkorb wirklich endgültig löschen?";
+"You can't undo this action." = "Dieser Vorgang kann nicht widerrufen werden.";

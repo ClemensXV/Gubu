@@ -346,6 +346,7 @@ public final class BrowserPaneViewController: NSViewController {
         collectionView.menu = makeContextMenu()
         collectionView.onActivate = { [weak self] in self?.activate() }
         collectionView.onQuickLook = { [weak self] in self?.performQuickLook() }
+        collectionView.onOpen = { [weak self] in self?.openSelection() }
 
         let doubleClick = NSClickGestureRecognizer(
             target: self,
@@ -378,6 +379,7 @@ public final class BrowserPaneViewController: NSViewController {
         tableView.delegate = self
         tableView.onActivate = { [weak self] in self?.activate() }
         tableView.onQuickLook = { [weak self] in self?.performQuickLook() }
+        tableView.onOpen = { [weak self] in self?.openSelection() }
         tableView.target = self
         tableView.doubleAction = #selector(tableDoubleClicked(_:))
         tableView.menu = makeContextMenu()
@@ -2424,6 +2426,53 @@ public final class BrowserPaneViewController: NSViewController {
         }
     }
 
+    /// ⌥⌘V: moves the copied items here, whether they were copied or cut.
+    @objc public func pasteMoving(_ sender: Any?) {
+        guard !model.isSearchResults, !model.isRemote, !model.isArchive else { NSSound.beep(); return }
+        let clipboard = FileClipboard.shared
+        let destination = model.directory
+        let sources = clipboard.urls.filter { $0.deletingLastPathComponent().standardizedFileURL != destination.standardizedFileURL }
+        guard !sources.isEmpty else { return }
+        transfer(sources: sources, to: destination, kind: .move) { outcome in
+            if !outcome.transferred.isEmpty, clipboard.isCut { clipboard.consumeCut() }
+        }
+    }
+
+    /// ⌃⌘A: an alias of each selected item, next to it.
+    public func makeAliasesOfSelection() {
+        guard !model.isRemote, !model.isArchive, !model.isSearchResults else { NSSound.beep(); return }
+        let urls = selectedItems.map(\.url)
+        guard !urls.isEmpty else { return }
+        do {
+            let made = try DropRules.makeAliases(for: urls, in: model.directory)
+            if !made.isEmpty {
+                onOperation?(FileOperationRecord(kind: .copy, pairs: zip(urls, made).map { .init(source: $0, target: $1) }))
+            }
+        } catch {
+            present(error: error)
+        }
+        model.reload()
+    }
+
+    /// ⌃⌘N: a new folder holding the selected items, as in Finder.
+    public func newFolderWithSelection() {
+        guard !model.isRemote, !model.isArchive, !model.isSearchResults else { NSSound.beep(); return }
+        let urls = selectedItems.map(\.url)
+        guard !urls.isEmpty else { return }
+        let name = NSLocalizedString("New Folder With Items", comment: "Name of a folder made from the selection")
+        let folder = ArchiveExtractor.uniqueURL(model.directory.appendingPathComponent(name, isDirectory: true))
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        } catch {
+            present(error: error)
+            return
+        }
+        onOperation?(FileOperationRecord(kind: .createDirectory, pairs: [.init(source: folder, target: folder)]))
+        transfer(sources: urls, to: folder, kind: .move) { [weak self] _ in
+            self?.model.reload()
+        }
+    }
+
     private func presentMessage(title: String, message: String) {
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -2583,7 +2632,15 @@ private final class ActivatingTableView: NSTableView {
         super.mouseDown(with: event)
     }
 
+    var onOpen: (() -> Void)?
+
     override func keyDown(with event: NSEvent) {
+        // ⌘↓ opens the selection, as in Finder.
+        if event.keyCode == 125, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function]) == .command,
+           let onOpen {
+            onOpen()
+            return
+        }
         // Space is Quick Look, as in Finder. Only without modifiers, so it
         // still reaches type-select when one is held.
         if event.keyCode == 49,
@@ -2603,6 +2660,7 @@ private final class ActivatingTableView: NSTableView {
 private final class BrowserCollectionView: NSCollectionView {
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
+    var onOpen: (() -> Void)?
 
     override func mouseDown(with event: NSEvent) {
         onActivate?()
@@ -2610,6 +2668,11 @@ private final class BrowserCollectionView: NSCollectionView {
     }
 
     override func keyDown(with event: NSEvent) {
+        if event.keyCode == 125, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function]) == .command,
+           let onOpen {
+            onOpen()
+            return
+        }
         if event.keyCode == 49,
            event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
            let onQuickLook {

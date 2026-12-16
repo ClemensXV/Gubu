@@ -1529,6 +1529,58 @@ public final class MainWindowController: NSWindowController {
         activePane.model.goForward()
     }
 
+    /// Go menu: Finder's standard places (Desktop, Documents, …).
+    @objc public func goToStandardFolder(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        let manager = FileManager.default
+        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        let url: URL?
+        switch key {
+        case "desktop": url = manager.urls(for: .desktopDirectory, in: .userDomainMask).first
+        case "documents": url = manager.urls(for: .documentDirectory, in: .userDomainMask).first
+        case "downloads": url = manager.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        case "applications": url = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        case "utilities":
+            let system = URL(fileURLWithPath: "/System/Applications/Utilities", isDirectory: true)
+            url = manager.fileExists(atPath: system.path) ? system : URL(fileURLWithPath: "/Applications/Utilities", isDirectory: true)
+        case "icloud": url = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+        default: url = nil
+        }
+        guard let url, manager.fileExists(atPath: url.path) else { NSSound.beep(); return }
+        if activePane.model.isSearchResults || activePane.model.isRemote || activePane.model.isArchive {
+            activeTabs.newTab(at: url)
+        } else {
+            activePane.model.navigate(to: url)
+        }
+    }
+
+    @objc public func moveItemsHere(_ sender: Any?) { activePane.pasteMoving(sender) }
+
+    @objc public func makeAlias(_ sender: Any?) { activePane.makeAliasesOfSelection() }
+
+    @objc public func newFolderWithSelection(_ sender: Any?) { activePane.newFolderWithSelection() }
+
+    /// ⇧⌘⌫: empties the user's Trash after asking, as Finder does.
+    @objc public func emptyTrash(_ sender: Any?) {
+        let manager = FileManager.default
+        guard let trash = manager.urls(for: .trashDirectory, in: .userDomainMask).first else { return }
+        let items = (try? manager.contentsOfDirectory(at: trash, includingPropertiesForKeys: nil)) ?? []
+        guard !items.isEmpty else { NSSound.beep(); return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = NSLocalizedString("Are you sure you want to permanently erase the items in the Trash?", comment: "Empty Trash alert title")
+        alert.informativeText = NSLocalizedString("You can't undo this action.", comment: "Empty Trash alert text")
+        alert.addButton(withTitle: NSLocalizedString("Empty Trash", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        var failed: Error?
+        for item in items {
+            do { try manager.removeItem(at: item) } catch { failed = failed ?? error }
+        }
+        if let failed { NSAlert(error: failed).runModal() }
+        allPanes.forEach { $0.model.reload() }
+    }
+
     @objc public func goUp(_ sender: Any?) {
         guard !activePane.model.isSearchResults else { return }
         activePane.model.goUp()
