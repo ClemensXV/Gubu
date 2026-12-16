@@ -1712,6 +1712,43 @@ do {
     check(false, "drop rules test threw \(error)")
 }
 
+
+// MARK: - Favorites editing
+do {
+    let roots = Favorite.defaults
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-fav-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+    let added = FavoritesEditing.add([tmp], at: 1, in: roots)
+    let children = added[0].children ?? []
+    check(children.count == 6 && children[1].path == tmp.standardizedFileURL.path, "a dropped folder becomes a favorite at the drop position")
+    let again = FavoritesEditing.add([tmp], at: 0, in: added)
+    check(again[0].children?.count == 6 && again[0].children?[0].path == tmp.standardizedFileURL.path, "dropping an existing favorite moves it instead of adding it twice")
+    let firstID = children[0].id
+    let moved = FavoritesEditing.move(firstID, to: 3, in: added)
+    check(moved[0].children?[2].id == firstID, "moving a favorite down lands before the drop gap")
+    let removed = FavoritesEditing.remove(children[1].id, in: added)
+    check(removed[0].children?.count == 5 && !(removed[0].children?.contains { $0.path == tmp.standardizedFileURL.path } ?? true), "removing a favorite takes it out of the sidebar")
+    try? FileManager.default.removeItem(at: tmp)
+} catch {
+    check(false, "favorites editing test threw \(error)")
+}
+
+
+// MARK: - Sidebar order
+do {
+    let suite = "hippo-sidebar-test-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    let order = SidebarOrder(defaults: defaults)
+    order.sections = ["tags", "favorites"]
+    let sorted = SidebarOrder.sorted(["favorites", "locations", "network", "tags"], key: { $0 }, order: order.sections)
+    check(sorted == ["tags", "favorites", "locations", "network"], "stored sections come first in their order, new ones keep their place after them")
+    check(SidebarOrder.moving(["a", "b", "c", "d"], from: 0, to: 3) == ["b", "c", "a", "d"], "moving down lands before the drop gap")
+    check(SidebarOrder.moving(["a", "b", "c", "d"], from: 3, to: 1) == ["a", "d", "b", "c"], "moving up lands at the drop gap")
+    order.setItems(["/Volumes/B", "/"], in: "locations")
+    check(SidebarOrder.sorted(["/", "/Volumes/A", "/Volumes/B"], key: { $0 }, order: order.items(in: "locations")) == ["/Volumes/B", "/", "/Volumes/A"], "a section's items follow their saved order")
+    defaults.removePersistentDomain(forName: suite)
+}
+
 // MARK: - Summary
 
 print("")

@@ -78,7 +78,7 @@ public extension Favorite {
     ///
     /// IDs are fixed so the tree compares equal across calls and the outline
     /// view can keep expansion state between reloads.
-    static var defaults: [Favorite] {
+    public static var defaults: [Favorite] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         func id(_ value: String) -> UUID { UUID(uuidString: value)! }
 

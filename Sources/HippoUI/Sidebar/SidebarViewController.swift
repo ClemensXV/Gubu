@@ -1,6 +1,12 @@
 import AppKit
 import HippoCore
 
+extension NSPasteboard.PasteboardType {
+    /// A sidebar row being reordered: "section|<key>" or
+    /// "item|<section key>|<item key>".
+    static let hippoFavorite = NSPasteboard.PasteboardType("dev.hippo.favorite")
+}
+
 /// Sidebar showing favorites, groups and locations.
 @MainActor
 public final class SidebarViewController: NSViewController {
@@ -43,6 +49,21 @@ public final class SidebarViewController: NSViewController {
         outlineView.dataSource = self
         outlineView.delegate = self
         outlineView.floatsGroupRows = false
+        outlineView.registerForDraggedTypes([.fileURL, .hippoFavorite])
+        outlineView.setDraggingSourceOperationMask(.move, forLocal: true)
+        outlineView.setDraggingSourceOperationMask([], forLocal: false)
+        outlineView.draggingDestinationFeedbackStyle = .sourceList
+
+        let menu = NSMenu()
+        let remove = NSMenuItem(
+            title: NSLocalizedString("Remove from Sidebar", comment: "Sidebar context menu item"),
+            action: #selector(removeClickedFavorite(_:)),
+            keyEquivalent: ""
+        )
+        remove.target = self
+        menu.addItem(remove)
+        menu.delegate = self
+        outlineView.menu = menu
 
         scrollView.documentView = outlineView
         scrollView.hasVerticalScroller = true
@@ -72,20 +93,45 @@ public final class SidebarViewController: NSViewController {
         }
     }
 
+    private let order = SidebarOrder()
+
     public func reloadFavorites() {
         // `.smart` groups are generated from the live system on every load.
-        var favorites = store.load().filter { $0.kind != .smart }
-        favorites.append(Self.dynamicLocations())
+        var sections: [(key: String, favorite: Favorite)] = store.load()
+            .filter { $0.kind != .smart }
+            .map { ("stored-\($0.id.uuidString)", $0) }
+        sections.append(("locations", Self.dynamicLocations()))
         if let cloudDrives = Self.dynamicCloudDrives() {
-            favorites.append(cloudDrives)
+            sections.append(("cloud", cloudDrives))
         }
         if let network = networkSection() {
-            favorites.append(network)
+            sections.append(("network", network))
         }
-        favorites.append(tagsSection())
-        roots = favorites.map(FavoriteNode.init)
+        sections.append(("tags", tagsSection()))
+
+        // The user's order: sections, then items in the built sections.
+        sections = SidebarOrder.sorted(sections, key: \.key, order: order.sections)
+        roots = sections.map { key, favorite in
+            var favorite = favorite
+            if favorite.kind == .smart, let children = favorite.children {
+                favorite.children = SidebarOrder.sorted(children, key: { self.itemKey($0, in: key) }, order: order.items(in: key))
+            }
+            let node = FavoriteNode(favorite)
+            node.key = key
+            node.children.forEach { $0.key = self.itemKey($0.favorite, in: key) }
+            return node
+        }
         outlineView.reloadData()
         roots.forEach { outlineView.expandItem($0) }
+    }
+
+    /// A stable name for a row, so its place survives relaunches even though
+    /// built rows get new ids every time.
+    private func itemKey(_ favorite: Favorite, in section: String) -> String {
+        if let tag = tagRows[favorite.id] { return "tag:" + tag.name }
+        if networkServers[favorite.id] != nil { return "server:" + favorite.name }
+        if section.hasPrefix("stored-") { return favorite.id.uuidString }
+        return favorite.path ?? favorite.name
     }
 
     /// Builds the Locations section from mounted volumes.
@@ -161,12 +207,154 @@ public final class SidebarViewController: NSViewController {
     }
 }
 
+// MARK: - Editing favorites
+
+extension SidebarViewController: NSMenuDelegate {
+    /// The Favorites group node, the only one users can edit.
+    private var favoritesGroup: FavoriteNode? {
+        roots.first { $0.isGroup }
+    }
+
+    private func isFavorite(_ node: FavoriteNode?) -> Bool {
+        guard let node, let group = favoritesGroup else { return false }
+        return group.children.contains { $0 === node }
+    }
+
+    private func clickedFavorite() -> FavoriteNode? {
+        let row = outlineView.clickedRow
+        guard row >= 0, let node = outlineView.item(atRow: row) as? FavoriteNode, isFavorite(node) else { return nil }
+        return node
+    }
+
+    public func menuNeedsUpdate(_ menu: NSMenu) {
+        // Only the user's own favorites can be removed.
+        let editable = clickedFavorite() != nil
+        menu.items.forEach { $0.isHidden = !editable }
+    }
+
+    @objc private func removeClickedFavorite(_ sender: Any?) {
+        guard let node = clickedFavorite() else { return }
+        apply(FavoritesEditing.remove(node.favorite.id, in: store.load()))
+    }
+
+    private func apply(_ favorites: [Favorite]) {
+        store.save(favorites)
+        reloadFavorites()
+    }
+
+    /// Drag payload: a section or an item in a section.
+    private enum Dragged {
+        case section(String)
+        case item(section: String, key: String)
+    }
+
+    private func dragged(_ info: NSDraggingInfo) -> Dragged? {
+        guard let text = info.draggingPasteboard.string(forType: .hippoFavorite) else { return nil }
+        let parts = text.components(separatedBy: "|")
+        if parts.count == 2, parts[0] == "section" { return .section(parts[1]) }
+        if parts.count >= 3, parts[0] == "item" {
+            return .item(section: parts[1], key: parts[2...].joined(separator: "|"))
+        }
+        return nil
+    }
+
+    private func section(of node: FavoriteNode) -> FavoriteNode? {
+        roots.first { $0 === node || $0.children.contains { $0 === node } }
+    }
+
+    public func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
+        guard let node = item as? FavoriteNode else { return nil }
+        let pasteboardItem = NSPasteboardItem()
+        if roots.contains(where: { $0 === node }) {
+            pasteboardItem.setString("section|" + node.key, forType: .hippoFavorite)
+        } else if let section = section(of: node) {
+            pasteboardItem.setString("item|\(section.key)|\(node.key)", forType: .hippoFavorite)
+        } else {
+            return nil
+        }
+        return pasteboardItem
+    }
+
+    /// Sections move among sections; items move only within their own
+    /// section; folders from a pane or Finder can be added to Favorites.
+    public func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
+        let node = item as? FavoriteNode
+        switch dragged(info) {
+        case .section:
+            var target = index
+            if let node, let owner = section(of: node), let rootIndex = roots.firstIndex(where: { $0 === owner }) {
+                // Over a section header: before it; inside a section: after it.
+                target = (node === owner && index == NSOutlineViewDropOnItemIndex) ? rootIndex : rootIndex + 1
+            } else if index < 0 {
+                return []
+            }
+            outlineView.setDropItem(nil, dropChildIndex: target)
+            return .move
+        case .item(let sectionKey, _):
+            guard let owner = roots.first(where: { $0.key == sectionKey }),
+                  let node, section(of: node) === owner else { return [] }
+            if node !== owner, let row = owner.children.firstIndex(where: { $0 === node }) {
+                outlineView.setDropItem(owner, dropChildIndex: row + 1)
+            } else if index < 0 {
+                outlineView.setDropItem(owner, dropChildIndex: owner.children.count)
+            }
+            return .move
+        case nil:
+            guard let group = favoritesGroup, !droppedFolders(info).isEmpty,
+                  let node, section(of: node) === group else { return [] }
+            if node !== group, let row = group.children.firstIndex(where: { $0 === node }) {
+                outlineView.setDropItem(group, dropChildIndex: row + 1)
+            } else if index < 0 {
+                outlineView.setDropItem(group, dropChildIndex: group.children.count)
+            }
+            return .link
+        }
+    }
+
+    public func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
+        switch dragged(info) {
+        case .section(let key):
+            let keys = roots.map(\.key)
+            guard let from = keys.firstIndex(of: key) else { return false }
+            order.sections = SidebarOrder.moving(keys, from: from, to: index)
+            reloadFavorites()
+            return true
+        case .item(let sectionKey, let key):
+            guard let owner = roots.first(where: { $0.key == sectionKey }) else { return false }
+            if owner === favoritesGroup, let id = UUID(uuidString: key) {
+                apply(FavoritesEditing.move(id, to: index, in: store.load()))
+                return true
+            }
+            let keys = owner.children.map(\.key)
+            guard let from = keys.firstIndex(of: key) else { return false }
+            order.setItems(SidebarOrder.moving(keys, from: from, to: index), in: sectionKey)
+            reloadFavorites()
+            return true
+        case nil:
+            let folders = droppedFolders(info)
+            guard !folders.isEmpty else { return false }
+            apply(FavoritesEditing.add(folders, at: index < 0 ? nil : index, in: store.load()))
+            return true
+        }
+    }
+
+    private func droppedFolders(_ info: NSDraggingInfo) -> [URL] {
+        let urls = (info.draggingPasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL]) ?? []
+        return urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+    }
+}
+
 // MARK: - Node wrapper
 
 @MainActor
 final class FavoriteNode: NSObject {
     let favorite: Favorite
     let children: [FavoriteNode]
+    /// Stable key used to save the sidebar order.
+    var key = ""
 
     init(_ favorite: Favorite) {
         self.favorite = favorite
