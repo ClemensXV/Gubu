@@ -95,6 +95,10 @@ Not planned yet; to be designed before any work starts.
   - Prior art: Windows Explorer AI actions / Copilot, Google Drive with Gemini,
     Cmdr (macOS), Nextcloud Assistant.
 
+- Hippo button in the bottom-left corner: clicking the hippo icon opens a
+  menu with the special features (Compare Files, Compare Folders, preview
+  on/off). Unsure whether it is needed.
+
 ## Engineering notes
 
 - The `FileProvider` boundary is the contract that keeps remote support from
