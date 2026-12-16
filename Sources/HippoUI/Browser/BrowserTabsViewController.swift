@@ -102,6 +102,7 @@ public final class BrowserTabsViewController: NSViewController {
             }
         }
         tabBar.onMoveTab = { [weak self] from, to in self?.moveTab(from: from, to: to) }
+        tabBar.onTabMenu = { [weak self] index in self?.tabMenu(for: index) }
         root.addSubview(tabBar)
 
         // The pane on top, and below it an optional preview of the selected file.
@@ -341,6 +342,62 @@ public final class BrowserTabsViewController: NSViewController {
         panes.insert(makePane(model: model), at: index)
         activeIndex = index
         showActivePane()
+    }
+
+    // MARK: - Tab context menu
+
+    /// Asks the window to copy a tab to the other side.
+    public var onCopyTabToOtherSide: ((Int) -> Void)?
+
+    private func tabMenu(for index: Int) -> NSMenu? {
+        guard index >= 0, index < panes.count else { return nil }
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector, enabled: Bool = true) {
+            let item = NSMenuItem(title: title, action: enabled ? action : nil, keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            menu.addItem(item)
+        }
+        add(NSLocalizedString("Duplicate Tab", comment: "Tab context menu"), #selector(duplicateTabFromMenu(_:)))
+        add(NSLocalizedString("Copy Tab to Other Side", comment: "Tab context menu"), #selector(copyTabToOtherSideFromMenu(_:)))
+        menu.addItem(.separator())
+        add(NSLocalizedString("Close Other Tabs", comment: "Tab context menu"), #selector(closeOtherTabsFromMenu(_:)), enabled: panes.count > 1)
+        add(NSLocalizedString("Close Tabs to the Right", comment: "Tab context menu"), #selector(closeTabsToRightFromMenu(_:)), enabled: index < panes.count - 1)
+        menu.addItem(.separator())
+        let model = panes[index].model
+        let local = !model.isRemote && !model.isArchive && !model.isSearchResults
+        add(NSLocalizedString("Show in Finder", comment: "Tab context menu"), #selector(showTabInFinderFromMenu(_:)), enabled: local)
+        return menu
+    }
+
+    @objc private func duplicateTabFromMenu(_ sender: NSMenuItem) {
+        guard let model = copyOfTab(sender.tag) else { return }
+        attachTab(model, at: sender.tag + 1)
+    }
+
+    @objc private func copyTabToOtherSideFromMenu(_ sender: NSMenuItem) {
+        onCopyTabToOtherSide?(sender.tag)
+    }
+
+    @objc private func closeOtherTabsFromMenu(_ sender: NSMenuItem) {
+        let keep = sender.tag
+        guard keep >= 0, keep < panes.count else { return }
+        for index in stride(from: panes.count - 1, through: 0, by: -1) where index != keep {
+            closeTab(index)
+        }
+    }
+
+    @objc private func closeTabsToRightFromMenu(_ sender: NSMenuItem) {
+        let keep = sender.tag
+        guard keep >= 0 else { return }
+        for index in stride(from: panes.count - 1, to: keep, by: -1) {
+            closeTab(index)
+        }
+    }
+
+    @objc private func showTabInFinderFromMenu(_ sender: NSMenuItem) {
+        guard sender.tag >= 0, sender.tag < panes.count else { return }
+        NSWorkspace.shared.open(panes[sender.tag].model.directory)
     }
 
     public func closeActiveTab() {

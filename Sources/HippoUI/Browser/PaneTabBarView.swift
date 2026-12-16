@@ -11,6 +11,8 @@ final class TabItemView: NSView, NSDraggingSource {
     let index: Int
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
+    /// The right-click menu for this tab.
+    var onMenu: ((Int) -> NSMenu?)?
     /// Identifies the tab bar the tab belongs to, for drags to the other side.
     var barIdentifier = ""
     private var mouseDownPoint: NSPoint?
@@ -108,6 +110,10 @@ final class TabItemView: NSView, NSDraggingSource {
         beginDraggingSession(with: [draggingItem], event: event, source: self)
     }
 
+    override func menu(for event: NSEvent) -> NSMenu? {
+        onMenu?(index)
+    }
+
     override func mouseUp(with event: NSEvent) {
         mouseDownPoint = nil
     }
@@ -151,6 +157,8 @@ final class TabItemView: NSView, NSDraggingSource {
 public final class PaneTabBarView: NSView {
     public var onSelect: ((Int) -> Void)?
     public var onClose: ((Int) -> Void)?
+    /// Builds the right-click menu of the tab at an index.
+    public var onTabMenu: ((Int) -> NSMenu?)?
     public var onNew: (() -> Void)?
     /// A tab from the other side was dropped here: (its bar id, its index,
     /// where to insert it).
@@ -282,6 +290,7 @@ public final class PaneTabBarView: NSView {
             tab.toolTip = title + "\n" + NSLocalizedString("Drag to the other side to move this tab there", comment: "Tab tooltip")
             tab.onSelect = { [weak self] index in self?.onSelect?(index) }
             tab.onClose = { [weak self] index in self?.onClose?(index) }
+            tab.onMenu = { [weak self] index in self?.onTabMenu?(index) }
             tab.setSelected(index == activeIndex)
             stack.addArrangedSubview(tab)
         }

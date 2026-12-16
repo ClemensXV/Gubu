@@ -664,3 +664,8 @@
 "Loading 3D model…" = "3D-Modell wird geladen …";
 "This 3D model can't be shown." = "Dieses 3D-Modell kann nicht angezeigt werden.";
 "%@ triangles" = "%@ Dreiecke";
+"Duplicate Tab" = "Tab duplizieren";
+"Copy Tab to Other Side" = "Tab auf die andere Seite kopieren";
+"Close Other Tabs" = "Andere Tabs schließen";
+"Close Tabs to the Right" = "Tabs rechts davon schließen";
+"Show in Finder" = "Im Finder zeigen";

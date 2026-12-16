@@ -266,6 +266,8 @@ public final class BrowserPaneViewController: NSViewController {
         pathControl.action = #selector(pathControlClicked(_:))
         pathControl.translatesAutoresizingMaskIntoConstraints = false
         pathControl.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        // Long paths shorten in the middle instead of keeping the window wide.
+        pathControl.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         pathControl.onEditRequest = { [weak self] in self?.beginPathEditing() }
         pathControl.toolTip = NSLocalizedString("Click a folder to open it, or click the current folder to type a path", comment: "Tooltip of the path bar")
 
@@ -281,6 +283,7 @@ public final class BrowserPaneViewController: NSViewController {
         remotePathLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         remotePathLabel.textColor = .secondaryLabelColor
         remotePathLabel.lineBreakMode = .byTruncatingMiddle
+        remotePathLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         remotePathLabel.isHidden = true
         remotePathLabel.translatesAutoresizingMaskIntoConstraints = false
     }
