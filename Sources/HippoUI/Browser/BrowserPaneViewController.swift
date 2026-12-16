@@ -2635,6 +2635,9 @@ private final class ActivatingTableView: NSTableView {
     var onOpen: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {
+        // A key the user gave a menu command (⌥J, ⌃R, F5 …) must reach the
+        // menu before type-select turns it into a letter.
+        if MenuKeyRouting.performMenuKey(event) { return }
         // ⌘↓ opens the selection, as in Finder.
         if event.keyCode == 125, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function]) == .command,
            let onOpen {
@@ -2653,6 +2656,19 @@ private final class ActivatingTableView: NSTableView {
     }
 }
 
+/// Sends keys with ⌥ or ⌃ (and F-keys) to the menu first. AppKit only
+/// offers ⌘ keys to the menu before the focused view, so otherwise the
+/// list would use ⌥J as type-select.
+@MainActor
+enum MenuKeyRouting {
+    static func performMenuKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .control])
+        let isFunctionKey = (event.charactersIgnoringModifiers?.unicodeScalars.first?.value).map { (0xF704...0xF70F).contains($0) } ?? false
+        guard !flags.isEmpty || isFunctionKey, !flags.contains(.command) else { return false }
+        return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+    }
+}
+
 // MARK: - Icon view
 
 /// Collection view that reports activation, open-on-double-click and Space
@@ -2668,6 +2684,7 @@ private final class BrowserCollectionView: NSCollectionView {
     }
 
     override func keyDown(with event: NSEvent) {
+        if MenuKeyRouting.performMenuKey(event) { return }
         if event.keyCode == 125, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function]) == .command,
            let onOpen {
             onOpen()
