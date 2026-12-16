@@ -1557,6 +1557,47 @@ do {
     check(!TextPreview.isMarkdown(URL(fileURLWithPath: "/x/notes.txt")), "txt is not markdown")
 }
 
+
+// MARK: - Folder sync plan
+do {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-syncplan-\(UUID().uuidString)")
+    let left = base.appendingPathComponent("L"), right = base.appendingPathComponent("R")
+    for d in [left, right, left.appendingPathComponent("sub"), right.appendingPathComponent("extra")] {
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+    }
+    func write(_ text: String, _ url: URL, age: TimeInterval) throws {
+        try Data(text.utf8).write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: url.path)
+    }
+    try write("new", left.appendingPathComponent("leftnew.txt"), age: 10)
+    try write("nested", left.appendingPathComponent("sub/n.txt"), age: 10)
+    try write("newer left", left.appendingPathComponent("a.txt"), age: 10)
+    try write("older right", right.appendingPathComponent("a.txt"), age: 1000)
+    try write("older left", left.appendingPathComponent("b.txt"), age: 1000)
+    try write("newer right", right.appendingPathComponent("b.txt"), age: 10)
+    try write("x", right.appendingPathComponent("extra/x.txt"), age: 10)
+    try write("only right", right.appendingPathComponent("r.txt"), age: 10)
+
+    let compared = try FolderComparator().compare(left: left, right: right)
+    let update = FolderSyncPlan(result: compared, mode: .updateRight)
+    check(update.copyCount == 3, "update right copies left-only folder, nested file and file")
+    check(update.replaceCount == 1 && update.skipped.count == 1, "update right replaces only the older right file")
+    check(update.trashCount == 0, "update right never removes anything")
+    let both = FolderSyncPlan(result: compared, mode: .bothWays)
+    check(both.replaceCount == 2 && both.copyCount == 6, "both ways: newer wins and new items go both directions")
+    let mirror = FolderSyncPlan(result: compared, mode: .mirrorRight)
+    check(mirror.trashCount == 2, "mirror trashes only the outermost extra folder and the extra file")
+    check(mirror.replaceCount == 2, "mirror replaces every different file")
+
+    let synced = FolderSync().run(mirror, leftRoot: left, rightRoot: right)
+    check(synced.failures.isEmpty, "mirror sync runs without failures")
+    let after = try FolderComparator().compare(left: left, right: right)
+    check(after.entries.isEmpty, "after mirroring both folders are identical")
+    try? FileManager.default.removeItem(at: base)
+} catch {
+    check(false, "folder sync plan test threw \(error)")
+}
+
 // MARK: - Summary
 
 print("")

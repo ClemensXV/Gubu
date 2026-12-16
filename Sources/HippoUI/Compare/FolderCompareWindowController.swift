@@ -13,6 +13,7 @@ public final class FolderCompareWindowController: NSWindowController {
     private let copyRightButton = NSButton(title: NSLocalizedString("Copy → Right", comment: "Folder compare button"), target: nil, action: nil)
     private let copyLeftButton = NSButton(title: NSLocalizedString("Copy ← Left", comment: "Folder compare button"), target: nil, action: nil)
     private let rescanButton = NSButton(title: NSLocalizedString("Rescan", comment: "Folder compare button"), target: nil, action: nil)
+    private let syncButton = NSPopUpButton(frame: .zero, pullsDown: true)
 
     private var leftRoot = URL(fileURLWithPath: "/")
     private var rightRoot = URL(fileURLWithPath: "/")
@@ -94,6 +95,7 @@ public final class FolderCompareWindowController: NSWindowController {
         }
         copyRightButton.isEnabled = false
         copyLeftButton.isEnabled = false
+        syncButton.isEnabled = false
         copyRightButton.toolTip = NSLocalizedString(
             "Copy the selected items from the left folder to the right folder",
             comment: "Tooltip"
@@ -122,8 +124,10 @@ public final class FolderCompareWindowController: NSWindowController {
             rescanButton,
             copyLeftButton,
             copyRightButton,
+            syncButton,
             closeButton
         ])
+        configureSyncButton()
         footer.orientation = .horizontal
         footer.spacing = 8
         footer.translatesAutoresizingMaskIntoConstraints = false
@@ -140,6 +144,100 @@ public final class FolderCompareWindowController: NSWindowController {
             footer.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
             footer.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -10)
         ])
+    }
+
+    private func configureSyncButton() {
+        syncButton.removeAllItems()
+        syncButton.addItem(withTitle: NSLocalizedString("Sync…", comment: "Folder compare button"))
+        for (index, mode) in FolderSyncPlan.Mode.allCases.enumerated() {
+            if index == 2 || index == 3 { syncButton.menu?.addItem(.separator()) }
+            let item = NSMenuItem(title: mode.title, action: #selector(syncChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = mode.rawValue
+            item.toolTip = mode.explanation
+            syncButton.menu?.addItem(item)
+        }
+        syncButton.bezelStyle = .rounded
+        syncButton.isEnabled = false
+        syncButton.toolTip = NSLocalizedString("Bring both folders up to date: choose a direction, see what will happen and confirm", comment: "Tooltip")
+    }
+
+    @objc private func syncChosen(_ sender: NSMenuItem) {
+        guard !isBusy, let result,
+              let raw = sender.representedObject as? String,
+              let mode = FolderSyncPlan.Mode(rawValue: raw) else { return }
+        let plan = FolderSyncPlan(result: result, mode: mode)
+
+        let alert = NSAlert()
+        alert.messageText = mode.title
+        var lines = [mode.explanation, ""]
+        if plan.steps.isEmpty {
+            lines.append(NSLocalizedString("There is nothing to do in this direction.", comment: "Folder sync confirmation"))
+        } else {
+            if plan.copyCount > 0 {
+                lines.append(String(format: NSLocalizedString("• %ld new items are copied", comment: "Folder sync confirmation; count"), plan.copyCount))
+            }
+            if plan.replaceCount > 0 {
+                lines.append(String(format: NSLocalizedString("• %ld files are replaced (the old versions go to the Trash)", comment: "Folder sync confirmation; count"), plan.replaceCount))
+            }
+            if plan.trashCount > 0 {
+                lines.append(String(format: NSLocalizedString("• %ld items are moved to the Trash", comment: "Folder sync confirmation; count"), plan.trashCount))
+            }
+        }
+        if !plan.skipped.isEmpty {
+            lines.append(String(format: NSLocalizedString("• %ld differences are left alone (newer on the other side, or a file against a folder)", comment: "Folder sync confirmation; count"), plan.skipped.count))
+        }
+        alert.informativeText = lines.joined(separator: "\n")
+        if plan.steps.isEmpty {
+            alert.addButton(withTitle: NSLocalizedString("OK", comment: "Alert button"))
+            alert.beginSheetModal(for: window!)
+            return
+        }
+        alert.alertStyle = plan.trashCount > 0 ? .warning : .informational
+        alert.addButton(withTitle: NSLocalizedString("Sync", comment: "Folder sync confirm button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        alert.beginSheetModal(for: window!) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            self?.run(plan)
+        }
+    }
+
+    private func run(_ plan: FolderSyncPlan) {
+        guard !isBusy else { return }
+        isBusy = true
+        updateButtons()
+        spinner.startAnimation(nil)
+        summaryLabel.stringValue = NSLocalizedString("Syncing…", comment: "Folder compare status")
+        let left = leftRoot
+        let right = rightRoot
+        let activityID = ActivityLog.shared.begin(title: plan.mode.title, detail: "\(left.lastPathComponent) ↔ \(right.lastPathComponent)")
+
+        Task { [weak self] in
+            let syncResult = await Task.detached {
+                FolderSync().run(plan, leftRoot: left, rightRoot: right)
+            }.value
+            guard let self else { return }
+            self.isBusy = false
+            self.spinner.stopAnimation(nil)
+            ActivityLog.shared.finish(
+                activityID,
+                status: syncResult.failures.isEmpty ? .completed : .failed,
+                message: syncResult.failures.first.map { "\($0.path): \($0.reason)" }
+            )
+            if let first = syncResult.failures.first {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = String(
+                    format: NSLocalizedString("%ld items could not be synced", comment: "Folder sync alert title; count"),
+                    syncResult.failures.count
+                )
+                alert.informativeText = "\(first.path): \(first.reason)"
+                alert.addButton(withTitle: NSLocalizedString("OK", comment: "Alert button"))
+                alert.runModal()
+            }
+            self.onReload?()
+            self.compare()
+        }
     }
 
     private func addColumn(_ identifier: String, title: String, width: CGFloat) {
@@ -163,6 +261,7 @@ public final class FolderCompareWindowController: NSWindowController {
         summaryLabel.stringValue = NSLocalizedString("Comparing…", comment: "Folder compare status")
         copyRightButton.isEnabled = false
         copyLeftButton.isEnabled = false
+        syncButton.isEnabled = false
         let left = leftRoot
         let right = rightRoot
 
@@ -217,6 +316,7 @@ public final class FolderCompareWindowController: NSWindowController {
         let selected = selectedEntries
         copyRightButton.isEnabled = !isBusy && selected.contains { $0.left != nil }
         copyLeftButton.isEnabled = !isBusy && selected.contains { $0.right != nil }
+        syncButton.isEnabled = !isBusy && !(result?.entries.isEmpty ?? true)
     }
 
     // MARK: - Sync
@@ -237,6 +337,7 @@ public final class FolderCompareWindowController: NSWindowController {
         isBusy = true
         copyRightButton.isEnabled = false
         copyLeftButton.isEnabled = false
+        syncButton.isEnabled = false
         spinner.startAnimation(nil)
         summaryLabel.stringValue = String(
             format: NSLocalizedString("Copying %ld items…", comment: "Folder compare status; item count"),

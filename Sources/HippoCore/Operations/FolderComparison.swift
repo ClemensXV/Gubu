@@ -180,6 +180,7 @@ public struct FolderComparator: Sendable {
 
 public struct FolderSyncResult: Sendable {
     public var copied: Int = 0
+    public var trashed: Int = 0
     public var failures: [(path: String, reason: String)] = []
 }
 
