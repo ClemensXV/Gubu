@@ -31,6 +31,9 @@ public final class SettingsWindowController: NSWindowController {
     private let languagePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let languageNote = NSTextField(labelWithString: "")
     private let viewerPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let terminalPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let terminalTabsButton = NSButton(checkboxWithTitle: NSLocalizedString("Open in a new tab", comment: "Settings checkbox"), target: nil, action: nil)
+    private let terminalConfirmButton = NSButton(checkboxWithTitle: NSLocalizedString("Ask before running scripts", comment: "Settings checkbox"), target: nil, action: nil)
     private let comparePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let editorLabel = NSTextField(labelWithString: "")
     private let chooseEditorButton = NSButton(title: NSLocalizedString("Choose…", comment: "Settings button: pick an editor application"), target: nil, action: nil)
@@ -261,10 +264,42 @@ public final class SettingsWindowController: NSWindowController {
         compareRow.orientation = .horizontal
         compareRow.spacing = 8
 
+        // Terminal
+        terminalPopUp.removeAllItems()
+        for app in TerminalOpener.installed() {
+            terminalPopUp.addItem(withTitle: app.name)
+            terminalPopUp.lastItem?.representedObject = app.bundleID
+            terminalPopUp.lastItem?.toolTip = app.canRunCommands
+                ? nil
+                : String(format: NSLocalizedString("%@ cannot be handed a command, so scripts run in Terminal", comment: "Settings tooltip; terminal name"), app.name)
+        }
+        terminalPopUp.selectItem(withTitle: TerminalOpener.current.name)
+        terminalPopUp.target = self
+        terminalPopUp.action = #selector(terminalChanged(_:))
+        terminalPopUp.toolTip = NSLocalizedString("The terminal app that Open in Terminal (⌃⌘T) and Run in Terminal use; only installed ones are listed", comment: "Settings tooltip")
+        terminalTabsButton.target = self
+        terminalTabsButton.action = #selector(terminalTabsChanged(_:))
+        terminalTabsButton.state = TerminalSettings.shared.opensTabs ? .on : .off
+        terminalTabsButton.toolTip = NSLocalizedString("Open folders and scripts in a new tab of iTerm's front window instead of a new window. macOS asks once whether Hippo may control iTerm.", comment: "Settings tooltip")
+        terminalTabsButton.isHidden = !TerminalOpener.current.supportsTabs
+        terminalConfirmButton.target = self
+        terminalConfirmButton.action = #selector(terminalConfirmChanged(_:))
+        terminalConfirmButton.state = TerminalSettings.shared.confirmsRun ? .on : .off
+        terminalConfirmButton.toolTip = NSLocalizedString("Show the command and ask before Run in Terminal starts a script", comment: "Settings tooltip")
+        let terminalRow = NSStackView(views: [
+            NSTextField(labelWithString: NSLocalizedString("Terminal:", comment: "Settings label")),
+            terminalPopUp,
+            terminalTabsButton
+        ])
+        terminalRow.orientation = .horizontal
+        terminalRow.spacing = 8
+
         let generalHeader = header(NSLocalizedString("General", comment: "Settings section header"))
         let generalStack = NSStackView(views: [
             languageRow,
             editorRow,
+            terminalRow,
+            terminalConfirmButton,
             viewerRow,
             compareRow,
             showHiddenButton,
@@ -355,6 +390,20 @@ public final class SettingsWindowController: NSWindowController {
             root.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -16),
             license.widthAnchor.constraint(equalToConstant: 470)
         ])
+    }
+
+    @objc private func terminalChanged(_ sender: NSPopUpButton) {
+        guard let bundleID = sender.selectedItem?.representedObject as? String else { return }
+        TerminalSettings.shared.bundleID = bundleID
+        terminalTabsButton.isHidden = !TerminalOpener.current.supportsTabs
+    }
+
+    @objc private func terminalTabsChanged(_ sender: NSButton) {
+        TerminalSettings.shared.opensTabs = sender.state == .on
+    }
+
+    @objc private func terminalConfirmChanged(_ sender: NSButton) {
+        TerminalSettings.shared.confirmsRun = sender.state == .on
     }
 
     /// Every label in a row gets the tooltip of the control it describes,

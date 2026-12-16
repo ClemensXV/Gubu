@@ -107,6 +107,9 @@ public enum MenuBuilder {
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("Reveal in Finder", comment: "File menu item"), #selector(MainWindowController.revealInFinder(_:)), "r", [.command, .shift], target))
         menu.addItem(makeItem(NSLocalizedString("Open in Terminal", comment: "File menu item"), #selector(MainWindowController.openInTerminal(_:)), "t", [.command, .control], target))
+        let runItem = makeItem(NSLocalizedString("Run in Terminal", comment: "File menu item"), #selector(MainWindowController.runInTerminal(_:)), "", [], target)
+        runItem.toolTip = NSLocalizedString("Run the selected script in the terminal chosen in Settings", comment: "File menu tooltip")
+        menu.addItem(runItem)
 
         item.submenu = menu
         return item

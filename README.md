@@ -63,6 +63,11 @@ files in a folder, and feels at home on macOS.
 
 - New folder, rename, duplicate, move to Trash (with confirmation), reveal in
   Finder, open in Terminal, Open With, Get Info and Quick Look.
+- Terminal: Open in Terminal (⌃⌘T) opens the selected or current folder, and
+  Run in Terminal runs a selected script (shell, Python, Ruby, Node, … or any
+  executable file) from its folder, after showing the command. Choose the
+  terminal in Settings: Terminal, iTerm (optionally in a new tab), Ghostty,
+  Warp, kitty, WezTerm or Alacritty, whichever are installed.
 - Cut, copy and paste, compatible with Finder's clipboard. In the path field
   ⌘C / ⌘V / ⌘X work on the text.
 - Copy Path from any item or path-bar segment, one path per line for several
@@ -229,7 +234,7 @@ After changing the logo, run `./Scripts/make-icon.sh`.
 swift run -c release HippoSelfTest
 ```
 
-A dependency-free runner with 396 checks, from sorting and transfers to
+A dependency-free runner with 408 checks, from sorting and transfers to
 archives, folder sync, Finder tags and the drag-and-drop rules.
 
 ## Keyboard shortcuts
@@ -251,7 +256,7 @@ can be changed in Settings ▸ Keyboard Shortcuts.
 | Open / Edit | ⌘O or ⌘↓ / ⌘E |
 | Move to Trash / Empty Trash | ⌘⌫ / ⇧⌘⌫ |
 | Reveal in Finder | ⇧⌘R |
-| Open in Terminal | ⌃⌘T |
+| Open in Terminal / Run in Terminal | ⌃⌘T / — |
 | Back / Forward / Enclosing Folder | ⌘[ / ⌘] / ⌘↑ |
 | Home / Go to Folder | ⇧⌘H / ⇧⌘G |
 | Desktop / Documents / Downloads | ⇧⌘D / ⇧⌘O / ⌥⌘L |

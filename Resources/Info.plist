@@ -31,6 +31,8 @@
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Hippo opens folders and runs scripts in a new iTerm tab or window when you ask it to.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Hippo looks for file servers on your network to list them under Network in the sidebar.</string>
     <key>NSBonjourServices</key>

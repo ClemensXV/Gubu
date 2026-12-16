@@ -489,6 +489,9 @@ public final class BrowserPaneViewController: NSViewController {
         menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("Reveal in Finder", comment: "Context menu item"), action: #selector(revealInFinderAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Open in Terminal", comment: "Context menu item"), action: #selector(openInTerminalAction), keyEquivalent: "")
+        if runnableSelection != nil {
+            menu.addItem(withTitle: NSLocalizedString("Run in Terminal", comment: "Context menu item"), action: #selector(runInTerminalAction), keyEquivalent: "")
+        }
         menu.items.forEach { $0.target = self }
 
         // Window-level commands: no target, so they travel the responder chain
@@ -2034,10 +2037,42 @@ public final class BrowserPaneViewController: NSViewController {
     @objc func openInTerminalAction() {
         guard !model.isRemote, !model.isArchive else { NSSound.beep(); return }
         let directory = selectedItems.first(where: { $0.isBrowsableDirectory })?.url ?? model.directory
-        let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.arguments = []
-        NSWorkspace.shared.open([directory], withApplicationAt: terminal, configuration: configuration)
+        TerminalOpener.openFolder(directory) { [weak self] error in
+            self?.present(error: error, title: NSLocalizedString("Could not open the terminal", comment: "Alert title"))
+        }
+    }
+
+    /// The selected file, when it is one script or program to run.
+    private var runnableSelection: URL? {
+        guard !model.isRemote, !model.isArchive, selectedItems.count == 1,
+              let item = selectedItems.first, !item.isDirectory else { return nil }
+        let url = item.url
+        return TerminalSupport.isRunnable(url, isExecutable: FileManager.default.isExecutableFile(atPath: url.path)) ? url : nil
+    }
+
+    /// Runs the selected script in the chosen terminal, after asking.
+    @objc func runInTerminalAction() {
+        guard let url = runnableSelection,
+              let command = TerminalSupport.runCommand(for: url, isExecutable: FileManager.default.isExecutableFile(atPath: url.path)) else {
+            NSSound.beep()
+            return
+        }
+        let settings = TerminalSettings.shared
+        let terminal = TerminalOpener.current.canRunCommands ? TerminalOpener.current : TerminalSupport.appleTerminal
+        if settings.confirmsRun {
+            let alert = NSAlert()
+            alert.messageText = String(format: NSLocalizedString("Run “%@” in %@?", comment: "Alert title; file name, terminal name"), url.lastPathComponent, terminal.name)
+            alert.informativeText = NSLocalizedString("Scripts can change or delete files. Run only what you trust.", comment: "Run script alert text") + "\n\n" + command
+            alert.addButton(withTitle: NSLocalizedString("Run", comment: "Alert button"))
+            alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = NSLocalizedString("Don't ask again", comment: "Alert checkbox")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            if alert.suppressionButton?.state == .on { settings.confirmsRun = false }
+        }
+        TerminalOpener.run(command, in: url.deletingLastPathComponent()) { [weak self] error in
+            self?.present(error: error, title: NSLocalizedString("Could not open the terminal", comment: "Alert title"))
+        }
     }
 
     /// Extracts the selected archive entries into a local folder.
@@ -2174,6 +2209,10 @@ public final class BrowserPaneViewController: NSViewController {
     public func performMoveToTrash() { moveToTrashAction() }
     public func performRevealInFinder() { revealInFinderAction() }
     public func performOpenInTerminal() { openInTerminalAction() }
+
+    public func performRunInTerminal() { runInTerminalAction() }
+
+    public var canRunInTerminal: Bool { runnableSelection != nil }
 
     // MARK: - Transfers
 
@@ -3276,6 +3315,9 @@ extension BrowserPaneViewController: NSMenuItemValidation {
             return !model.isRemote
                 && !model.isArchive
                 && selectedItems.contains { !$0.isDirectory }
+        }
+        if menuItem.action == #selector(runInTerminalAction) {
+            return runnableSelection != nil
         }
         if menuItem.action == #selector(copyPathAction) {
             return !model.isArchive && !selectedItems.isEmpty

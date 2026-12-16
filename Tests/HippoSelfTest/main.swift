@@ -1877,6 +1877,30 @@ do {
     check(store.shortcut(forID: ShortcutCommand.newFolder.menuID, builtIn: builtIn) == KeyboardShortcut(key: ShortcutKey.f7, modifiers: []), "a preset's keys apply to their menu items")
 }
 
+// MARK: - Terminal
+
+do {
+    check(TerminalSupport.shellQuote("it's") == "'it'\\''s'", "shell quoting keeps an apostrophe inside one word")
+    let script = URL(fileURLWithPath: "/tmp/my dir/hello.py")
+    check(TerminalSupport.isRunnable(script, isExecutable: false), "a Python file can be run")
+    check(!TerminalSupport.isRunnable(URL(fileURLWithPath: "/tmp/notes.txt"), isExecutable: false), "a text file cannot be run")
+    check(TerminalSupport.isRunnable(URL(fileURLWithPath: "/tmp/tool"), isExecutable: true), "an executable file can be run")
+    check(TerminalSupport.runCommand(for: script, isExecutable: false) == "cd '/tmp/my dir' && python3 'hello.py'", "a script runs with its interpreter from its own folder")
+    check(TerminalSupport.runCommand(for: script, isExecutable: true) == "cd '/tmp/my dir' && './hello.py'", "an executable script starts by itself")
+    check(TerminalSupport.runCommand(for: URL(fileURLWithPath: "/tmp/notes.txt"), isExecutable: false) == nil, "no command for a file that cannot run")
+    check(TerminalSupport.appleScriptString("say \"hi\"") == "\"say \\\"hi\\\"\"", "AppleScript strings escape quotes")
+    check(TerminalSupport.app(bundleID: "com.googlecode.iterm2")?.supportsTabs == true, "iTerm can open tabs")
+    check(TerminalSupport.app(bundleID: "dev.warp.Warp-Stable")?.canRunCommands == false, "Warp hands scripts to Terminal")
+    let suite = "HippoSelfTest.terminal.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let settings = TerminalSettings(defaults: defaults)
+    check(settings.bundleID == "com.apple.Terminal" && settings.confirmsRun && !settings.opensTabs, "terminal settings start with Terminal, asking, no tabs")
+    settings.bundleID = "com.googlecode.iterm2"
+    settings.opensTabs = true
+    check(TerminalSettings(defaults: defaults).bundleID == "com.googlecode.iterm2" && TerminalSettings(defaults: defaults).opensTabs, "terminal settings persist")
+}
+
 // MARK: - Summary
 
 print("")
