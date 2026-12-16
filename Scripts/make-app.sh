@@ -25,7 +25,16 @@ for lproj in "$ROOT"/Resources/*.lproj; do
     [ -d "$lproj" ] && cp -R "$lproj" "$APP/Contents/Resources/"
 done
 
-# Ad-hoc signature is enough for local development.
-codesign --force --sign - --timestamp=none "$APP" >/dev/null
+# Sign with a fixed local certificate when there is one, so macOS keeps the
+# permissions granted to Hippo (Downloads, Photos, …) across rebuilds; an
+# ad-hoc signature changes with every build and macOS asks again.
+# Set HIPPO_SIGN_IDENTITY to use another identity, or "-" for ad-hoc.
+IDENTITY="${HIPPO_SIGN_IDENTITY:-Hippo Local Signing}"
+if [ "$IDENTITY" != "-" ] && security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
+    codesign --force --sign "$IDENTITY" --timestamp=none "$APP" >/dev/null 2>&1 \
+        || { echo "Signing with \"$IDENTITY\" failed; signing ad-hoc" >&2; codesign --force --sign - --timestamp=none "$APP" >/dev/null; }
+else
+    codesign --force --sign - --timestamp=none "$APP" >/dev/null
+fi
 
 echo "Built $APP"
