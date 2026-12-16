@@ -229,6 +229,9 @@ public final class MainWindowController: NSWindowController {
         sidebarViewController.onSelectServer = { [weak self] server in
             self?.mountShare(server.url)
         }
+        sidebarViewController.onEject = { [weak self] url in
+            self?.eject(url)
+        }
         sidebarViewController.onTagged = { [weak self] in
             self?.allPanes.forEach { $0.model.reload() }
         }
@@ -1560,6 +1563,34 @@ public final class MainWindowController: NSWindowController {
         }
         if let failed { NSAlert(error: failed).runModal() }
         allPanes.forEach { $0.model.reload() }
+    }
+
+    /// Ejects a volume. Panes showing something on it move to the home
+    /// folder first, so they don't keep it busy.
+    func eject(_ volume: URL) {
+        let root = volume.standardizedFileURL.path
+        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        for pane in allPanes {
+            let path = pane.model.directory.standardizedFileURL.path
+            if path == root || path.hasPrefix(root + "/") {
+                pane.model.navigate(to: home)
+            }
+        }
+        let name = FileManager.default.displayName(atPath: volume.path)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            Task.detached {
+                do {
+                    try NSWorkspace.shared.unmountAndEjectDevice(at: volume)
+                } catch {
+                    await MainActor.run {
+                        let alert = NSAlert(error: error)
+                        alert.messageText = String(format: NSLocalizedString("“%@” could not be ejected", comment: "Alert title; volume name"), name)
+                        alert.informativeText = NSLocalizedString("A program may still be using a file on it. Close it and try again.", comment: "Eject failure text")
+                        if let window = self?.window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+                    }
+                }
+            }
+        }
     }
 
     @objc public func goUp(_ sender: Any?) {

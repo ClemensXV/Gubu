@@ -757,3 +757,7 @@
 "Don't ask again" = "Nicht mehr fragen";
 "Hippo may not control iTerm. Allow it in System Settings › Privacy & Security › Automation." = "Hippo darf iTerm nicht steuern. Erlaube es unter Systemeinstellungen › Datenschutz & Sicherheit › Automation.";
 "iTerm did not respond." = "iTerm hat nicht geantwortet.";
+"Eject" = "Auswerfen";
+"Eject “%@”" = "„%@“ auswerfen";
+"“%@” could not be ejected" = "„%@“ konnte nicht ausgeworfen werden";
+"A program may still be using a file on it. Close it and try again." = "Ein Programm benutzt vielleicht noch eine Datei darauf. Schließe es und versuche es erneut.";

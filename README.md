@@ -58,6 +58,9 @@ files in a folder, and feels at home on macOS.
 - Bigger and smaller list text with ⌘+ / ⌘− / ⌘0.
 - Sidebar sections: Favorites (import them from Finder in Settings),
   Locations, Cloud Drives, Network and Tags.
+- Disk images, USB drives and network shares in Locations have an eject
+  button (and Eject in the right-click menu); panes showing them move to
+  the home folder first.
 
 ### Files
 

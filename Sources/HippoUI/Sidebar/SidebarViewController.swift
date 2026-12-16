@@ -18,6 +18,8 @@ public final class SidebarViewController: NSViewController {
     public var onSelectTag: ((FileTag) -> Void)?
     /// Files were dropped on a tag and tagged; panes should reload.
     public var onTagged: (() -> Void)?
+    /// Asked to eject a disk image, removable drive or network share.
+    public var onEject: ((URL) -> Void)?
     /// Tags section rows by favorite id.
     private var tagRows: [UUID: FileTag] = [:]
 
@@ -64,6 +66,13 @@ public final class SidebarViewController: NSViewController {
         )
         remove.target = self
         menu.addItem(remove)
+        let eject = NSMenuItem(
+            title: NSLocalizedString("Eject", comment: "Sidebar context menu item"),
+            action: #selector(ejectClickedVolume(_:)),
+            keyEquivalent: ""
+        )
+        eject.target = self
+        menu.addItem(eject)
         menu.delegate = self
         outlineView.menu = menu
 
@@ -261,9 +270,40 @@ extension SidebarViewController: NSMenuDelegate {
     }
 
     public func menuNeedsUpdate(_ menu: NSMenu) {
-        // Only the user's own favorites can be removed.
+        // Only the user's own favorites can be removed; only volumes ejected.
         let editable = clickedFavorite() != nil
-        menu.items.forEach { $0.isHidden = !editable }
+        let ejectable = clickedVolume() != nil
+        for item in menu.items {
+            item.isHidden = item.action == #selector(ejectClickedVolume(_:)) ? !ejectable : !editable
+        }
+    }
+
+    private func clickedVolume() -> URL? {
+        let row = outlineView.clickedRow
+        guard row >= 0, let node = outlineView.item(atRow: row) as? FavoriteNode,
+              let url = node.url, Self.isEjectable(url) else { return nil }
+        return url
+    }
+
+    @objc private func ejectClickedVolume(_ sender: Any?) {
+        guard let url = clickedVolume() else { return }
+        onEject?(url)
+    }
+
+    @objc fileprivate func ejectButtonPressed(_ sender: NSButton) {
+        guard let path = sender.identifier?.rawValue else { return }
+        onEject?(URL(fileURLWithPath: path, isDirectory: true))
+    }
+
+    /// Disk images, USB and other removable drives and network shares, the
+    /// volumes Finder shows an eject button for. Never the startup disk.
+    static func isEjectable(_ url: URL) -> Bool {
+        guard url.path != "/" else { return false }
+        let keys: Set<URLResourceKey> = [.volumeURLKey, .volumeIsEjectableKey, .volumeIsRemovableKey, .volumeIsLocalKey, .volumeIsInternalKey]
+        guard let values = try? url.resourceValues(forKeys: keys),
+              values.volume?.standardizedFileURL.path == url.standardizedFileURL.path else { return false }
+        return values.volumeIsEjectable == true || values.volumeIsRemovable == true
+            || values.volumeIsLocal == false || values.volumeIsInternal == false
     }
 
     @objc private func removeClickedFavorite(_ sender: Any?) {
@@ -453,7 +493,8 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
     public func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
         guard let node = item as? FavoriteNode else { return nil }
 
-        let identifier = NSUserInterfaceItemIdentifier(node.isGroup ? "group" : "row")
+        let ejectable = !node.isGroup && node.url.map(Self.isEjectable) == true
+        let identifier = NSUserInterfaceItemIdentifier(node.isGroup ? "group" : (ejectable ? "volume" : "row"))
         let cell: NSTableCellView
         if let existing = outlineView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
             cell = existing
@@ -475,15 +516,41 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
             cell.addSubview(textField)
             cell.textField = textField
 
+            var trailing = cell.trailingAnchor
+            if ejectable {
+                let eject = NSButton(
+                    image: NSImage(systemSymbolName: "eject.fill", accessibilityDescription: NSLocalizedString("Eject", comment: "Sidebar eject button"))!,
+                    target: self, action: #selector(ejectButtonPressed(_:))
+                )
+                eject.isBordered = false
+                eject.imagePosition = .imageOnly
+                eject.contentTintColor = .secondaryLabelColor
+                eject.symbolConfiguration = .init(pointSize: 10, weight: .regular)
+                eject.translatesAutoresizingMaskIntoConstraints = false
+                eject.tag = 7
+                cell.addSubview(eject)
+                NSLayoutConstraint.activate([
+                    eject.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+                    eject.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                    eject.widthAnchor.constraint(equalToConstant: 16)
+                ])
+                trailing = eject.leadingAnchor
+            }
+
             NSLayoutConstraint.activate([
                 imageView.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
                 imageView.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
                 imageView.widthAnchor.constraint(equalToConstant: 16),
                 imageView.heightAnchor.constraint(equalToConstant: 16),
                 textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 6),
-                textField.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+                textField.trailingAnchor.constraint(equalTo: trailing, constant: -4),
                 textField.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
             ])
+        }
+        if let eject = cell.viewWithTag(7) as? NSButton, let url = node.url {
+            // The button carries the volume it ejects.
+            eject.identifier = NSUserInterfaceItemIdentifier(url.path)
+            eject.toolTip = String(format: NSLocalizedString("Eject “%@”", comment: "Sidebar eject tooltip; volume name"), node.favorite.localizedName)
         }
 
         cell.textField?.stringValue = node.favorite.localizedName
