@@ -2440,7 +2440,23 @@ public final class BrowserPaneViewController: NSViewController {
 
 /// Path bar with a context menu: right-clicking a component copies that
 /// component's path, right-clicking empty space copies the current folder.
-private final class PathBarControl: NSPathControl {
+private final class PathBarControl: NSPathControl, NSMenuDelegate {
+    /// Marks the folder a right-click menu belongs to while the menu is open.
+    private let menuHighlight: NSView = {
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.cornerRadius = 5
+        view.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+        view.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.7).cgColor
+        view.layer?.borderWidth = 1
+        view.isHidden = true
+        return view
+    }()
+
+    func menuDidClose(_ menu: NSMenu) {
+        menuHighlight.isHidden = true
+    }
+
     /// Called when a click should turn the bar into an editable path field:
     /// on empty space or on the current (last) folder. Clicking a parent
     /// folder still navigates there.
@@ -2461,12 +2477,19 @@ private final class PathBarControl: NSPathControl {
     override func menu(for event: NSEvent) -> NSMenu? {
         let point = convert(event.locationInWindow, from: nil)
         var target = url
+        var targetRect: NSRect?
         if let cell = cell as? NSPathCell,
            let component = cell.pathComponentCell(at: point, withFrame: bounds, in: self),
            let componentURL = component.url {
             target = componentURL
+            targetRect = cell.rect(of: component, withFrame: bounds, in: self)
         }
         guard let target else { return nil }
+        if let targetRect {
+            if menuHighlight.superview == nil { addSubview(menuHighlight, positioned: .below, relativeTo: nil) }
+            menuHighlight.frame = targetRect.insetBy(dx: -1, dy: 1)
+            menuHighlight.isHidden = false
+        }
 
         let menu = NSMenu()
         // Show which folder was clicked: its full path first, then the action
@@ -2485,6 +2508,7 @@ private final class PathBarControl: NSPathControl {
         item.target = self
         item.representedObject = target
         menu.addItem(item)
+        menu.delegate = self
         return menu
     }
 
