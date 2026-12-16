@@ -99,6 +99,16 @@ Not planned yet; to be designed before any work starts.
   menu with the special features (Compare Files, Compare Folders, preview
   on/off). Unsure whether it is needed.
 
+## Open questions ❓
+
+- **Folder sizes and protected folders.** Automatic folder sizes walk every
+  subfolder, so opening a folder like Pictures makes macOS ask for access to
+  the Photos library (and similar prompts can come for Mail, Messages and
+  other protected places). Declining is harmless: only that size stays empty.
+  Option: skip privacy-protected areas (the Photos library, `~/Library`
+  containers, …) when sizing automatically, and size them only on an explicit
+  Calculate Folder Size. Undecided whether that is wanted.
+
 ## Engineering notes
 
 - The `FileProvider` boundary is the contract that keeps remote support from
