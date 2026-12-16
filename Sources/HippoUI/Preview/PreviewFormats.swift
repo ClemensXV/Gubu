@@ -121,6 +121,19 @@ final class ZoomScrollView: NSScrollView {
     func resetZoom() {
         magnification = 1
         fitContent()
+        contentView.scroll(to: .zero)
+        reflectScrolledClipView(contentView)
+    }
+
+    /// Zoomed out (almost) all the way: snap back to the fitted view, so no
+    /// scroll bars are left over.
+    private func snapBackIfZoomedOut() {
+        if magnification < 1.02 { resetZoom() }
+    }
+
+    override func magnify(with event: NSEvent) {
+        super.magnify(with: event)
+        if event.phase == .ended || event.phase == .cancelled { snapBackIfZoomedOut() }
     }
 
     override func tile() {
@@ -131,7 +144,7 @@ final class ZoomScrollView: NSScrollView {
     /// Unzoomed, the content is exactly as large as the visible area.
     private func fitContent() {
         guard let content = documentView, magnification <= 1.0001 else { return }
-        let size = contentView.bounds.size
+        let size = NSSize(width: floor(contentView.bounds.width), height: floor(contentView.bounds.height))
         if content.frame.size != size { content.frame = NSRect(origin: .zero, size: size) }
     }
 
@@ -144,6 +157,7 @@ final class ZoomScrollView: NSScrollView {
         Self.zoom(by: event) { factor in
             let point = contentView.convert(event.locationInWindow, from: nil)
             setMagnification(min(max(magnification * factor, 1), Self.maxZoom), centeredAt: point)
+            snapBackIfZoomedOut()
         }
     }
 
