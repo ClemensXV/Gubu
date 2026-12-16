@@ -560,3 +560,11 @@
 "The files are identical." = "Die Dateien sind identisch.";
 "The files are not text. Their contents are identical (%@)." = "Die Dateien sind keine Textdateien. Ihr Inhalt ist identisch (%@).";
 "The files are not text. Their contents differ (%@)." = "Die Dateien sind keine Textdateien. Ihr Inhalt unterscheidet sich (%@).";
+"Connect to SMB Share" = "Mit SMB-Freigabe verbinden";
+"Connect to SMB Share…" = "Mit SMB-Freigabe verbinden …";
+"Enter a server address, for example smb://nas.local/Media or \\\\server\\share. macOS asks for the password and can keep it in the keychain." = "Serveradresse eingeben, zum Beispiel smb://nas.local/Medien oder \\\\server\\freigabe. macOS fragt nach dem Passwort und kann es im Schlüsselbund sichern.";
+"macOS reported error %1$ld while connecting to %2$@." = "macOS hat beim Verbinden mit %2$@ den Fehler %1$ld gemeldet.";
+"Mount a Windows, NAS or Mac file share; it then appears under Locations" = "Eine Dateifreigabe von Windows, NAS oder Mac verbinden; sie erscheint dann unter „Orte“";
+"Network" = "Netzwerk";
+"Server address; the share name is optional, macOS lets you pick one" = "Serveradresse; die Freigabe ist optional, macOS bietet eine Auswahl an";
+"The share could not be connected" = "Die Freigabe konnte nicht verbunden werden";

@@ -13,7 +13,8 @@ let package = Package(
     targets: [
         .target(
             name: "HippoCore",
-            path: "Sources/HippoCore"
+            path: "Sources/HippoCore",
+            linkerSettings: [.linkedFramework("NetFS")]
         ),
         .target(
             name: "HippoUI",

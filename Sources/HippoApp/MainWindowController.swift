@@ -203,6 +203,9 @@ public final class MainWindowController: NSWindowController {
     }
 
     private func configureSidebar() {
+        sidebarViewController.onSelectServer = { [weak self] server in
+            self?.mountShare(server.url)
+        }
         sidebarViewController.onSelect = { [weak self] url in
             guard let self else { return }
             if self.activePane.model.isSearchResults || self.activePane.model.isRemote || self.activePane.model.isArchive {
@@ -859,6 +862,69 @@ public final class MainWindowController: NSWindowController {
             remoteConnectionController = controller
         }
         remoteConnectionController?.present(on: window, prefill: prefill)
+    }
+
+    // MARK: - SMB shares
+
+    @objc func connectToSMBShare(_ sender: Any?) {
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString("Connect to SMB Share", comment: "SMB connect alert title")
+        alert.informativeText = NSLocalizedString(
+            "Enter a server address, for example smb://nas.local/Media or \\\\server\\share. macOS asks for the password and can keep it in the keychain.",
+            comment: "SMB connect alert message"
+        )
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        field.placeholderString = "smb://server/share"
+        field.stringValue = UserDefaults.standard.string(forKey: "Hippo.lastSMBAddress") ?? "smb://"
+        field.toolTip = NSLocalizedString("Server address; the share name is optional, macOS lets you pick one", comment: "SMB connect field tooltip")
+        alert.accessoryView = field
+        alert.addButton(withTitle: NSLocalizedString("Connect", comment: "Connect to Server button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        guard let url = NetworkShares.smbURL(from: field.stringValue) else {
+            NSSound.beep()
+            return
+        }
+        UserDefaults.standard.set(url.absoluteString, forKey: "Hippo.lastSMBAddress")
+        mountShare(url)
+    }
+
+    /// Mounts an SMB share through macOS and opens it in the active pane.
+    private func mountShare(_ url: URL) {
+        NetworkShares.mount(url) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let mountPoint):
+                self.sidebarViewController.reloadFavorites()
+                if let mountPoint {
+                    self.open(mountPoint)
+                }
+            case .failure(.cancelled):
+                break
+            case .failure(.failed(let code)):
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = NSLocalizedString("The share could not be connected", comment: "SMB mount error title")
+                alert.informativeText = String(
+                    format: NSLocalizedString("macOS reported error %1$ld while connecting to %2$@.", comment: "SMB mount error message"),
+                    Int(code),
+                    url.absoluteString.removingPercentEncoding ?? url.absoluteString
+                )
+                alert.runModal()
+            }
+        }
+    }
+
+    /// Shows a local folder in the active pane, in a new tab if the pane
+    /// currently shows something that is not a local folder.
+    private func open(_ folder: URL) {
+        if activePane.model.isSearchResults || activePane.model.isRemote || activePane.model.isArchive {
+            activeTabs.newTab(at: folder)
+        } else {
+            activePane.model.navigate(to: folder)
+        }
     }
 
     @objc private func connectBookmark(_ sender: Any?) {

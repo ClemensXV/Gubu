@@ -1515,6 +1515,17 @@ do {
     try? FileManager.default.removeItem(at: root)
 }
 
+// MARK: - SMB addresses
+
+check(NetworkShares.smbURL(from: "smb://nas.local/Media")?.absoluteString == "smb://nas.local/Media", "a full smb URL is kept")
+check(NetworkShares.smbURL(from: "nas.local/Public Share")?.absoluteString == "smb://nas.local/Public%20Share", "a bare server/share gets the smb scheme")
+check(NetworkShares.smbURL(from: "\\\\server\\share")?.absoluteString == "smb://server/share", "the Windows form is accepted")
+check(NetworkShares.smbURL(from: "  server  ")?.absoluteString == "smb://server", "a server without a share is allowed")
+check(NetworkShares.smbURL(from: "bob@nas:4455/x")?.absoluteString == "smb://bob@nas:4455/x", "user and port are kept")
+check(NetworkShares.smbURL(from: "smb://") == nil, "an address without a host is rejected")
+check(NetworkShares.smbURL(from: "ftp://server") == nil, "other schemes are rejected")
+check(NetworkShares.smbURL(forBonjourService: "Bob’s Mac")?.absoluteString == "smb://Bob%E2%80%99s%20Mac._smb._tcp.local", "Bonjour names become service URLs")
+
 // MARK: - Summary
 
 print("")

@@ -6,11 +6,16 @@ import HippoCore
 public final class SidebarViewController: NSViewController {
     /// Called when the user picks a location.
     public var onSelect: ((URL) -> Void)?
+    /// Called when the user picks a server in the Network section.
+    public var onSelectServer: ((NetworkServer) -> Void)?
 
     private let outlineView = NSOutlineView()
     private let scrollView = NSScrollView()
     private let store: FavoritesStore
     private var roots: [FavoriteNode] = []
+    private let networkBrowser = NetworkServerBrowser()
+    /// Network section rows by favorite id; they have no file path.
+    private var networkServers: [UUID: NetworkServer] = [:]
 
     public init(store: FavoritesStore = FavoritesStore()) {
         self.store = store
@@ -51,6 +56,16 @@ public final class SidebarViewController: NSViewController {
         view = container
 
         reloadFavorites()
+
+        networkBrowser.onChange = { [weak self] _ in self?.reloadFavorites() }
+        networkBrowser.start()
+        // Mounted and ejected volumes (USB disks, SMB shares) update Locations.
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reloadFavorites() }
+            }
+        }
     }
 
     public func reloadFavorites() {
@@ -59,6 +74,9 @@ public final class SidebarViewController: NSViewController {
         favorites.append(Self.dynamicLocations())
         if let cloudDrives = Self.dynamicCloudDrives() {
             favorites.append(cloudDrives)
+        }
+        if let network = networkSection() {
+            favorites.append(network)
         }
         roots = favorites.map(FavoriteNode.init)
         outlineView.reloadData()
@@ -92,6 +110,18 @@ public final class SidebarViewController: NSViewController {
         }
 
         return Favorite(kind: .smart, name: NSLocalizedString("Locations", comment: "Sidebar section"), symbol: "externaldrive", children: children)
+    }
+
+    /// File servers found on the local network; hidden while there are none.
+    private func networkSection() -> Favorite? {
+        networkServers = [:]
+        guard !networkBrowser.servers.isEmpty else { return nil }
+        let children = networkBrowser.servers.map { server -> Favorite in
+            let favorite = Favorite(kind: .smart, name: server.name, symbol: "server.rack")
+            networkServers[favorite.id] = server
+            return favorite
+        }
+        return Favorite(kind: .smart, name: NSLocalizedString("Network", comment: "Sidebar section"), symbol: "network", children: children)
     }
 
     /// Cloud folders kept in sync by installed vendor clients.
@@ -205,7 +235,14 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
 
     public func outlineViewSelectionDidChange(_ notification: Notification) {
         let row = outlineView.selectedRow
-        guard row >= 0, let node = outlineView.item(atRow: row) as? FavoriteNode, let url = node.url else { return }
+        guard row >= 0, let node = outlineView.item(atRow: row) as? FavoriteNode else { return }
+        if let server = networkServers[node.favorite.id] {
+            onSelectServer?(server)
+            // Deselect so clicking the same server again mounts again.
+            outlineView.deselectAll(nil)
+            return
+        }
+        guard let url = node.url else { return }
         onSelect?(url)
     }
 }
