@@ -630,3 +630,6 @@
 "%ld items could not be synced" = "%ld Objekte konnten nicht abgeglichen werden";
 "Also in Network and Cloud Folders" = "Auch in Netzwerk- und Cloud-Ordnern";
 "Calculate folder sizes on network drives and in iCloud Drive, OneDrive and other cloud folders too. This can be slow and may download files." = "Ordnergrößen auch auf Netzlaufwerken und in iCloud Drive, OneDrive und anderen Cloud-Ordnern berechnen. Das kann langsam sein und Dateien herunterladen.";
+"Reading archive…" = "Archiv wird gelesen …";
+"The archive is empty." = "Das Archiv ist leer.";
+"Archive · %1$ld files · %2$ld folders · %3$@ unpacked · %4$@ packed" = "Archiv · %1$ld Dateien · %2$ld Ordner · %3$@ entpackt · %4$@ gepackt";

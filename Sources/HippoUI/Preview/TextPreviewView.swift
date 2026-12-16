@@ -241,6 +241,10 @@ public final class TextPreviewView: NSView {
 
     private func load() {
         guard let url else { return }
+        if ArchiveFormat.detect(url) != nil {
+            loadArchive(url)
+            return
+        }
         do {
             switch try TextPreview.load(url) {
             case .text(let loaded):
@@ -259,6 +263,93 @@ public final class TextPreviewView: NSView {
         } catch {
             showMessage(error.localizedDescription, bytes: nil)
         }
+    }
+
+    // MARK: - Archives
+
+    /// Lists what an archive holds, read-only: folders first in their tree,
+    /// with sizes, so the contents can be checked without unpacking.
+    private func loadArchive(_ url: URL) {
+        loadedFile = nil
+        modeControl.isHidden = true
+        wrapButton.isHidden = true
+        showMessage(NSLocalizedString("Reading archive…", comment: "Archive preview message"), bytes: nil)
+        Task { [weak self] in
+            let outcome: Result<[ArchiveEntry], Error>
+            do {
+                outcome = .success(try await ArchiveReader(url: url).entries())
+            } catch {
+                outcome = .failure(error)
+            }
+            guard let self, self.url == url, self.comparison == nil else { return }
+            switch outcome {
+            case .success(let entries):
+                self.showArchive(entries, url: url)
+            case .failure(let error):
+                self.showMessage(error.localizedDescription, bytes: nil)
+            }
+        }
+    }
+
+    private func showArchive(_ entries: [ArchiveEntry], url: URL) {
+        let mono = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        let bold = NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingMiddle
+        // Archives often hold one long path of single folders; start the
+        // tree below the folders every entry shares.
+        let common = Self.commonFolderDepth(entries)
+        let text = NSMutableAttributedString()
+        let dates = DateFormatter()
+        dates.dateStyle = .short
+        dates.timeStyle = .short
+
+        let files = entries.filter { !$0.isDirectory }
+        let folders = entries.count - files.count
+        let total = files.reduce(Int64(0)) { $0 + $1.size }
+        for entry in entries {
+            let depth = entry.path.split(separator: "/").count - 1 - common
+            if entry.isDirectory, depth < 0 { continue }
+            let name = (entry.path as NSString).lastPathComponent
+            let indent = String(repeating: "    ", count: max(depth, 0))
+            let size = entry.isDirectory ? "" : ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file)
+            let date = entry.modified.map { "  " + dates.string(from: $0) } ?? ""
+            let padded = String(repeating: " ", count: max(0, 10 - size.count)) + size
+            let line = NSMutableAttributedString(string: padded + "  ", attributes: [.font: mono, .foregroundColor: NSColor.secondaryLabelColor])
+            line.append(NSAttributedString(
+                string: indent + (entry.isDirectory ? "▸ " + name + "/" : name),
+                attributes: [.font: entry.isDirectory ? bold : mono, .foregroundColor: entry.isDirectory ? NSColor.labelColor : NSColor.textColor]
+            ))
+            line.append(NSAttributedString(string: date + "\n", attributes: [.font: mono, .foregroundColor: NSColor.tertiaryLabelColor]))
+            text.append(line)
+        }
+        if entries.isEmpty {
+            text.append(NSAttributedString(string: NSLocalizedString("The archive is empty.", comment: "Archive preview message"), attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.secondaryLabelColor]))
+        }
+        text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
+
+        plainScroll.isHidden = true
+        richScroll.isHidden = false
+        set(richText, text)
+        let compressed = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+        statusLabel.stringValue = String(
+            format: NSLocalizedString("Archive · %1$ld files · %2$ld folders · %3$@ unpacked · %4$@ packed", comment: "Archive preview status"),
+            files.count, folders,
+            ByteCountFormatter.string(fromByteCount: total, countStyle: .file),
+            ByteCountFormatter.string(fromByteCount: compressed, countStyle: .file)
+        )
+    }
+
+    /// How many leading folders every entry of the archive shares.
+    private static func commonFolderDepth(_ entries: [ArchiveEntry]) -> Int {
+        let files = entries.filter { !$0.isDirectory }.map { $0.path.split(separator: "/").dropLast() }
+        guard var prefix = files.first.map(Array.init) else { return 0 }
+        for parts in files.dropFirst() {
+            let shared = zip(prefix, parts).prefix { $0 == $1 }.count
+            prefix = Array(prefix.prefix(shared))
+        }
+        // Keep the last shared folder visible as the top of the tree.
+        return max(0, prefix.count - 1)
     }
 
     private func showMessage(_ message: String, bytes: Int?) {

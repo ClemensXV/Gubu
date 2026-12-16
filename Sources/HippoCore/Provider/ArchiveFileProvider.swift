@@ -8,8 +8,10 @@ public enum ArchiveFormat: String, Sendable {
     public static func detect(_ url: URL) -> ArchiveFormat? {
         let name = url.lastPathComponent.lowercased()
         if name.hasSuffix(".zip") { return .zip }
-        if name.hasSuffix(".tar") || name.hasSuffix(".tar.gz") || name.hasSuffix(".tgz")
-            || name.hasSuffix(".tar.bz2") || name.hasSuffix(".tbz2") {
+        // bsdtar (libarchive) reads all of these, not just tar.
+        let libarchive = [".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tbz", ".tar.xz", ".txz",
+                          ".tar.zst", ".tzst", ".tar.lz", ".tar.lzma", ".7z", ".rar", ".iso", ".cpio", ".xar", ".pkg", ".cab", ".lha", ".lzh"]
+        if libarchive.contains(where: { name.hasSuffix($0) }) {
             return .tar
         }
         return nil

@@ -1607,6 +1607,27 @@ do {
     check(!FolderSizer.isNetworkOrCloud(FileManager.default.temporaryDirectory), "a local folder is not network or cloud")
 }
 
+
+// MARK: - More archive formats
+do {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-arch-\(UUID().uuidString)")
+    let source = base.appendingPathComponent("src/inner")
+    try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+    try Data("hello".utf8).write(to: source.appendingPathComponent("a.txt"))
+    let archive = base.appendingPathComponent("test.tar.xz")
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+    process.arguments = ["-cJf", archive.path, "-C", base.appendingPathComponent("src").path, "inner"]
+    try process.run(); process.waitUntilExit()
+    check(ArchiveFormat.detect(archive) != nil, "tar.xz is recognised as an archive")
+    check(ArchiveFormat.detect(URL(fileURLWithPath: "/x/y.7z")) != nil && ArchiveFormat.detect(URL(fileURLWithPath: "/x/y.rar")) != nil, "7z and rar are recognised")
+    let entries = try await ArchiveReader(url: archive).entries()
+    check(entries.contains { $0.path.hasSuffix("inner/a.txt") && $0.size == 5 }, "tar.xz entries are listed with sizes")
+    try? FileManager.default.removeItem(at: base)
+} catch {
+    check(false, "archive format test threw \(error)")
+}
+
 // MARK: - Summary
 
 print("")
