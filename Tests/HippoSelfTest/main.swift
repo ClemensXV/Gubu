@@ -1816,6 +1816,35 @@ do {
     check(FileTags.colorNames(for: 3, extra: ["Viola-X"]).contains("Viola-X"), "the system's own color names are added")
 }
 
+
+// MARK: - CSV preview
+do {
+    let semicolon = CSVTable(text: "Name;Ort;Betrag\nAnna;Berlin;12,50\nBen;\"Köln; Mitte\";3,00\n")
+    check(semicolon.delimiter == ";", "semicolon CSV is detected even with decimal commas")
+    check(semicolon.rows.count == 3 && semicolon.columnCount == 3, "semicolon CSV has 3 rows and 3 columns")
+    check(semicolon.rows[2][1] == "Köln; Mitte", "a quoted field keeps its separator")
+    let comma = CSVTable(text: "a,b,c\r\n1,\"x \"\"quoted\"\"\",3\r\n4,\"two\nlines\",6")
+    check(comma.delimiter == ",", "comma CSV is detected")
+    check(comma.rows[1][1] == "x \"quoted\"", "doubled quotes become one quote")
+    check(comma.rows[2][1] == "two\nlines", "a quoted field may span lines")
+    check(CSVTable(text: "a\tb\n1\t2\n").delimiter == "\t", "tab separated text is detected")
+    check(CSVTable(text: "a|b|c\n1|2|3\n").delimiter == "|", "pipe separated text is detected")
+    check(CSVTable.isTable(URL(fileURLWithPath: "/x/Data.CSV")), "CSV files are recognized")
+}
+
+
+// MARK: - JSON and XML formatting
+do {
+    let json = StructuredText.json("{\"b\":1,\"a\":[1,2,{}],\"s\":\"x, {y}: \\\"z\\\"\"}")
+    check(json == "{\n  \"b\": 1,\n  \"a\": [\n    1,\n    2,\n    {}\n  ],\n  \"s\": \"x, {y}: \\\"z\\\"\"\n}", "JSON is indented in its own order, strings untouched")
+    check(StructuredText.json("{nope") == nil, "invalid JSON is not formatted")
+    let xml = StructuredText.xml("<a><b x=\"1\">t</b><c/></a>")
+    check(xml?.contains("\n    <b x=\"1\">t</b>") == true, "XML is indented")
+    check(StructuredText.xml("<a><b></a>") == nil, "broken XML is not formatted")
+    check(StructuredText.kind(for: URL(fileURLWithPath: "/x/data.json")) == .json, "JSON files are recognized")
+    check(StructuredText.kind(for: URL(fileURLWithPath: "/x/feed.xml")) == .xml, "XML files are recognized")
+}
+
 // MARK: - Summary
 
 print("")

@@ -1,5 +1,6 @@
 import AppKit
 import HippoCore
+import PDFKit
 import ModelIO
 import SceneKit
 import SceneKit.ModelIO
@@ -24,6 +25,20 @@ public final class TextPreviewView: NSView {
     private let imageView = NSImageView()
     /// Shows 3D models (STL, OBJ, PLY, USDZ), turnable with the mouse.
     private let modelView = SCNView()
+    /// Shows PDF documents, scrollable, fitted to the width.
+    private let pdfView = PDFView()
+    /// Shows CSV files as a table.
+    private let tableScroll = NSScrollView()
+    private let tableView = NSTableView()
+    private let tableSource = CSVTableSource()
+    /// What the second mode shows for the loaded text: Markdown, colored
+    /// JSON/XML, or a table. Nil for plain text.
+    private enum Formatted {
+        case markdown
+        case structured(NSAttributedString)
+        case table(CSVTable)
+    }
+    private var formatted: Formatted?
     private let wrapButton = NSButton(checkboxWithTitle: NSLocalizedString("Wrap Lines", comment: "Text viewer checkbox"), target: nil, action: nil)
     private let reloadButton = NSButton()
     private let extraButtons = NSStackView()
@@ -262,6 +277,31 @@ public final class TextPreviewView: NSView {
             modelView.trailingAnchor.constraint(equalTo: trailingAnchor),
             modelView.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: isCompact ? -3 : -6)
         ]
+        pdfView.autoScales = true
+        pdfView.displayMode = .singlePageContinuous
+        pdfView.backgroundColor = .textBackgroundColor
+        pdfView.isHidden = true
+        tableView.usesAlternatingRowBackgroundColors = true
+        tableView.gridStyleMask = [.solidVerticalGridLineMask]
+        tableView.columnAutoresizingStyle = .noColumnAutoresizing
+        tableView.allowsColumnReordering = false
+        tableView.style = .plain
+        tableView.rowHeight = 20
+        tableScroll.documentView = tableView
+        tableScroll.hasVerticalScroller = true
+        tableScroll.hasHorizontalScroller = true
+        tableScroll.autohidesScrollers = true
+        tableScroll.isHidden = true
+        for extra in [pdfView, tableScroll] as [NSView] {
+            extra.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(extra)
+            constraints += [
+                extra.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
+                extra.leadingAnchor.constraint(equalTo: leadingAnchor),
+                extra.trailingAnchor.constraint(equalTo: trailingAnchor),
+                extra.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: isCompact ? -3 : -6)
+            ]
+        }
         for scroll in [plainScroll, richScroll] {
             constraints += [
                 scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
@@ -308,16 +348,28 @@ public final class TextPreviewView: NSView {
             loadArchive(url)
             return
         }
+        if url.pathExtension.lowercased() == "pdf" {
+            loadPDF(url)
+            return
+        }
         do {
             switch try TextPreview.load(url) {
             case .text(let loaded):
                 loadedFile = loaded
-                modeControl.isHidden = !loaded.isMarkdown
+                formatted = Self.formatted(for: url, loaded)
+                modeControl.isHidden = formatted == nil
+                modeControl.setLabel(Self.formattedLabel(formatted), forSegment: Mode.markdown.rawValue)
                 let renderMarkdown = UserDefaults.standard.object(forKey: Self.renderMarkdownKey) as? Bool ?? true
-                mode = loaded.isMarkdown && renderMarkdown ? .markdown : .text
+                mode = formatted != nil && renderMarkdown ? .markdown : .text
                 modeControl.selectedSegment = mode.rawValue
                 fill()
                 statusLabel.stringValue = Self.status(for: loaded)
+                if case .table(let table)? = formatted {
+                    statusLabel.stringValue = String(
+                        format: NSLocalizedString("%d rows × %d columns · separated by %@", comment: "CSV preview status"),
+                        max(table.rows.count - 1, 0), table.columnCount, table.delimiterName
+                    ) + " · " + ByteCountFormatter.string(fromByteCount: Int64(loaded.byteCount), countStyle: .file)
+                }
             case .binary(let bytes):
                 showMessage(NSLocalizedString("This file is not text, so it can't be shown here.", comment: "Text viewer message"), bytes: bytes)
             case .tooLarge(let bytes):
@@ -367,10 +419,63 @@ public final class TextPreviewView: NSView {
     }
 
     private func hideImage() {
+        pdfView.isHidden = true
+        pdfView.document = nil
+        tableScroll.isHidden = true
+        formatted = nil
         imageView.isHidden = true
         imageView.image = nil
         modelView.isHidden = true
         modelView.scene = nil
+    }
+
+    // MARK: - Formatted text, tables and PDF
+
+    private static func formatted(for url: URL, _ document: TextPreview.Document) -> Formatted? {
+        if document.isMarkdown { return .markdown }
+        if CSVTable.isTable(url) {
+            let table = CSVTable(text: document.text, delimiter: url.pathExtension.lowercased() == "tsv" ? "\t" : nil)
+            return table.columnCount > 0 ? .table(table) : nil
+        }
+        if let kind = StructuredText.kind(for: url),
+           document.text.utf8.count < 5_000_000,
+           let pretty = StructuredText.format(document.text, as: kind) {
+            return .structured(StructuredHighlighter.render(pretty, kind: kind))
+        }
+        return nil
+    }
+
+    private static func formattedLabel(_ formatted: Formatted?) -> String {
+        switch formatted {
+        case .table?: return NSLocalizedString("Table", comment: "Text viewer mode")
+        case .structured?: return NSLocalizedString("Formatted", comment: "Text viewer mode")
+        default: return NSLocalizedString("Markdown", comment: "Text viewer mode")
+        }
+    }
+
+    private func loadPDF(_ url: URL) {
+        loadedFile = nil
+        modeControl.isHidden = true
+        wrapButton.isHidden = true
+        plainScroll.isHidden = true
+        richScroll.isHidden = true
+        let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? nil
+        guard let document = PDFDocument(url: url) else {
+            showMessage(NSLocalizedString("This PDF can't be shown.", comment: "PDF preview message"), bytes: bytes)
+            return
+        }
+        if document.isLocked {
+            showMessage(NSLocalizedString("This PDF is protected with a password.", comment: "PDF preview message"), bytes: bytes)
+            return
+        }
+        pdfView.document = document
+        pdfView.isHidden = false
+        var parts = [String(format: NSLocalizedString("%d pages", comment: "PDF preview status"), document.pageCount)]
+        if let title = document.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String, !title.isEmpty {
+            parts.insert(title, at: 0)
+        }
+        if let bytes { parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) }
+        statusLabel.stringValue = parts.joined(separator: " · ")
     }
 
     private struct LoadedModel: @unchecked Sendable {
@@ -580,7 +685,14 @@ public final class TextPreviewView: NSView {
             .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular),
             .foregroundColor: NSColor.textColor
         ]))
-        set(richText, document.isMarkdown ? MarkdownRenderer.render(document.text) : NSAttributedString())
+        switch formatted {
+        case .markdown?: set(richText, MarkdownRenderer.render(document.text))
+        case .structured(let text)?: set(richText, text)
+        case .table(let table)?:
+            set(richText, NSAttributedString())
+            tableSource.show(table, in: tableView)
+        case nil: set(richText, NSAttributedString())
+        }
         lineNumbers.needsDisplay = true; needsLayout = true
         updateVisibility()
     }
@@ -606,8 +718,11 @@ public final class TextPreviewView: NSView {
     private func updateVisibility() {
         needsLayout = true
         let plain = mode == .text
+        let isTable: Bool
+        if case .table? = formatted { isTable = true } else { isTable = false }
         plainScroll.isHidden = !plain
-        richScroll.isHidden = plain
+        richScroll.isHidden = plain || isTable
+        tableScroll.isHidden = plain || !isTable
         wrapButton.isHidden = !plain
         if plain { lineNumbers.needsDisplay = true }
     }

@@ -669,3 +669,13 @@
 "Close Other Tabs" = "Andere Tabs schließen";
 "Close Tabs to the Right" = "Tabs rechts davon schließen";
 "Show in Finder" = "Im Finder zeigen";
+"Table" = "Tabelle";
+"Formatted" = "Formatiert";
+"This PDF can't be shown." = "Dieses PDF kann nicht angezeigt werden.";
+"This PDF is protected with a password." = "Dieses PDF ist mit einem Passwort geschützt.";
+"%d pages" = "%d Seiten";
+"%d rows × %d columns · separated by %@" = "%d Zeilen × %d Spalten · getrennt durch %@";
+"semicolon" = "Semikolon";
+"comma" = "Komma";
+"tab" = "Tabulator";
+"pipe" = "senkrechten Strich";
