@@ -2287,7 +2287,8 @@ private final class ThemedRowView: NSTableRowView {
     var isAlternateRow = false {
         didSet { needsDisplay = true }
     }
-    /// The inactive pane must not show a cursor at all.
+    /// False in the inactive pane: its selection stays, drawn in quiet gray
+    /// instead of the accent color.
     var showsSelection = true {
         didSet { needsDisplay = true }
     }
@@ -2303,7 +2304,11 @@ private final class ThemedRowView: NSTableRowView {
     }
 
     override func drawSelection(in dirtyRect: NSRect) {
-        guard showsSelection else { return }
+        guard showsSelection else {
+            NSColor.unemphasizedSelectedContentBackgroundColor.setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 5, yRadius: 5).fill()
+            return
+        }
         guard let selection = theme.selectionColor else {
             super.drawSelection(in: dirtyRect)
             return
