@@ -91,7 +91,8 @@ public final class BrowserTabsViewController: NSViewController {
         tabBar.onSelect = { [weak self] index in self?.selectTab(index) }
         tabBar.onClose = { [weak self] index in self?.closeTab(index) }
         tabBar.onNew = { [weak self] in self?.newTab() }
-        tabBar.onDropTab = { [weak self] bar, index in self?.onDropTab?(bar, index) }
+        tabBar.onDropTab = { [weak self] bar, index, target in self?.onDropTab?(bar, index, target) }
+        tabBar.onMoveTab = { [weak self] from, to in self?.moveTab(from: from, to: to) }
         root.addSubview(tabBar)
 
         // The pane on top, and below it an optional preview of the selected file.
@@ -278,7 +279,18 @@ public final class BrowserTabsViewController: NSViewController {
     // MARK: - Moving tabs between the sides
 
     /// A tab from the other side was dropped on this side's tab bar.
-    public var onDropTab: ((String, Int) -> Void)?
+    public var onDropTab: ((String, Int, Int) -> Void)?
+
+    /// Moves a tab within this side; `to` is a gap position before the move.
+    public func moveTab(from: Int, to: Int) {
+        guard from >= 0, from < panes.count, to >= 0, to <= panes.count else { return }
+        let active = panes[activeIndex]
+        let pane = panes.remove(at: from)
+        let destination = to > from ? to - 1 : to
+        panes.insert(pane, at: destination)
+        activeIndex = panes.firstIndex { $0 === active } ?? destination
+        showActivePane()
+    }
     public var tabBarIdentifier: String { tabBar.barIdentifier }
 
     /// Takes a tab out of this side and returns its browser state (folder,
@@ -307,9 +319,10 @@ public final class BrowserTabsViewController: NSViewController {
     }
 
     /// Adds a tab that came from the other side and shows it.
-    public func attachTab(_ model: BrowserModel) {
-        panes.append(makePane(model: model))
-        activeIndex = panes.count - 1
+    public func attachTab(_ model: BrowserModel, at position: Int? = nil) {
+        let index = min(max(position ?? panes.count, 0), panes.count)
+        panes.insert(makePane(model: model), at: index)
+        activeIndex = index
         showActivePane()
     }
 

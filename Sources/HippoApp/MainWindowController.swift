@@ -164,10 +164,10 @@ public final class MainWindowController: NSWindowController {
         setUpLinkedPreviewDividers()
         setUpPreviewComparison()
         for (source, target) in [(leftTabs, rightTabs), (rightTabs, leftTabs)] {
-            target.onDropTab = { [weak source, weak target] bar, index in
+            target.onDropTab = { [weak source, weak target] bar, index, position in
                 guard let source, let target, bar == source.tabBarIdentifier,
                       let model = source.detachTab(index) else { return }
-                target.attachTab(model)
+                target.attachTab(model, at: position)
             }
         }
         TagsMenu.setSelectionTagsProvider { [weak self] in

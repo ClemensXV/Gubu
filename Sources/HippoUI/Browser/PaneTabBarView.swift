@@ -146,8 +146,14 @@ public final class PaneTabBarView: NSView {
     public var onSelect: ((Int) -> Void)?
     public var onClose: ((Int) -> Void)?
     public var onNew: (() -> Void)?
-    /// A tab from the other side was dropped here: (its bar id, its index).
-    public var onDropTab: ((String, Int) -> Void)?
+    /// A tab from the other side was dropped here: (its bar id, its index,
+    /// where to insert it).
+    public var onDropTab: ((String, Int, Int) -> Void)?
+    /// One of this bar's tabs was dragged to a new place: (from, to), where
+    /// `to` counts positions before the move.
+    public var onMoveTab: ((Int, Int) -> Void)?
+    private let insertionLine = NSView()
+    private var insertionX: NSLayoutConstraint?
     /// Stable id of this tab bar, carried by dragged tabs.
     public let barIdentifier = UUID().uuidString
     private let dropHighlight = NSView()
@@ -186,6 +192,21 @@ public final class PaneTabBarView: NSView {
         dropHighlight.translatesAutoresizingMaskIntoConstraints = false
         addSubview(dropHighlight)
         registerForDraggedTypes([.hippoTab])
+
+        insertionLine.wantsLayer = true
+        insertionLine.layer?.backgroundColor = NSColor.hippoAccent.cgColor
+        insertionLine.layer?.cornerRadius = 1
+        insertionLine.isHidden = true
+        insertionLine.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(insertionLine)
+        let lineX = insertionLine.centerXAnchor.constraint(equalTo: stack.leadingAnchor)
+        insertionX = lineX
+        NSLayoutConstraint.activate([
+            lineX,
+            insertionLine.widthAnchor.constraint(equalToConstant: 3),
+            insertionLine.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            insertionLine.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4)
+        ])
 
         accentBar.wantsLayer = true
         accentBar.layer?.backgroundColor = NSColor.hippoAccent.cgColor
@@ -262,29 +283,64 @@ public final class PaneTabBarView: NSView {
     private func draggedTab(_ info: NSDraggingInfo) -> (String, Int)? {
         guard let text = info.draggingPasteboard.string(forType: .hippoTab) else { return nil }
         let parts = text.split(separator: "|")
-        guard parts.count == 2, let index = Int(parts[1]), String(parts[0]) != barIdentifier else { return nil }
+        guard parts.count == 2, let index = Int(parts[1]) else { return nil }
         return (String(parts[0]), index)
     }
 
-    public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard draggedTab(sender) != nil else { return [] }
-        dropHighlight.isHidden = false
+    /// The gap between tabs nearest to the mouse: 0 before the first tab,
+    /// `count` after the last.
+    private func insertionIndex(_ info: NSDraggingInfo) -> Int {
+        let count = stack.arrangedSubviews.count
+        guard count > 0, stack.bounds.width > 0 else { return 0 }
+        let x = stack.convert(info.draggingLocation, from: nil).x
+        let width = stack.bounds.width / CGFloat(count)
+        return min(max(Int((x / width).rounded()), 0), count)
+    }
+
+    private func updateDropFeedback(_ info: NSDraggingInfo) -> NSDragOperation {
+        guard let (bar, index) = draggedTab(info) else { return [] }
+        let target = insertionIndex(info)
+        let fromHere = bar == barIdentifier
+        // Over its own place a tab stays where it is.
+        if fromHere, target == index || target == index + 1 {
+            insertionLine.isHidden = true
+            dropHighlight.isHidden = true
+            return .move
+        }
+        let count = max(stack.arrangedSubviews.count, 1)
+        insertionX?.constant = stack.bounds.width / CGFloat(count) * CGFloat(target)
+        insertionLine.isHidden = false
+        dropHighlight.isHidden = fromHere
         return .move
     }
 
+    public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        updateDropFeedback(sender)
+    }
+
     public override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        draggedTab(sender) != nil ? .move : []
+        updateDropFeedback(sender)
     }
 
     public override func draggingExited(_ sender: NSDraggingInfo?) {
         dropHighlight.isHidden = true
+        insertionLine.isHidden = true
     }
 
     public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         dropHighlight.isHidden = true
+        insertionLine.isHidden = true
         guard let (bar, index) = draggedTab(sender) else { return false }
+        let target = insertionIndex(sender)
         // Let the drag session finish before the tab views are rebuilt.
-        DispatchQueue.main.async { [weak self] in self?.onDropTab?(bar, index) }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if bar == self.barIdentifier {
+                if target != index, target != index + 1 { self.onMoveTab?(index, target) }
+            } else {
+                self.onDropTab?(bar, index, target)
+            }
+        }
         return true
     }
 }
