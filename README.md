@@ -1,9 +1,9 @@
-# OpenLift
+# Hippo
 
 An open-source, native macOS dual-pane file manager and file-transfer client,
 built from scratch in Swift and AppKit.
 
-OpenLift is a public, open-source analog of the commercial macOS file manager
+Hippo is a public, open-source analog of the commercial macOS file manager
 ForkLift. It is an independent implementation inspired by the same dual-pane
 workflow, but contains no code, assets, icons, localizations or other material
 from it. See [Legal](#legal).
@@ -61,12 +61,12 @@ use the dependency-free self-test runner.
 ## Build and run
 
 ```sh
-# Build + assemble build/OpenLift.app (ad-hoc signed)
+# Build + assemble build/Hippo.app (ad-hoc signed)
 ./Scripts/make-app.sh debug
-open build/OpenLift.app
+open build/Hippo.app
 
 # Or run the binary directly
-swift run OpenLift
+swift run Hippo
 ```
 
 Release build:
@@ -75,8 +75,8 @@ Release build:
 ./Scripts/make-app.sh release
 ```
 
-The app icon lives in `Resources/OpenLift.icns`. Regenerate it after editing
-the vector-like drawing in `Scripts/make-icon.swift`:
+The app icon lives in `Resources/Hippo.icns`. It is built from the logo
+artwork in `Resources/hippo-logo.png`; regenerate it after changing the logo:
 
 ```sh
 ./Scripts/make-icon.sh
@@ -85,13 +85,13 @@ the vector-like drawing in `Scripts/make-icon.swift`:
 ## Tests
 
 ```sh
-swift run OpenLiftSelfTest
+swift run HippoSelfTest
 ```
 
 For UI runs that must not steal focus from the person at the Mac, debug builds
-accept `OPENLIFT_TESTING=1`: OpenLift starts as an accessory app, places its
-windows on a screen whose name contains “OpenLift Test Display”, and a local
-`dev.openlift.test` distributed-notification channel drives whitelisted commands.
+accept `HIPPO_TESTING=1`: Hippo starts as an accessory app, places its
+windows on a screen whose name contains “Hippo Test Display”, and a local
+`dev.hippo.test` distributed-notification channel drives whitelisted commands.
 Release builds compile the bridge out.
 
 The runner covers ordering/grouping, favorites persistence, per-folder view
@@ -99,13 +99,13 @@ settings, tab-aware window state, the local provider (listing, hidden files,
 move, create, delete), file transfers, undo records, the activity log, search,
 archives, advanced search, batch rename, archive browsing, Git status/actions, themes, cloud drives, folder compare/sync, remote listings/bookmarks, WebDAV listings, app settings and shortcuts — 269 checks, all
 dependency-free. When Xcode is
-available, `Tests/OpenLiftTests/OpenLiftTests.swift` can be re-enabled as a
+available, `Tests/HippoTests/HippoTests.swift` can be re-enabled as a
 `swift-testing` target in `Package.swift`.
 
 ## Performance
 
 ```sh
-# Reuses /tmp/openlift-bench-<count> after the first run.
+# Reuses /tmp/hippo-bench-<count> after the first run.
 Scripts/benchmark.sh 100000
 ```
 
@@ -119,7 +119,7 @@ session sits around 320 MB resident.
 
 ```
 Sources/
-  OpenLiftCore/       platform-independent model, providers, persistence
+  HippoCore/          platform-independent model, providers, persistence
     Browser/          BrowserModel — listing, history, sorting, grouping, FSEvents
     Model/            FileItem, SortDescriptor, ViewSettings, Favorite
     Persistence/      FavoritesStore, WindowStateStore, ViewSettingsStore,
@@ -130,7 +130,7 @@ Sources/
     Provider/         FileProvider protocol, LocalFileProvider, SearchResultsProvider,
                       SFTPRemoteProvider, FTPRemoteProvider, WebDAVRemoteProvider,
                       ArchiveFileProvider, RemoteBookmark, DirectoryWatcher
-  OpenLiftUI/         AppKit views
+  HippoUI/            AppKit views
     Browser/          BrowserTabsViewController, BrowserPaneViewController,
                       PaneTabBarView (path bar, table, status bar)
     Clipboard/        FileClipboard — file URLs + cut marker on NSPasteboard
@@ -142,11 +142,11 @@ Sources/
     Compare/          FolderCompareWindowController — diff table + copy sync
     Theme/            ThemeColors — AppKit colors for the built-in themes
     Sidebar/          SidebarViewController (favorites, volumes, cloud drives)
-  OpenLiftApp/        application shell
+  HippoApp/           application shell
     MainWindowController  window, split view, command routing, toolbar
     MenuBuilder           menu bar
     AppDelegate           lifecycle
-  OpenLift/           executable entry point
+  Hippo/              executable entry point
 ```
 
 Design notes:
@@ -276,10 +276,27 @@ Design notes:
   item it replaced is not restored), undoing a move/rename moves it back, and
   undoing a new folder trashes it.
 - Persistence is plain `Codable` JSON under
-  `~/Library/Application Support/OpenLift/`.
+  `~/Library/Application Support/Hippo/`.
 
 See [`docs/spec/mvp.md`](docs/spec/mvp.md) for the full MVP specification and
 [`docs/roadmap.md`](docs/roadmap.md) for milestones.
+
+## Languages
+
+Hippo's interface is English by default. Settings → Language offers
+**System** (use the macOS language when a translation exists, otherwise
+English) and every bundled translation; the choice applies after a restart.
+
+All user-visible text goes through `NSLocalizedString`, with the English text
+as the key. Translations live in `Resources/<code>.lproj/Localizable.strings`
+and are copied into the app by `Scripts/make-app.sh`. German (`de`) is
+included. To add a language:
+
+1. Copy `Resources/de.lproj` to `Resources/<code>.lproj` (e.g. `fr.lproj`).
+2. Translate the right-hand side of every line; keep `%@`/`%ld` placeholders.
+3. Add `<code>` to `CFBundleLocalizations` in `Resources/Info.plist`.
+
+The new language then appears in the Settings popup without code changes.
 
 ## Keyboard shortcuts
 
@@ -330,7 +347,7 @@ See [`docs/spec/mvp.md`](docs/spec/mvp.md) for the full MVP specification and
 
 Settings → Keyboard Shortcuts… offers two presets:
 
-- **OpenLift Default** — the Command-key layout above.
+- **Hippo Default** — the Command-key layout above.
 - **Classic Commander** — classic two-pane function keys: F2 refresh, F3 view,
   F5 copy, F6 move, ⇧F6 rename, F7 new folder, F8 delete, F12 activity; ⌃U
   swaps panes and ⌥F7 opens advanced search. Enter opens the selected folder
@@ -342,7 +359,7 @@ presets replaces the custom keys, and the choice is remembered between runs.
 
 ## Legal
 
-OpenLift is an independent, clean-room implementation. It contains no
+Hippo is an independent, clean-room implementation. It contains no
 decompiled code, resources, icons, localizations or branding from any
 commercial product. Reverse-engineering research, when performed, is used only
 to understand observable behaviour and to inform an original design.

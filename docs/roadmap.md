@@ -4,7 +4,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 
 ## M0 — Scaffold ✅
 
-- [x] SwiftPM package (`OpenLiftCore`, `OpenLiftUI`, `OpenLiftApp`, `OpenLift`)
+- [x] SwiftPM package (`HippoCore`, `HippoUI`, `HippoApp`, `Hippo`)
 - [x] AppKit application bootstrap
 - [x] Main window: sidebar + two panes, split view, toolbar
 - [x] Menu bar
@@ -48,7 +48,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 - [x] Icon view (`NSCollectionView`)
 - [x] Settings window (General, Activity, About)
 - [x] Keyboard shortcut customization (recorder, conflict check, defaults)
-- [x] Shortcut presets (OpenLift Default, Classic Commander)
+- [x] Shortcut presets (Hippo Default, Classic Commander)
 
 ## M4 — Stabilization 🚧
 
@@ -87,4 +87,4 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 - Operations must never run synchronously on the main actor.
 - Every destructive operation needs an inverse recorded for undo.
 - Prefer small, reviewable commits; each milestone should build and pass
-  `swift run OpenLiftSelfTest`.
+  `swift run HippoSelfTest`.

@@ -4,18 +4,23 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>de</string>
+    </array>
     <key>CFBundleExecutable</key>
-    <string>OpenLift</string>
+    <string>Hippo</string>
     <key>CFBundleIdentifier</key>
-    <string>dev.openlift.OpenLift</string>
+    <string>dev.hippo.Hippo</string>
     <key>CFBundleIconFile</key>
-    <string>OpenLift</string>
+    <string>Hippo</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>OpenLift</string>
+    <string>Hippo</string>
     <key>CFBundleDisplayName</key>
-    <string>OpenLift</string>
+    <string>Hippo</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

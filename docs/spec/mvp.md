@@ -1,6 +1,6 @@
 # MVP specification — local dual-pane file manager
 
-This is the specification OpenLift's local MVP is built against. It is an
+This is the specification Hippo's local MVP is built against. It is an
 original design informed by observing how mature dual-pane managers behave; no
 code or assets are reused.
 
@@ -23,20 +23,20 @@ App Deleter, AppleScript, auto-update, iCloud favorites sync, column view.
 
 ```
 Sources/
-  OpenLiftCore/
+  HippoCore/
     Browser/BrowserModel.swift
     Model/{FileItem,SortDescriptor,ViewSettings,Favorite,FileItemOrdering}.swift
     Provider/{FileProvider,LocalFileProvider,DirectoryWatcher}.swift
     Persistence/{FavoritesStore,WindowStateStore}.swift
-  OpenLiftUI/
+  HippoUI/
     Browser/BrowserPaneViewController.swift
     Sidebar/SidebarViewController.swift
     Formatting.swift
-  OpenLiftApp/
+  HippoApp/
     AppDelegate.swift
     MainWindowController.swift
     MenuBuilder.swift
-  OpenLift/main.swift
+  Hippo/main.swift
 ```
 
 ## 3. Key types
@@ -72,7 +72,7 @@ Immutable snapshot: `url`, `name`, `isDirectory`, `isSymlink`, `isHidden`,
 
 Per-pane state: current directory, listing, history stacks, view settings,
 async load lifecycle and an FSEvents watcher. Views observe `onChange`; the
-model also posts `openLiftBrowserModelDidChange` for window-level observers.
+model also posts `hippoBrowserModelDidChange` for window-level observers.
 
 ### Commands
 
@@ -127,7 +127,7 @@ shows source/destination, size and dates, with "apply to all".
 ## 5. Persistence
 
 - Favorites: `Codable` tree in
-  `~/Library/Application Support/OpenLift/favorites.json`.
+  `~/Library/Application Support/Hippo/favorites.json`.
 - Window state: frame, pane paths, history, settings in `window-state.json`.
 - Settings: `UserDefaults` (`showHidden`, `foldersFirst`, `confirmDelete`,
   `defaultViewMode`).

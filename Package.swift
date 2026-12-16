@@ -2,46 +2,46 @@
 import PackageDescription
 
 let package = Package(
-    name: "OpenLift",
+    name: "Hippo",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "OpenLift", targets: ["OpenLift"]),
-        .executable(name: "OpenLiftSelfTest", targets: ["OpenLiftSelfTest"])
+        .executable(name: "Hippo", targets: ["Hippo"]),
+        .executable(name: "HippoSelfTest", targets: ["HippoSelfTest"])
     ],
     targets: [
         .target(
-            name: "OpenLiftCore",
-            path: "Sources/OpenLiftCore"
+            name: "HippoCore",
+            path: "Sources/HippoCore"
         ),
         .target(
-            name: "OpenLiftUI",
-            dependencies: ["OpenLiftCore"],
-            path: "Sources/OpenLiftUI"
+            name: "HippoUI",
+            dependencies: ["HippoCore"],
+            path: "Sources/HippoUI"
         ),
         .target(
-            name: "OpenLiftApp",
-            dependencies: ["OpenLiftCore", "OpenLiftUI"],
-            path: "Sources/OpenLiftApp"
+            name: "HippoApp",
+            dependencies: ["HippoCore", "HippoUI"],
+            path: "Sources/HippoApp"
         ),
         .executableTarget(
-            name: "OpenLift",
-            dependencies: ["OpenLiftCore", "OpenLiftUI", "OpenLiftApp"],
-            path: "Sources/OpenLift"
+            name: "Hippo",
+            dependencies: ["HippoCore", "HippoUI", "HippoApp"],
+            path: "Sources/Hippo"
         ),
-        // Runs the same checks as Tests/OpenLiftTests without XCTest, which
+        // Runs the same checks as Tests/HippoTests without XCTest, which
         // requires a full Xcode install. Once Xcode is present the XCTest
-        // target in Tests/OpenLiftTests can be re-enabled in this manifest.
+        // target in Tests/HippoTests can be re-enabled in this manifest.
         .executableTarget(
-            name: "OpenLiftSelfTest",
-            dependencies: ["OpenLiftCore"],
-            path: "Tests/OpenLiftSelfTest"
+            name: "HippoSelfTest",
+            dependencies: ["HippoCore"],
+            path: "Tests/HippoSelfTest"
         ),
         .executableTarget(
-            name: "OpenLiftBench",
-            dependencies: ["OpenLiftCore"],
-            path: "Sources/OpenLiftBench"
+            name: "HippoBench",
+            dependencies: ["HippoCore"],
+            path: "Sources/HippoBench"
         )
     ]
 )

@@ -4,4 +4,4 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-swift run -c release OpenLiftBench "${1:-100000}"
+swift run -c release HippoBench "${1:-100000}"

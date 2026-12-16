@@ -1,14 +1,21 @@
 import AppKit
 
-// Draws the OpenLift app icon: two overlapping file panes and a transfer
-// arrow on an indigo gradient. Run from the repository root:
+// Builds the Hippo app icon from the logo artwork in Resources/hippo-logo.png:
+// the logo is centered on its hippo, scaled up a little and clipped to the
+// macOS icon shape (824 px rounded square on a 1024 px canvas, with shadow).
+// Run from the repository root:
 //
 //   swift Scripts/make-icon.swift
 //
-// The generated 1024 px PNG is then sliced into Resources/OpenLift.icns by
+// The generated 1024 px PNG is then sliced into Resources/Hippo.icns by
 // Scripts/make-icon.sh.
 
 let size = 1024
+let logoPath = "Resources/hippo-logo.png"
+
+guard let logo = NSImage(contentsOfFile: logoPath) else {
+    fatalError("Could not read \(logoPath)")
+}
 guard let rep = NSBitmapImageRep(
     bitmapDataPlanes: nil,
     pixelsWide: size,
@@ -27,64 +34,41 @@ rep.size = NSSize(width: size, height: size)
 
 NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+NSGraphicsContext.current?.imageInterpolation = .high
 
-let full = NSRect(x: 0, y: 0, width: size, height: size)
+// macOS icon grid: 824 px body, 100 px margin, ~185 px corner radius.
+let body = NSRect(x: 100, y: 100, width: 824, height: 824)
+let shape = NSBezierPath(roundedRect: body, xRadius: 185, yRadius: 185)
 
-// Background: indigo gradient with a soft inner glow.
-let background = NSBezierPath(
-    roundedRect: full.insetBy(dx: 10, dy: 10),
-    xRadius: 224,
-    yRadius: 224
-)
-let gradient = NSGradient(colors: [
-    NSColor(calibratedRed: 0.10, green: 0.20, blue: 0.52, alpha: 1),
-    NSColor(calibratedRed: 0.34, green: 0.18, blue: 0.72, alpha: 1)
-])!
-gradient.draw(in: background, angle: -55)
-
-// Two panes: the left one solid, the right one recessed.
-func pane(_ rect: NSRect, alpha: CGFloat) {
-    NSColor.white.withAlphaComponent(alpha).setFill()
-    NSBezierPath(roundedRect: rect, xRadius: 42, yRadius: 42).fill()
-}
-
-pane(NSRect(x: 138, y: 218, width: 344, height: 588), alpha: 0.96)
-pane(NSRect(x: 546, y: 218, width: 344, height: 588), alpha: 0.62)
-
-// File rows inside the panes.
-func rows(x: CGFloat, tint: CGFloat, count: Int) {
-    NSColor(calibratedRed: 0.16, green: 0.25, blue: 0.55, alpha: tint).setFill()
-    for index in 0..<count {
-        let y = 680 - CGFloat(index) * 96
-        let width: CGFloat = index % 3 == 1 ? 230 : 274
-        NSBezierPath(
-            roundedRect: NSRect(x: x, y: y, width: width, height: 30),
-            xRadius: 15,
-            yRadius: 15
-        ).fill()
-    }
-}
-rows(x: 184, tint: 0.34, count: 5)
-rows(x: 592, tint: 0.22, count: 5)
-
-// Transfer arrow across both panes.
-let arrow = NSBezierPath()
-arrow.move(to: NSPoint(x: 330, y: 536))
-arrow.line(to: NSPoint(x: 694, y: 536))
-arrow.line(to: NSPoint(x: 694, y: 598))
-arrow.line(to: NSPoint(x: 790, y: 512))
-arrow.line(to: NSPoint(x: 694, y: 426))
-arrow.line(to: NSPoint(x: 694, y: 488))
-arrow.line(to: NSPoint(x: 330, y: 488))
-arrow.close()
-
+// Drop shadow under the body.
+NSGraphicsContext.saveGraphicsState()
 let shadow = NSShadow()
-shadow.shadowColor = NSColor.black.withAlphaComponent(0.28)
-shadow.shadowBlurRadius = 26
-shadow.shadowOffset = NSSize(width: 0, height: -10)
+shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
+shadow.shadowBlurRadius = 28
+shadow.shadowOffset = NSSize(width: 0, height: -12)
 shadow.set()
-NSColor.white.setFill()
-arrow.fill()
+NSColor(calibratedRed: 0.08, green: 0.07, blue: 0.06, alpha: 1).setFill()
+shape.fill()
+NSGraphicsContext.restoreGraphicsState()
+
+// Logo, clipped to the body. The hippo's center in the 1024 px artwork is
+// about (522, 506) in bottom-left coordinates; map it to the canvas center.
+NSGraphicsContext.saveGraphicsState()
+shape.addClip()
+let scale: CGFloat = 1.08
+let hippoCenter = NSPoint(x: 522, y: 506)
+let drawn = CGFloat(size) * scale
+let origin = NSPoint(
+    x: CGFloat(size) / 2 - hippoCenter.x * scale,
+    y: CGFloat(size) / 2 - hippoCenter.y * scale
+)
+logo.draw(
+    in: NSRect(origin: origin, size: NSSize(width: drawn, height: drawn)),
+    from: .zero,
+    operation: .sourceOver,
+    fraction: 1
+)
+NSGraphicsContext.restoreGraphicsState()
 
 NSGraphicsContext.restoreGraphicsState()
 

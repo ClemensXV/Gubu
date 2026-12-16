@@ -1,0 +1,257 @@
+import AppKit
+import HippoCore
+
+/// Builds the application menu bar.
+///
+/// The menu mirrors the command set the browser exposes; every item routes to
+/// the same selectors the toolbar and keyboard use.
+@MainActor
+public enum MenuBuilder {
+
+    public static func build(target: AnyObject) -> NSMenu {
+        let mainMenu = NSMenu()
+
+        mainMenu.addItem(applicationMenuItem(target: target))
+        mainMenu.addItem(fileMenuItem(target: target))
+        mainMenu.addItem(editMenuItem(target: target))
+        mainMenu.addItem(viewMenuItem(target: target))
+        mainMenu.addItem(goMenuItem(target: target))
+        mainMenu.addItem(gitMenuItem(target: target))
+        mainMenu.addItem(windowMenuItem(target: target))
+        mainMenu.addItem(helpMenuItem())
+
+        return mainMenu
+    }
+
+    // MARK: - Menus
+
+    private static func applicationMenuItem(target: AnyObject) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "Hippo")
+
+        menu.addItem(withTitle: NSLocalizedString("About Hippo", comment: "App menu item"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Settings…", comment: "App menu item"), #selector(MainWindowController.showSettings(_:)), ",", [.command], target))
+        menu.addItem(.separator())
+
+        let servicesItem = NSMenuItem(title: NSLocalizedString("Services", comment: "App menu item"), action: nil, keyEquivalent: "")
+        let services = NSMenu(title: NSLocalizedString("Services", comment: "App submenu title"))
+        servicesItem.submenu = services
+        menu.addItem(servicesItem)
+        NSApp.servicesMenu = services
+
+        menu.addItem(.separator())
+        menu.addItem(withTitle: NSLocalizedString("Hide Hippo", comment: "App menu item"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = menu.addItem(withTitle: NSLocalizedString("Hide Others", comment: "App menu item"), action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        menu.addItem(withTitle: NSLocalizedString("Show All", comment: "App menu item"), action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: NSLocalizedString("Quit Hippo", comment: "App menu item"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        item.submenu = menu
+        return item
+    }
+
+    private static func fileMenuItem(target: AnyObject) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: NSLocalizedString("File", comment: "Menu bar title"))
+
+        menu.addItem(makeItem(NSLocalizedString("New Tab", comment: "File menu item"), #selector(MainWindowController.newTab(_:)), "t", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Close Tab", comment: "File menu item"), #selector(MainWindowController.closeTab(_:)), "w", [.command], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("New Folder", comment: "File menu item"), #selector(MainWindowController.newFolder(_:)), "n", [.command, .shift], target))
+        menu.addItem(makeItem(NSLocalizedString("Rename…", comment: "File menu item"), #selector(MainWindowController.renameSelection(_:)), "\r", [], target))
+        menu.addItem(makeItem(NSLocalizedString("Duplicate", comment: "File menu item"), #selector(MainWindowController.duplicateSelection(_:)), "d", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Batch Rename…", comment: "File menu item"), #selector(MainWindowController.batchRenameSelection(_:)), "r", [.command, .option], target))
+        menu.addItem(makeItem(NSLocalizedString("Compress", comment: "File menu item"), #selector(MainWindowController.compressSelection(_:)), "", [], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Open", comment: "File menu item"), #selector(MainWindowController.openSelection(_:)), "o", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Edit", comment: "File menu item"), #selector(MainWindowController.editSelection(_:)), "e", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Open Archive…", comment: "File menu item"), #selector(MainWindowController.openArchive(_:)), "o", [.command, .option], target))
+        let openWithItem = NSMenuItem(title: NSLocalizedString("Open With", comment: "File menu item"), action: nil, keyEquivalent: "")
+        let openWithMenu = NSMenu(title: NSLocalizedString("Open With", comment: "File submenu title"))
+        openWithMenu.identifier = NSUserInterfaceItemIdentifier("openWith")
+        openWithMenu.delegate = target as? NSMenuDelegate
+        openWithItem.submenu = openWithMenu
+        menu.addItem(openWithItem)
+        menu.addItem(makeItem(NSLocalizedString("Get Info", comment: "File menu item"), #selector(MainWindowController.showInfo(_:)), "i", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Calculate Folder Size", comment: "File menu item"), #selector(MainWindowController.calculateFolderSizes(_:)), "s", [.command, .shift], target))
+        menu.addItem(makeItem(NSLocalizedString("Quick Look", comment: "File menu item"), #selector(MainWindowController.quickLook(_:)), "y", [.command], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Copy to Other Pane", comment: "File menu item"), #selector(MainWindowController.copyToOtherPane(_:)), "c", [.command, .control], target))
+        menu.addItem(makeItem(NSLocalizedString("Move to Other Pane", comment: "File menu item"), #selector(MainWindowController.moveToOtherPane(_:)), "m", [.command, .control], target))
+        menu.addItem(makeItem(NSLocalizedString("Download to Other Pane", comment: "File menu item"), #selector(MainWindowController.downloadToOtherPane(_:)), "d", [.command, .option], target))
+        menu.addItem(makeItem(NSLocalizedString("Upload to Other Pane", comment: "File menu item"), #selector(MainWindowController.uploadToOtherPane(_:)), "u", [.command, .option], target))
+        menu.addItem(makeItem(NSLocalizedString("Compare Folders…", comment: "File menu item"), #selector(MainWindowController.compareFolders(_:)), "c", [.command, .shift], target))
+        menu.addItem(makeItem(NSLocalizedString("Extract to Other Pane", comment: "File menu item"), #selector(MainWindowController.extractToOtherPane(_:)), "e", [.command, .option], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Move to Trash", comment: "File menu item"), #selector(MainWindowController.moveToTrash(_:)), String(UnicodeScalar(NSBackspaceCharacter)!), [.command], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Reveal in Finder", comment: "File menu item"), #selector(MainWindowController.revealInFinder(_:)), "r", [.command, .shift], target))
+        menu.addItem(makeItem(NSLocalizedString("Open in Terminal", comment: "File menu item"), #selector(MainWindowController.openInTerminal(_:)), "t", [.command, .control], target))
+
+        item.submenu = menu
+        return item
+    }
+
+    private static func editMenuItem(target: AnyObject) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: NSLocalizedString("Edit", comment: "Menu bar title"))
+        menu.addItem(makeItem(NSLocalizedString("Undo", comment: "Edit menu item"), #selector(MainWindowController.undo(_:)), "z", [.command], target))
+        let redo = makeItem(NSLocalizedString("Redo", comment: "Edit menu item"), #selector(MainWindowController.redo(_:)), "z", [.command, .shift], target)
+        menu.addItem(redo)
+        menu.addItem(.separator())
+
+        // File operations are targeted at the window controller so they always
+        // act on the active pane, whichever view holds focus. Text editing only
+        // happens inside modal sheets, where the menu bar is disabled.
+        menu.addItem(makeItem(NSLocalizedString("Cut", comment: "Edit menu item"), #selector(MainWindowController.cut(_:)), "x", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Copy", comment: "Edit menu item"), #selector(MainWindowController.copy(_:)), "c", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Paste", comment: "Edit menu item"), #selector(MainWindowController.paste(_:)), "v", [.command], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Find in Folder…", comment: "Edit menu item"), #selector(MainWindowController.find(_:)), "f", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Advanced Search…", comment: "Edit menu item"), #selector(MainWindowController.showAdvancedSearch(_:)), "f", [.command, .shift], target))
+        menu.addItem(withTitle: NSLocalizedString("Select All", comment: "Edit menu item"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        item.submenu = menu
+        return item
+    }
+
+    private static func viewMenuItem(target: AnyObject) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: NSLocalizedString("View", comment: "Menu bar title"))
+
+        menu.addItem(makeItem(NSLocalizedString("as List", comment: "View menu item"), #selector(MainWindowController.setViewMode(_:)), "1", [.command], target, represented: ViewSettings.Mode.list.rawValue))
+        menu.addItem(makeItem(NSLocalizedString("as Icons", comment: "View menu item"), #selector(MainWindowController.setViewMode(_:)), "2", [.command], target, represented: ViewSettings.Mode.icon.rawValue))
+        menu.addItem(.separator())
+
+        let sortItem = NSMenuItem(title: NSLocalizedString("Sort By", comment: "View menu item"), action: nil, keyEquivalent: "")
+        let sortMenu = NSMenu(title: NSLocalizedString("Sort By", comment: "View submenu title"))
+        for key in SortKey.allCases {
+            sortMenu.addItem(makeItem(key.title, #selector(MainWindowController.sortBy(_:)), "", [], target, represented: key.rawValue))
+        }
+        sortItem.submenu = sortMenu
+        menu.addItem(sortItem)
+
+        let groupItem = NSMenuItem(title: NSLocalizedString("Group by", comment: "View menu item"), action: nil, keyEquivalent: "")
+        let groupMenu = NSMenu(title: NSLocalizedString("Group by", comment: "View submenu title"))
+        for key in GroupKey.allCases {
+            groupMenu.addItem(makeItem(key.title, #selector(MainWindowController.groupBy(_:)), "", [], target, represented: key.rawValue))
+        }
+        groupItem.submenu = groupMenu
+        menu.addItem(groupItem)
+
+        let themeItem = NSMenuItem(title: NSLocalizedString("Theme", comment: "View menu item"), action: nil, keyEquivalent: "")
+        let themeMenu = NSMenu(title: NSLocalizedString("Theme", comment: "View submenu title"))
+        for theme in Theme.builtIn {
+            themeMenu.addItem(
+                makeItem(theme.localizedName, #selector(MainWindowController.setTheme(_:)), "", [], target, represented: theme.id)
+            )
+        }
+        themeItem.submenu = themeMenu
+        menu.addItem(themeItem)
+
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Bigger Text", comment: "View menu item: larger list text"), #selector(MainWindowController.makeListTextBigger(_:)), "+", [.command], target))
+        // Command-= is Command-Plus without Shift on US keyboards; the hidden
+        // twin keeps that working.
+        let biggerTwin = makeItem(NSLocalizedString("Bigger Text", comment: "View menu item: larger list text"), #selector(MainWindowController.makeListTextBigger(_:)), "=", [.command], target)
+        biggerTwin.isHidden = true
+        biggerTwin.allowsKeyEquivalentWhenHidden = true
+        menu.addItem(biggerTwin)
+        menu.addItem(makeItem(NSLocalizedString("Smaller Text", comment: "View menu item: smaller list text"), #selector(MainWindowController.makeListTextSmaller(_:)), "-", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Actual Size", comment: "View menu item: reset list text size"), #selector(MainWindowController.resetListTextSize(_:)), "0", [.command], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Show Hidden Files", comment: "View menu item"), #selector(MainWindowController.toggleHiddenFiles(_:)), ".", [.command, .shift], target))
+        menu.addItem(makeItem(NSLocalizedString("Refresh", comment: "View menu item"), #selector(MainWindowController.refresh(_:)), "r", [.command], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Show Sidebar", comment: "View menu item"), #selector(MainWindowController.toggleSidebar(_:)), "s", [.command, .control], target))
+        menu.addItem(makeItem(NSLocalizedString("Single Pane", comment: "View menu item"), #selector(MainWindowController.toggleSinglePane(_:)), "\\", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Swap Panes", comment: "View menu item"), #selector(MainWindowController.swapPanes(_:)), "x", [.command, .shift], target))
+        menu.addItem(.separator())
+        menu.addItem(withTitle: NSLocalizedString("Enter Full Screen", comment: "View menu item"), action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+            .keyEquivalentModifierMask = [.command, .control]
+
+        item.submenu = menu
+        return item
+    }
+
+    private static func goMenuItem(target: AnyObject) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: NSLocalizedString("Go", comment: "Menu bar title"))
+        menu.addItem(makeItem(NSLocalizedString("Back", comment: "Go menu item"), #selector(MainWindowController.goBack(_:)), "[", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Forward", comment: "Go menu item"), #selector(MainWindowController.goForward(_:)), "]", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Enclosing Folder", comment: "Go menu item"), #selector(MainWindowController.goUp(_:)), String(UnicodeScalar(NSUpArrowFunctionKey)!), [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Home", comment: "Go menu item"), #selector(MainWindowController.goHome(_:)), "h", [.command, .shift], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Go to Folder…", comment: "Go menu item"), #selector(MainWindowController.goToFolder(_:)), "g", [.command, .shift], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Connect to Server…", comment: "Go menu item"), #selector(MainWindowController.connectToServer(_:)), "k", [.command], target))
+        let serversItem = NSMenuItem(title: NSLocalizedString("Servers", comment: "Go menu item"), action: nil, keyEquivalent: "")
+        let serversMenu = NSMenu(title: NSLocalizedString("Servers", comment: "Go submenu title"))
+        serversMenu.identifier = NSUserInterfaceItemIdentifier("servers")
+        serversMenu.delegate = target as? NSMenuDelegate
+        serversItem.submenu = serversMenu
+        menu.addItem(serversItem)
+        item.submenu = menu
+        return item
+    }
+
+    private static func gitMenuItem(target: AnyObject) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: NSLocalizedString("Git", comment: "Menu bar title"))
+
+        menu.addItem(makeItem(NSLocalizedString("Commit…", comment: "Git menu item"), #selector(MainWindowController.commitGitChanges(_:)), "k", [.command, .option], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Stage Selection", comment: "Git menu item"), #selector(MainWindowController.stageGitSelection(_:)), "s", [.command, .option], target))
+        let unstage = makeItem(NSLocalizedString("Unstage Selection", comment: "Git menu item"), #selector(MainWindowController.unstageGitSelection(_:)), "s", [.command, .option, .shift], target)
+        menu.addItem(unstage)
+        menu.addItem(makeItem(NSLocalizedString("Discard Changes…", comment: "Git menu item"), #selector(MainWindowController.discardGitChanges(_:)), "", [], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Refresh Status", comment: "Git menu item"), #selector(MainWindowController.refreshGitStatus(_:)), "", [], target))
+
+        item.submenu = menu
+        return item
+    }
+
+    private static func windowMenuItem(target: AnyObject) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: NSLocalizedString("Window", comment: "Menu bar title"))
+        menu.addItem(makeItem(NSLocalizedString("Activity", comment: "Window menu item"), #selector(MainWindowController.showActivity(_:)), "a", [.command, .option], target))
+        menu.addItem(withTitle: NSLocalizedString("Minimize", comment: "Window menu item"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        menu.addItem(withTitle: NSLocalizedString("Zoom", comment: "Window menu item"), action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Show Next Tab", comment: "Window menu item"), #selector(MainWindowController.showNextTab(_:)), "\t", [.control], target))
+        menu.addItem(makeItem(NSLocalizedString("Show Previous Tab", comment: "Window menu item"), #selector(MainWindowController.showPreviousTab(_:)), "\t", [.control, .shift], target))
+        menu.addItem(.separator())
+        menu.addItem(withTitle: NSLocalizedString("Bring All to Front", comment: "Window menu item"), action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+        NSApp.windowsMenu = menu
+        item.submenu = menu
+        return item
+    }
+
+    private static func helpMenuItem() -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: NSLocalizedString("Help", comment: "Menu bar title"))
+        menu.addItem(withTitle: NSLocalizedString("Hippo Help", comment: "Help menu item"), action: nil, keyEquivalent: "?")
+        item.submenu = menu
+        NSApp.helpMenu = menu
+        return item
+    }
+
+    // MARK: - Helpers
+
+    private static func makeItem(
+        _ title: String,
+        _ action: Selector,
+        _ key: String,
+        _ modifiers: NSEvent.ModifierFlags,
+        _ target: AnyObject,
+        represented: String? = nil
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
+        item.target = target
+        item.representedObject = represented
+        return item
+    }
+}
