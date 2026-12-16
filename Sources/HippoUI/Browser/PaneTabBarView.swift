@@ -8,6 +8,8 @@ final class TabItemView: NSView {
     var onClose: ((Int) -> Void)?
 
     private let titleLabel = NSTextField(labelWithString: "")
+
+    private let highlight = NSView()
     private let closeButton = NSButton()
     private let separator = NSView()
 
@@ -21,6 +23,11 @@ final class TabItemView: NSView {
         titleLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        // Rounded fill for the selected tab, inset so neighbours stay apart.
+        highlight.wantsLayer = true
+        highlight.layer?.cornerRadius = 6
+        highlight.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(highlight)
         addSubview(titleLabel)
 
         closeButton.isBordered = false
@@ -52,6 +59,11 @@ final class TabItemView: NSView {
             closeButton.widthAnchor.constraint(equalToConstant: closeWidth),
             closeButton.heightAnchor.constraint(equalToConstant: 12),
 
+            highlight.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 3),
+            highlight.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
+            highlight.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            highlight.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
+
             separator.leadingAnchor.constraint(equalTo: leadingAnchor),
             separator.widthAnchor.constraint(equalToConstant: 1),
             separator.topAnchor.constraint(equalTo: topAnchor, constant: 6),
@@ -75,7 +87,7 @@ final class TabItemView: NSView {
     }
 
     func setSelected(_ selected: Bool) {
-        layer?.backgroundColor = selected
+        highlight.layer?.backgroundColor = selected
             ? NSColor.hippoAccent.withAlphaComponent(0.22).cgColor
             : NSColor.clear.cgColor
         titleLabel.textColor = selected ? .labelColor : .secondaryLabelColor

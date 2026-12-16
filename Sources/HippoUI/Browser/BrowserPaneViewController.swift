@@ -198,6 +198,21 @@ public final class BrowserPaneViewController: NSViewController {
         model.reload()
     }
 
+    public override func viewDidLayout() {
+        super.viewDidLayout()
+        fitColumnsToPane()
+    }
+
+    /// Keeps the table no wider than its pane by narrowing the Name column,
+    /// so the rounded row ends stay visible (saved widths can be too wide).
+    private func fitColumnsToPane() {
+        let available = scrollView.contentView.bounds.width
+        guard available > 0, let name = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier("name")) else { return }
+        let overflow = tableView.frame.width - available
+        guard overflow > 1 else { return }
+        name.width = max(name.minWidth, max(120, name.width - overflow))
+    }
+
     public override func viewDidAppear() {
         super.viewDidAppear()
         view.window?.makeFirstResponder(tableView)
@@ -317,6 +332,10 @@ public final class BrowserPaneViewController: NSViewController {
         tableView.allowsMultipleSelection = true
         tableView.allowsColumnReordering = true
         tableView.allowsColumnResizing = true
+        // The Name column absorbs width changes so the table never gets wider
+        // than its pane; otherwise the inset style's rounded row ends scroll
+        // out of view and one pane looks flat while the other is rounded.
+        tableView.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         tableView.rowHeight = 22
         tableView.dataSource = self
         tableView.delegate = self
