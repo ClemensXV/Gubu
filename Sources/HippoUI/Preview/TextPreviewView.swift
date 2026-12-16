@@ -29,7 +29,7 @@ public final class TextPreviewView: NSView {
     /// Shows 3D models (STL, OBJ, PLY, USDZ), turnable with the mouse.
     private let modelView = SCNView()
     /// Plays audio and video files macOS can play itself.
-    private let playerView = AVPlayerView()
+    private let playerView = PreviewPlayerView()
     private lazy var playerZoom = ZoomScrollView(content: playerView)
     /// Shows PDF documents, scrollable, fitted to the width.
     private let pdfView = ZoomPDFView()

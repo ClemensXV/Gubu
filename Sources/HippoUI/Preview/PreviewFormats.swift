@@ -1,5 +1,6 @@
 import AppKit
 import HippoCore
+import AVKit
 import PDFKit
 
 /// Colored, indented JSON and XML for the preview's "Formatted" mode.
@@ -182,4 +183,49 @@ final class ZoomPDFView: PDFView {
 
     /// Back to fitting the width.
     func resetZoom() { autoScales = true }
+}
+
+/// A player that takes the keyboard on the first click anywhere in the
+/// picture, so Space starts and stops playback right away.
+final class PreviewPlayerView: AVPlayerView {
+    override var acceptsFirstResponder: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        // The player's own subviews swallow clicks, so watch them with a
+        // recognizer that lets every click through.
+        let click = NSClickGestureRecognizer(target: self, action: #selector(takeFocus(_:)))
+        click.delaysPrimaryMouseButtonEvents = false
+        addGestureRecognizer(click)
+        let press = NSPressGestureRecognizer(target: self, action: #selector(takeFocus(_:)))
+        press.minimumPressDuration = 0
+        press.delaysPrimaryMouseButtonEvents = false
+        addGestureRecognizer(press)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func takeFocus(_ sender: Any?) {
+        if window?.firstResponder !== self { window?.makeFirstResponder(self) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        takeFocus(nil)
+        super.mouseDown(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.charactersIgnoringModifiers == " ", event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
+           let player {
+            if player.rate == 0 {
+                // At the end, start over.
+                if let item = player.currentItem, item.currentTime() >= item.duration { player.seek(to: .zero) }
+                player.play()
+            } else {
+                player.pause()
+            }
+            return
+        }
+        super.keyDown(with: event)
+    }
 }
