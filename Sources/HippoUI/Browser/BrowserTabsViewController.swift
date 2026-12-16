@@ -22,6 +22,12 @@ public final class BrowserTabsViewController: NSViewController {
     /// Asks the window to open the previewed file in a viewer window.
     public var onOpenPreviewInWindow: ((URL) -> Void)?
     public private(set) var isPreviewVisible = false
+    /// Called when the preview divider moves or the preview opens or closes.
+    public var onPreviewLayoutChanged: (() -> Void)?
+    public var onJunctionHover: ((Bool) -> Void)?
+    public var onJunctionDrag: ((CGFloat) -> Void)?
+    private var junction: PreviewJunctionHandle?
+    private let dividerHighlight = NSView()
     /// UserDefaults key prefix for this side's preview state (open, height).
     public var previewStorageKey: String? {
         didSet { restorePreviewState() }
@@ -293,6 +299,7 @@ public final class BrowserTabsViewController: NSViewController {
         isPreviewVisible = visible
         panes.forEach { $0.setPreviewButtonState(visible) }
         savePreviewState()
+        defer { onPreviewLayoutChanged?() }
         preview.isHidden = !visible
         split.adjustSubviews()
         if visible {
@@ -309,6 +316,61 @@ public final class BrowserTabsViewController: NSViewController {
         let total = split.bounds.height
         let height = min(max(previewHeight, 120), max(total - 120, 120))
         split.setPosition(total - height - split.dividerThickness, ofDividerAt: 0)
+    }
+
+    // MARK: - Linked divider handle
+
+    /// Adds the half-circle handle at the edge that faces the other side.
+    public func installJunctionHandle(onTrailingEdge: Bool) {
+        _ = view
+        let handle = PreviewJunctionHandle(side: onTrailingEdge ? .left : .right)
+        handle.isHidden = true
+        handle.onHover = { [weak self] inside in self?.onJunctionHover?(inside) }
+        handle.onDrag = { [weak self] y in self?.onJunctionDrag?(y) }
+        dividerHighlight.wantsLayer = true
+        dividerHighlight.layer?.backgroundColor = NSColor.hippoAccent.cgColor
+        dividerHighlight.isHidden = true
+        view.addSubview(dividerHighlight)
+        view.addSubview(handle)
+        junction = handle
+        layoutJunction()
+    }
+
+    /// Divider rectangle in this controller's view, or nil without a preview.
+    private var dividerRectInView: NSRect? {
+        guard isPreviewVisible, !preview.isHidden else { return nil }
+        let rect = NSRect(x: 0, y: container.frame.maxY, width: split.bounds.width, height: split.dividerThickness)
+        return view.convert(rect, from: split)
+    }
+
+    public func setJunctionVisible(_ visible: Bool) {
+        junction?.isHidden = !visible || dividerRectInView == nil
+        if junction?.isHidden == true { setDividerHighlighted(false) }
+        layoutJunction()
+    }
+
+    public func setDividerHighlighted(_ highlighted: Bool) {
+        junction?.isHighlighted = highlighted
+        dividerHighlight.isHidden = !highlighted || dividerRectInView == nil
+        layoutJunction()
+    }
+
+    private func layoutJunction() {
+        guard let junction, let divider = dividerRectInView else { return }
+        let size = PreviewJunctionHandle.hoverSize
+        let x = junction.side == .left ? view.bounds.maxX - size.width : view.bounds.minX
+        junction.frame = NSRect(x: x, y: divider.midY - size.height / 2, width: size.width, height: size.height)
+        dividerHighlight.frame = NSRect(x: divider.minX, y: divider.midY - 1, width: divider.width, height: 2)
+    }
+
+    /// Moves the preview divider so it sits at the given window y.
+    public func movePreviewDivider(toWindowY y: CGFloat) {
+        guard isPreviewVisible else { return }
+        let point = split.convert(NSPoint(x: 0, y: y), from: nil)
+        let minTop: CGFloat = 80
+        let maxTop = split.bounds.height - 80 - split.dividerThickness
+        let position = min(max(point.y - split.dividerThickness / 2, minTop), max(maxTop, minTop))
+        split.setPosition(position, ofDividerAt: 0)
     }
 
     private func restorePreviewState() {
@@ -401,6 +463,8 @@ public final class BrowserTabsViewController: NSViewController {
 extension BrowserTabsViewController: NSSplitViewDelegate {
     /// Remembers the preview height when the divider is dragged.
     public func splitViewDidResizeSubviews(_ notification: Notification) {
+        layoutJunction()
+        onPreviewLayoutChanged?()
         guard isPreviewVisible, !preview.isHidden, preview.frame.height >= 80 else { return }
         previewHeight = preview.frame.height
         savePreviewState()

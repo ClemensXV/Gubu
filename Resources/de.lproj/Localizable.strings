@@ -597,3 +597,4 @@
 "Preview Area" = "Vorschaubereich";
 "Hide the preview area of this side" = "Vorschaubereich dieser Seite ausblenden";
 "Show the selected file as text at the bottom of this side" = "Die ausgewählte Datei unten auf dieser Seite als Text zeigen";
+"Drag to move the preview dividers of both sides together" = "Ziehen, um die Vorschau-Trenner beider Seiten gemeinsam zu verschieben";

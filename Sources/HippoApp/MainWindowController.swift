@@ -161,6 +161,7 @@ public final class MainWindowController: NSWindowController {
         leftTabs.onOpenPreviewInWindow = { [weak self] url in self?.openViewer(url) }
         leftTabs.previewStorageKey = "Hippo.preview.left"
         rightTabs.previewStorageKey = "Hippo.preview.right"
+        setUpLinkedPreviewDividers()
         rightTabs.onOpenPreviewInWindow = { [weak self] url in self?.openViewer(url) }
         rightTabs.onOperation = { [weak self] record in self?.history.record(record) }
 
@@ -647,6 +648,34 @@ public final class MainWindowController: NSWindowController {
             fileCompareController = FileCompareWindowController()
         }
         fileCompareController?.present(left: files.left, right: files.right)
+    }
+
+    // MARK: - Linked preview dividers
+
+    /// Where both sides show a preview, a round handle sits on the line
+    /// between them; dragging it moves both dividers to the mouse.
+    private func setUpLinkedPreviewDividers() {
+        leftTabs.installJunctionHandle(onTrailingEdge: true)
+        rightTabs.installJunctionHandle(onTrailingEdge: false)
+        for tabs in [leftTabs, rightTabs] {
+            tabs.onPreviewLayoutChanged = { [weak self] in self?.updateJunctionVisibility() }
+            tabs.onJunctionHover = { [weak self] inside in
+                self?.leftTabs.setDividerHighlighted(inside)
+                self?.rightTabs.setDividerHighlighted(inside)
+            }
+            tabs.onJunctionDrag = { [weak self] y in
+                self?.leftTabs.movePreviewDivider(toWindowY: y)
+                self?.rightTabs.movePreviewDivider(toWindowY: y)
+            }
+        }
+        updateJunctionVisibility()
+    }
+
+    private func updateJunctionVisibility() {
+        let both = leftTabs.isPreviewVisible && rightTabs.isPreviewVisible
+            && !leftTabs.view.isHidden && !rightTabs.view.isHidden
+        leftTabs.setJunctionVisible(both)
+        rightTabs.setJunctionVisible(both)
     }
 
     // MARK: - Text viewer
