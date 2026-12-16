@@ -32,6 +32,49 @@ public enum FileTags {
         FileTag(name: "Gray", color: 1)
     ]
 
+    /// Finder names its color tags in the language of the Mac that set them,
+    /// so the same color is stored as "Red", "Rot", "Rouge", …. Names per
+    /// color number, in Finder's languages; the system's own names are added
+    /// at runtime by `colorNames(for:extra:)`.
+    static let colorNamesByColor: [Int: [String]] = [
+        6: ["Red", "Rot", "Rouge", "Rojo", "Rosso", "Rood", "Vermelho", "Röd", "Rød", "Punainen", "Czerwony", "Červená", "Piros", "Красный", "Kırmızı", "レッド", "红色", "紅色", "빨간색"],
+        7: ["Orange", "Naranja", "Arancione", "Oranje", "Laranja", "Oransje", "Oranssi", "Pomarańczowy", "Oranžová", "Narancs", "Оранжевый", "Turuncu", "オレンジ", "橙色", "주황색"],
+        5: ["Yellow", "Gelb", "Jaune", "Amarillo", "Giallo", "Geel", "Amarelo", "Gul", "Keltainen", "Żółty", "Žlutá", "Sárga", "Жёлтый", "Желтый", "Sarı", "イエロー", "黄色", "노란색"],
+        2: ["Green", "Grün", "Vert", "Verde", "Groen", "Grön", "Grøn", "Grønn", "Vihreä", "Zielony", "Zelená", "Zöld", "Зелёный", "Зеленый", "Yeşil", "グリーン", "绿色", "綠色", "초록색"],
+        4: ["Blue", "Blau", "Bleu", "Azul", "Blu", "Blauw", "Blå", "Sininen", "Niebieski", "Modrá", "Kék", "Синий", "Mavi", "ブルー", "蓝色", "藍色", "파란색"],
+        3: ["Purple", "Lila", "Violet", "Morado", "Viola", "Paars", "Roxo", "Lilla", "Violetti", "Fioletowy", "Fialová", "Lila", "Фиолетовый", "Mor", "パープル", "紫色", "보라색"],
+        1: ["Gray", "Grey", "Grau", "Gris", "Grigio", "Grijs", "Cinza", "Cinzento", "Grå", "Harmaa", "Szary", "Šedá", "Szürke", "Серый", "Gri", "グレイ", "グレー", "灰色", "회색"]
+    ]
+
+    /// Every name a color tag can be stored under: the known translations,
+    /// plus names the system or Finder use right now (`extra`).
+    public static func colorNames(for color: Int, extra: [String] = []) -> [String] {
+        var seen = Set<String>()
+        return ((colorNamesByColor[color] ?? []) + extra)
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    }
+
+    /// Whether a tag is one of Finder's color tags, in any language.
+    public static func isColorTag(_ tag: FileTag, extra: [Int: [String]] = [:]) -> Bool {
+        let color = tag.color != 0 ? tag.color : (colorNamesByColor.first { $0.value.contains { $0.caseInsensitiveCompare(tag.name) == .orderedSame } }?.key ?? 0)
+        guard color != 0 else { return false }
+        return colorNames(for: color, extra: extra[color] ?? []).contains { $0.caseInsensitiveCompare(tag.name) == .orderedSame }
+    }
+
+    /// Every tag on files Spotlight knows about (at most `limit` files read),
+    /// for listing the user's own tags.
+    public static func tagsInUse(limit: Int = 20_000) -> [FileTag] {
+        let urls = (try? spotlight(["-0", "kMDItemUserTags == *"])) ?? []
+        var seen = Set<String>()
+        var result: [FileTag] = []
+        for url in urls.prefix(limit) {
+            for tag in tags(of: url) where seen.insert(tag.name.lowercased()).inserted {
+                result.append(tag)
+            }
+        }
+        return result
+    }
+
     public static func tags(of url: URL) -> [FileTag] {
         guard let data = readAttribute(url),
               let list = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String] else {
@@ -58,11 +101,23 @@ public enum FileTags {
 
     /// Adds the tag to every file that lacks it, or removes it from all of
     /// them when they all have it already (like Finder's tag menu).
+    /// Two tags are the same when their names match, or when both are the
+    /// same color tag in different languages ("Purple" and "Lila").
+    public static func same(_ a: FileTag, _ b: FileTag) -> Bool {
+        if a.name.caseInsensitiveCompare(b.name) == .orderedSame { return true }
+        guard isColorTag(a), isColorTag(b) else { return false }
+        return colorNumber(of: a) == colorNumber(of: b)
+    }
+
+    private static func colorNumber(of tag: FileTag) -> Int {
+        tag.color != 0 ? tag.color : (colorNamesByColor.first { $0.value.contains { $0.caseInsensitiveCompare(tag.name) == .orderedSame } }?.key ?? 0)
+    }
+
     public static func toggle(_ tag: FileTag, on urls: [URL]) throws {
         let current = urls.map { tags(of: $0) }
-        let allHave = current.allSatisfy { list in list.contains { $0.name.caseInsensitiveCompare(tag.name) == .orderedSame } }
+        let allHave = current.allSatisfy { list in list.contains { same($0, tag) } }
         for (url, list) in zip(urls, current) {
-            var updated = list.filter { $0.name.caseInsensitiveCompare(tag.name) != .orderedSame }
+            var updated = list.filter { !same($0, tag) }
             if !allHave { updated.append(tag) }
             try setTags(updated, on: url)
         }
@@ -73,7 +128,7 @@ public enum FileTags {
     public static func add(_ tag: FileTag, to urls: [URL]) throws {
         for url in urls {
             let list = tags(of: url)
-            guard !list.contains(where: { $0.name.caseInsensitiveCompare(tag.name) == .orderedSame }) else { continue }
+            guard !list.contains(where: { same($0, tag) }) else { continue }
             try setTags(list + [tag], on: url)
         }
     }
@@ -107,10 +162,24 @@ public enum FileTags {
 
     /// Files carrying a tag, found through Spotlight.
     public static func files(taggedWith name: String) throws -> [URL] {
+        try files(taggedWithAny: [name])
+    }
+
+    /// Files carrying any of these tag names (one color in several languages).
+    public static func files(taggedWithAny names: [String]) throws -> [URL] {
+        let terms = names.map { name -> String in
+            let escaped = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            return "kMDItemUserTags == \"\(escaped)\"c"
+        }
+        guard !terms.isEmpty else { return [] }
+        var seen = Set<String>()
+        return try spotlight(["-0", terms.joined(separator: " || ")]).filter { seen.insert($0.path).inserted }
+    }
+
+    private static func spotlight(_ arguments: [String]) throws -> [URL] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
-        let escaped = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        process.arguments = ["-0", "kMDItemUserTags == \"\(escaped)\"c"]
+        process.arguments = arguments
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

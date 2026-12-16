@@ -1804,6 +1804,18 @@ do {
     check(false, "tag drop test threw \(error)")
 }
 
+
+// MARK: - Color tags in any language
+do {
+    check(FileTags.isColorTag(FileTag(name: "Lila", color: 3)), "a German color tag is a color tag")
+    check(FileTags.isColorTag(FileTag(name: "Rouge", color: 6)), "a French color tag is a color tag")
+    check(!FileTags.isColorTag(FileTag(name: "Büro", color: 6)), "an own tag with a color is not a color tag")
+    check(FileTags.isColorTag(FileTag(name: "Rosso", color: 0), extra: [:]), "a color name without a stored color is a color tag")
+    check(FileTags.same(FileTag(name: "Purple", color: 3), FileTag(name: "Lila", color: 3)), "Purple and Lila are the same tag")
+    check(!FileTags.same(FileTag(name: "Red", color: 6), FileTag(name: "Büro", color: 6)), "a color tag differs from an own tag of that color")
+    check(FileTags.colorNames(for: 3, extra: ["Viola-X"]).contains("Viola-X"), "the system's own color names are added")
+}
+
 // MARK: - Summary
 
 print("")

@@ -177,10 +177,42 @@ public final class SidebarViewController: NSViewController {
         return Favorite(kind: .smart, name: NSLocalizedString("Network", comment: "Sidebar section"), symbol: "network", children: children)
     }
 
-    /// Finder's color tags; picking one lists every file carrying it.
+    /// The user's own tags (not color tags), found through Spotlight in the
+    /// background; nil until the first search finished.
+    private var ownTags: [FileTag]?
+    private var isLoadingOwnTags = false
+
+    /// Looks up the tags in use again and rebuilds the sidebar when they changed.
+    public func reloadOwnTags() {
+        guard !isLoadingOwnTags else { return }
+        isLoadingOwnTags = true
+        let extra = TagsMenu.systemColorNames()
+        let finderNames = TagsMenu.finderTagNames()
+        Task { [weak self] in
+            let found = await Task.detached(priority: .utility) {
+                var tags = FileTags.tagsInUse()
+                for name in finderNames where !tags.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                    tags.append(FileTag(name: name, color: 0))
+                }
+                return tags
+                    .filter { !FileTags.isColorTag($0, extra: extra) }
+                    .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            }.value
+            guard let self else { return }
+            self.isLoadingOwnTags = false
+            if found != self.ownTags {
+                self.ownTags = found
+                self.reloadFavorites()
+            }
+        }
+    }
+
+    /// Finder's color tags and the user's own tags; picking one lists every
+    /// file carrying it.
     private func tagsSection() -> Favorite {
         tagRows = [:]
-        let children = FileTags.standard.map { tag -> Favorite in
+        if ownTags == nil { reloadOwnTags() }
+        let children = (FileTags.standard + (ownTags ?? [])).map { tag -> Favorite in
             let favorite = Favorite(kind: .smart, name: TagsMenu.title(for: tag))
             tagRows[favorite.id] = tag
             return favorite
@@ -347,6 +379,7 @@ extension SidebarViewController: NSMenuDelegate {
                 NSAlert(error: error).runModal()
             }
             onTagged?()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.reloadOwnTags() }
             return true
         case nil:
             let folders = droppedFolders(info)

@@ -824,12 +824,13 @@ public final class MainWindowController: NSWindowController {
 
     /// Lists every file with the tag (found through Spotlight) in a new tab.
     private func showItems(taggedWith tag: FileTag) {
-        let name = tag.name
+        // A color tag may be stored under its name in any language.
+        let names = TagsMenu.names(for: tag)
         Task { [weak self] in
             let items: [FileItem] = await Task.detached {
                 let provider = LocalFileProvider()
                 var found: [FileItem] = []
-                for url in (try? FileTags.files(taggedWith: name)) ?? [] {
+                for url in (try? FileTags.files(taggedWithAny: names)) ?? [] {
                     if let item = try? await provider.metadata(for: url) { found.append(item) }
                 }
                 return found
@@ -898,6 +899,10 @@ public final class MainWindowController: NSWindowController {
             NSAlert(error: error).runModal()
         }
         allPanes.forEach { $0.model.reload() }
+        // Spotlight needs a moment before a new tag shows up in its index.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.sidebarViewController.reloadOwnTags()
+        }
     }
 
     /// Local archives selected in the active pane.
