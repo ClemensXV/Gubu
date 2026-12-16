@@ -423,7 +423,10 @@ public final class TextPreviewView: NSView {
         // Scroll to the start of the text. The clip view runs underneath the
         // line numbers, so its own origin (0, 0) would hide the first
         // characters of every line behind them.
-        textView.scroll(.zero)
+        let clip = scroll.contentView
+        let insets = clip.contentInsets
+        clip.scroll(to: NSPoint(x: -insets.left, y: -insets.top))
+        scroll.reflectScrolledClipView(clip)
     }
 
     private func applyWrap() {
