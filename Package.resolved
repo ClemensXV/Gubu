@@ -1,0 +1,14 @@
+{
+  "originHash" : "61ae424cb821c7ed16a02779c30a2e451636762a38d3e9726e941cdf2380497f",
+  "pins" : [
+    {
+      "identity" : "highlightr",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/raspu/Highlightr.git",
+      "state" : {
+        "revision" : "da9bb2e4604da001f1d1a1adaa55f6a38509b405"
+      }
+    }
+  ],
+  "version" : 3
+}

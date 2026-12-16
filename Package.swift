@@ -10,6 +10,11 @@ let package = Package(
         .executable(name: "Hippo", targets: ["Hippo"]),
         .executable(name: "HippoSelfTest", targets: ["HippoSelfTest"])
     ],
+    dependencies: [
+        // Syntax colors in the preview (MIT; bundles highlight.js, BSD-3-Clause).
+        // Pinned to a reviewed commit; see THIRD_PARTY_NOTICES.md.
+        .package(url: "https://github.com/raspu/Highlightr.git", revision: "da9bb2e4604da001f1d1a1adaa55f6a38509b405")
+    ],
     targets: [
         .target(
             name: "HippoCore",
@@ -18,7 +23,7 @@ let package = Package(
         ),
         .target(
             name: "HippoUI",
-            dependencies: ["HippoCore"],
+            dependencies: ["HippoCore", .product(name: "Highlightr", package: "Highlightr")],
             path: "Sources/HippoUI"
         ),
         .target(

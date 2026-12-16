@@ -3,8 +3,8 @@
 **A dual-pane file manager for the Mac that moves files around without getting in the way.**
 
 Two panes, tabs on both sides, a preview under each one, and drag and drop
-that behaves like Finder's. Hippo is a native AppKit app written in Swift
-with no third-party dependencies, so it starts fast, stays fast with 100,000
+that behaves like Finder's. Hippo is a native AppKit app written in Swift,
+built on macOS's own frameworks, so it starts fast, stays fast with 100,000
 files in a folder, and feels at home on macOS.
 
 ```
@@ -120,6 +120,8 @@ into the pane's current folder. A folder can't be dropped into itself.
 - CSV and other delimited files as a table: semicolon, comma, tab or pipe
   is detected by itself, quoted fields stay intact, numbers align right.
 - JSON and XML indented and colored, in the file's own order.
+- Code with syntax colors in about 190 languages, picked from the file name
+  or chosen from a menu, as in a code editor.
 - Archives show their contents as a tree with sizes, dates and totals.
 - View as Text (⌥⌘Y) opens the same viewer in its own window. Settings
   choose whether the viewer opens in the preview area or in a window.
@@ -275,7 +277,8 @@ The language then shows up in Settings ▸ Language. No code changes are needed.
 
 ## Under the hood
 
-Swift and AppKit, no third-party dependencies. `HippoCore` holds the model
+Swift and AppKit, with one third-party package: Highlightr (with
+highlight.js) for syntax colors in the preview. `HippoCore` holds the model
 and all file logic, `HippoUI` the AppKit views, and `HippoApp` the window and
 menus. Anything slow runs in the background, and destructive operations go
 to the Trash or can be undone. The roadmap and open ideas are in
@@ -313,4 +316,7 @@ report anything that looks wrong.
 
 ## License
 
-MIT, see [`LICENSE`](LICENSE).
+MIT, see [`LICENSE`](LICENSE). Third-party code keeps its own license:
+Highlightr (MIT) and highlight.js (BSD 3-Clause), both reproduced in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), which also ships inside
+the app.

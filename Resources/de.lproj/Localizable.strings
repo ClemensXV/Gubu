@@ -679,3 +679,5 @@
 "comma" = "Komma";
 "tab" = "Tabulator";
 "pipe" = "senkrechten Strich";
+"Plain Text" = "Reiner Text";
+"Language for syntax colors" = "Sprache für die Syntaxfarben";

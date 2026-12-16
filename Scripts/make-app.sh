@@ -20,6 +20,13 @@ if [ -f "$ROOT/Resources/Hippo.icns" ]; then
     cp "$ROOT/Resources/Hippo.icns" "$APP/Contents/Resources/Hippo.icns"
 fi
 
+# Resource bundles of Swift packages (Highlightr's highlight.js and themes).
+for bundle in "$BIN_PATH"/*.bundle; do
+    [ -d "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
+done
+# The licenses of the third-party code shipped in the app.
+cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/"
+
 # Translations: one <language>.lproj folder per language.
 for lproj in "$ROOT"/Resources/*.lproj; do
     [ -d "$lproj" ] && cp -R "$lproj" "$APP/Contents/Resources/"

@@ -43,6 +43,10 @@ public final class TextPreviewView: NSView {
         case table(CSVTable)
     }
     private var formatted: Formatted?
+    /// Picks the language for syntax colors, like an editor's language mode.
+    private let languagePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    /// Counts loads, so colors from an older file are not applied.
+    private var highlightGeneration = 0
     private let wrapButton = NSButton(checkboxWithTitle: NSLocalizedString("Wrap Lines", comment: "Text viewer checkbox"), target: nil, action: nil)
     private let reloadButton = NSButton()
     private let extraButtons = NSStackView()
@@ -172,7 +176,13 @@ public final class TextPreviewView: NSView {
         backButton.action = #selector(backPressed(_:))
         backButton.isHidden = true
 
-        let header = NSStackView(views: [pathLabel, NSView(), wrapButton, modeControl, backButton, reloadButton, extraButtons])
+        languagePopup.controlSize = .small
+        languagePopup.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        languagePopup.target = self
+        languagePopup.action = #selector(languageChanged(_:))
+        languagePopup.toolTip = NSLocalizedString("Language for syntax colors", comment: "Text viewer tooltip")
+        languagePopup.isHidden = true
+        let header = NSStackView(views: [pathLabel, NSView(), languagePopup, wrapButton, modeControl, backButton, reloadButton, extraButtons])
         header.orientation = .horizontal
         header.spacing = 10
         header.translatesAutoresizingMaskIntoConstraints = false
@@ -435,6 +445,8 @@ public final class TextPreviewView: NSView {
     }
 
     private func hideImage() {
+        languagePopup.isHidden = true
+        highlightGeneration += 1
         playerView.player?.pause()
         playerView.player = nil
         playerView.isHidden = true
@@ -470,6 +482,66 @@ public final class TextPreviewView: NSView {
         case .structured?: return NSLocalizedString("Formatted", comment: "Text viewer mode")
         default: return NSLocalizedString("Markdown", comment: "Text viewer mode")
         }
+    }
+
+    // MARK: - Syntax colors
+
+    private static func syntaxKey(for url: URL) -> String {
+        let ext = url.pathExtension.lowercased()
+        return "Hippo.syntax." + (ext.isEmpty ? url.lastPathComponent.lowercased() : ext)
+    }
+
+    /// The language chosen for this kind of file, or the one its name
+    /// suggests; nil for plain text.
+    private func syntaxLanguage(for url: URL) -> String? {
+        if let chosen = UserDefaults.standard.string(forKey: Self.syntaxKey(for: url)) {
+            return chosen.isEmpty ? nil : chosen
+        }
+        return SyntaxHighlighter.shared.language(for: url)
+    }
+
+    /// Fills the language menu and colors the plain text in the background.
+    private func applySyntaxColors() {
+        highlightGeneration += 1
+        guard let url, let document = loadedFile, comparison == nil, !document.isMarkdown else {
+            languagePopup.isHidden = true
+            return
+        }
+        if case .table? = formatted { languagePopup.isHidden = true; return }
+        let language = syntaxLanguage(for: url)
+        let plain = NSLocalizedString("Plain Text", comment: "Syntax language menu item")
+        languagePopup.removeAllItems()
+        languagePopup.addItem(withTitle: plain)
+        languagePopup.menu?.addItem(.separator())
+        for name in SyntaxHighlighter.shared.languages() {
+            languagePopup.addItem(withTitle: name)
+            languagePopup.lastItem?.representedObject = name
+        }
+        if let language, let item = languagePopup.itemArray.first(where: { $0.representedObject as? String == language }) {
+            languagePopup.select(item)
+        } else {
+            languagePopup.selectItem(at: 0)
+        }
+        languagePopup.isHidden = mode != .text
+        guard let language, document.byteCount <= SyntaxHighlighter.maxBytes else { return }
+        let generation = highlightGeneration
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        SyntaxHighlighter.shared.colors(for: document.text, language: language, dark: dark) { [weak self] runs in
+            guard let self, let runs, generation == self.highlightGeneration,
+                  let storage = self.plainText.textStorage, storage.length == (document.text as NSString).length else { return }
+            storage.beginEditing()
+            storage.addAttribute(.foregroundColor, value: NSColor.textColor, range: NSRange(location: 0, length: storage.length))
+            for (range, color) in runs where NSMaxRange(range) <= storage.length {
+                storage.addAttribute(.foregroundColor, value: color, range: range)
+            }
+            storage.endEditing()
+        }
+    }
+
+    @objc private func languageChanged(_ sender: NSPopUpButton) {
+        guard let url else { return }
+        UserDefaults.standard.set(sender.selectedItem?.representedObject as? String ?? "", forKey: Self.syntaxKey(for: url))
+        fill()
     }
 
     // MARK: - SVG, audio and video
@@ -779,6 +851,7 @@ public final class TextPreviewView: NSView {
         }
         lineNumbers.needsDisplay = true; needsLayout = true
         updateVisibility()
+        applySyntaxColors()
     }
 
     /// Title and status line start where the text starts: after the line
@@ -807,6 +880,9 @@ public final class TextPreviewView: NSView {
         plainScroll.isHidden = !plain
         richScroll.isHidden = plain || isTable
         tableScroll.isHidden = plain || !isTable
+        if languagePopup.numberOfItems > 0, loadedFile != nil, !isTable, !(loadedFile?.isMarkdown ?? false) {
+            languagePopup.isHidden = !plain
+        }
         wrapButton.isHidden = !plain
         if plain { lineNumbers.needsDisplay = true }
     }
