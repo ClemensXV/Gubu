@@ -2484,6 +2484,17 @@ private final class PathBarControl: NSPathControl {
 /// Draws theme rows: background, alternating tint and a rounded selection
 /// fill. Falls back to AppKit drawing when a theme leaves a color unspecified.
 private final class ThemedRowView: NSTableRowView {
+    /// A folder row that dragged items will land in: pink fill and outline.
+    override func drawDraggingDestinationFeedback(in dirtyRect: NSRect) {
+        let rect = bounds.insetBy(dx: 3, dy: 1)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5)
+        NSColor.hippoAccent.withAlphaComponent(0.25).setFill()
+        path.fill()
+        NSColor.hippoAccent.setStroke()
+        path.lineWidth = 2
+        path.stroke()
+    }
+
     var theme = Theme.system {
         didSet { needsDisplay = true }
     }
@@ -2642,10 +2653,15 @@ private final class IconItemView: NSCollectionViewItem {
 
     private func updateBackground() {
         let selected = (isSelected || highlightState == .forSelection) && !hidesSelection
+        let dropTarget = highlightState == .asDropTarget
         view.layer?.cornerRadius = 6
-        view.layer?.backgroundColor = selected
-            ? NSColor.selectedContentBackgroundColor.withAlphaComponent(0.22).cgColor
-            : NSColor.clear.cgColor
+        view.layer?.backgroundColor = dropTarget
+            ? NSColor.hippoAccent.withAlphaComponent(0.25).cgColor
+            : selected
+                ? NSColor.selectedContentBackgroundColor.withAlphaComponent(0.22).cgColor
+                : NSColor.clear.cgColor
+        view.layer?.borderWidth = dropTarget ? 2 : 0
+        view.layer?.borderColor = NSColor.hippoAccent.cgColor
     }
 }
 
@@ -2770,7 +2786,14 @@ extension BrowserPaneViewController: NSCollectionViewDelegate, NSCollectionViewD
         dropOperation proposedDropOperation: UnsafeMutablePointer<NSCollectionView.DropOperation>
     ) -> NSDragOperation {
         guard !model.isRemote, !model.isArchive else { return [] }
-        return dragOperation(for: draggingInfo)
+        let point = collectionView.convert(draggingInfo.draggingLocation, from: nil)
+        if let indexPath = collectionView.indexPathForItem(at: point),
+           let folder = folderTarget(iconIndexPath: indexPath, info: draggingInfo) {
+            proposedDropIndexPath.pointee = indexPath as NSIndexPath
+            proposedDropOperation.pointee = .on
+            return dragOperation(for: draggingInfo, destination: folder)
+        }
+        return dragOperation(for: draggingInfo, destination: model.directory)
     }
 
     public func collectionView(
@@ -2785,7 +2808,8 @@ extension BrowserPaneViewController: NSCollectionViewDelegate, NSCollectionViewD
         ) as? [URL], !urls.isEmpty, !model.isRemote, !model.isArchive else {
             return false
         }
-        performDrop(urls)
+        let folder = dropOperation == .on ? folderTarget(iconIndexPath: indexPath, info: draggingInfo) : nil
+        performDrop(urls, destination: folder ?? model.directory)
         return true
     }
 }
@@ -2973,8 +2997,14 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
         proposedDropOperation dropOperation: NSTableView.DropOperation
     ) -> NSDragOperation {
         guard !model.isSearchResults, !model.isRemote, !model.isArchive else { return [] }
-        // Dropping anywhere on the pane targets the pane's current folder.
-        return dragOperation(for: info)
+        // Over a folder row the folder is the target and its row lights up;
+        // anywhere else the whole pane (its current folder) is the target.
+        if let (folderRow, folder) = folderTarget(at: info) {
+            tableView.setDropRow(folderRow, dropOperation: .on)
+            return dragOperation(for: info, destination: folder)
+        }
+        tableView.setDropRow(-1, dropOperation: .on)
+        return dragOperation(for: info, destination: model.directory)
     }
 
     public func tableView(
@@ -2990,7 +3020,7 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
             return false
         }
 
-        performDrop(urls)
+        performDrop(urls, destination: folderTarget(at: info)?.1 ?? model.directory)
         return true
     }
 
@@ -2998,25 +3028,56 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
 
     /// Finder's rules: ⌥⌘ alias, ⌥ copy, ⌘ move; without a key, move on the
     /// same volume and copy to another. The cursor badge shows which.
-    private func dropAction(for urls: [URL]) -> DropAction {
+    private func dropAction(for urls: [URL], destination: URL) -> DropAction {
         let flags = NSEvent.modifierFlags
         return DropRules.action(
             sources: urls,
-            destination: model.directory,
+            destination: destination,
             option: flags.contains(.option),
             command: flags.contains(.command)
         )
     }
 
-    fileprivate func dragOperation(for info: NSDraggingInfo) -> NSDragOperation {
-        guard let urls = info.draggingPasteboard.readObjects(
+    private func draggedURLs(_ info: NSDraggingInfo) -> [URL] {
+        (info.draggingPasteboard.readObjects(
             forClasses: [NSURL.self],
             options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL], !urls.isEmpty else { return [] }
+        ) as? [URL]) ?? []
+    }
+
+    /// The folder row under the mouse, if items may be dropped into it: not
+    /// one of the dragged items and not inside one of them.
+    private func folderTarget(at info: NSDraggingInfo) -> (Int, URL)? {
+        let point = tableView.convert(info.draggingLocation, from: nil)
+        let row = tableView.row(at: point)
+        let rows = self.rows
+        guard row >= 0, row < rows.count, case .item(let item) = rows[row] else { return nil }
+        return isDropFolder(item, dragged: draggedURLs(info)) ? (row, item.url) : nil
+    }
+
+    private func folderTarget(iconIndexPath indexPath: IndexPath, info: NSDraggingInfo) -> URL? {
+        guard indexPath.section < iconSections.count,
+              indexPath.item < iconSections[indexPath.section].items.count else { return nil }
+        let item = iconSections[indexPath.section].items[indexPath.item]
+        return isDropFolder(item, dragged: draggedURLs(info)) ? item.url : nil
+    }
+
+    private func isDropFolder(_ item: FileItem, dragged: [URL]) -> Bool {
+        guard item.isBrowsableDirectory else { return false }
+        let target = item.url.standardizedFileURL.path
+        return !dragged.contains { source in
+            let path = source.standardizedFileURL.path
+            return target == path || target.hasPrefix(path + "/")
+        }
+    }
+
+    fileprivate func dragOperation(for info: NSDraggingInfo, destination: URL) -> NSDragOperation {
+        let urls = draggedURLs(info)
+        guard !urls.isEmpty else { return [] }
         // Dropping items back into the folder they come from does nothing,
         // unless they are copied or aliased.
-        let action = dropAction(for: urls)
-        if action == .move, urls.allSatisfy({ $0.deletingLastPathComponent().standardizedFileURL == model.directory.standardizedFileURL }) {
+        let action = dropAction(for: urls, destination: destination)
+        if action == .move, urls.allSatisfy({ $0.deletingLastPathComponent().standardizedFileURL == destination.standardizedFileURL }) {
             return []
         }
         switch action {
@@ -3026,17 +3087,17 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
         }
     }
 
-    fileprivate func performDrop(_ urls: [URL]) {
-        switch dropAction(for: urls) {
+    fileprivate func performDrop(_ urls: [URL], destination: URL) {
+        switch dropAction(for: urls, destination: destination) {
         case .copy:
-            transfer(sources: urls, to: model.directory, kind: .copy)
+            transfer(sources: urls, to: destination, kind: .copy)
         case .move:
-            let sources = urls.filter { $0.deletingLastPathComponent().standardizedFileURL != model.directory.standardizedFileURL }
+            let sources = urls.filter { $0.deletingLastPathComponent().standardizedFileURL != destination.standardizedFileURL }
             guard !sources.isEmpty else { return }
-            transfer(sources: sources, to: model.directory, kind: .move)
+            transfer(sources: sources, to: destination, kind: .move)
         case .alias:
             do {
-                try DropRules.makeAliases(for: urls, in: model.directory)
+                try DropRules.makeAliases(for: urls, in: destination)
             } catch {
                 NSAlert(error: error).runModal()
             }
