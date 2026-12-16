@@ -643,3 +643,5 @@
 "Folder:" = "Ordner:";
 "“%@” could not be extracted" = "„%@“ konnte nicht entpackt werden";
 "Unpack into the folder shown in the other pane" = "In den Ordner entpacken, der im anderen Bereich angezeigt wird";
+"Extract to Other Pane As…" = "In anderen Bereich entpacken als …";
+"Unpack into a new folder in the other pane, with a name you choose" = "In einen neuen Ordner im anderen Bereich entpacken, mit einem Namen deiner Wahl";

@@ -816,7 +816,23 @@ public final class MainWindowController: NSWindowController {
     }
 
     @objc func extractTo(_ sender: Any?) {
-        guard let archive = archivesToExtract.first, let window else { NSSound.beep(); return }
+        guard let archive = archivesToExtract.first else { NSSound.beep(); return }
+        askAndExtract(archive, startingIn: archive.deletingLastPathComponent())
+    }
+
+    /// Like Extract To…, but the dialog starts in the other pane's folder.
+    @objc func extractToOtherPaneAs(_ sender: Any?) {
+        guard let archive = archivesToExtract.first, otherPaneTakesExtraction else { NSSound.beep(); return }
+        askAndExtract(archive, startingIn: otherPane.model.directory)
+    }
+
+    private var otherPaneTakesExtraction: Bool {
+        otherPane.model.directory.isFileURL && !otherPane.model.isRemote
+            && !otherPane.model.isArchive && !otherPane.model.isSearchResults
+    }
+
+    private func askAndExtract(_ archive: URL, startingIn directory: URL) {
+        guard let window else { return }
         let panel = NSSavePanel()
         panel.title = NSLocalizedString("Extract To", comment: "Extract panel title")
         panel.message = String(
@@ -825,7 +841,7 @@ public final class MainWindowController: NSWindowController {
         )
         panel.prompt = NSLocalizedString("Extract", comment: "Extract panel button")
         panel.nameFieldLabel = NSLocalizedString("Folder:", comment: "Extract panel name label")
-        panel.directoryURL = archive.deletingLastPathComponent()
+        panel.directoryURL = directory
         panel.nameFieldStringValue = ArchiveExtractor.baseName(of: archive)
         panel.canCreateDirectories = true
         panel.showsTagField = false
@@ -1686,6 +1702,8 @@ extension MainWindowController: NSMenuItemValidation {
             return !archivesToExtract.isEmpty
         case #selector(extractTo(_:)):
             return archivesToExtract.count == 1
+        case #selector(extractToOtherPaneAs(_:)):
+            return archivesToExtract.count == 1 && otherPaneTakesExtraction
         case #selector(extractToOtherPane(_:)):
             if !archivesToExtract.isEmpty {
                 return otherPane.model.directory.isFileURL && !otherPane.model.isRemote

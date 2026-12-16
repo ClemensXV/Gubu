@@ -93,6 +93,7 @@ public enum MenuBuilder {
         extractMenu.addItem(makeItem(NSLocalizedString("Extract Here", comment: "File menu item"), #selector(MainWindowController.extractHere(_:)), "", [], target))
         extractMenu.addItem(makeItem(NSLocalizedString("Extract To…", comment: "File menu item"), #selector(MainWindowController.extractTo(_:)), "", [], target))
         extractMenu.addItem(makeItem(NSLocalizedString("Extract to Other Pane", comment: "File menu item"), #selector(MainWindowController.extractToOtherPane(_:)), "e", [.command, .option], target))
+        extractMenu.addItem(makeItem(NSLocalizedString("Extract to Other Pane As…", comment: "File menu item"), #selector(MainWindowController.extractToOtherPaneAs(_:)), "", [], target))
         let extractItem = NSMenuItem(title: NSLocalizedString("Extract", comment: "File menu item"), action: nil, keyEquivalent: "")
         extractItem.submenu = extractMenu
         menu.addItem(extractItem)

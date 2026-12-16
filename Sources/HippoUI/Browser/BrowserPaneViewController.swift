@@ -503,9 +503,15 @@ public final class BrowserPaneViewController: NSViewController {
             keyEquivalent: ""
         )
         extractOther.toolTip = NSLocalizedString("Unpack into the folder shown in the other pane", comment: "File menu item tooltip")
+        let extractOtherAs = NSMenuItem(
+            title: NSLocalizedString("Extract to Other Pane As…", comment: "File menu item"),
+            action: Selector(("extractToOtherPaneAs:")),
+            keyEquivalent: ""
+        )
+        extractOtherAs.toolTip = NSLocalizedString("Unpack into a new folder in the other pane, with a name you choose", comment: "File menu item tooltip")
         let extractMenu = NSMenu(title: NSLocalizedString("Extract", comment: "File menu item"))
         extractMenu.autoenablesItems = true
-        [extractHere, extractTo, extractOther].forEach(extractMenu.addItem)
+        [extractHere, extractTo, extractOther, extractOtherAs].forEach(extractMenu.addItem)
         let extractItem = NSMenuItem(title: NSLocalizedString("Extract", comment: "File menu item"), action: nil, keyEquivalent: "")
         extractItem.submenu = extractMenu
         // Its entries are enabled only while archives are selected.
