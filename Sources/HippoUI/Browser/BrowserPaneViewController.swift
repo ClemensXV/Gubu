@@ -516,7 +516,25 @@ public final class BrowserPaneViewController: NSViewController {
         extractItem.submenu = extractMenu
         // Its entries are enabled only while archives are selected.
         menu.insertItem(extractItem, at: 8)
+        menu.insertItem(TagsMenu.makeItem(), at: 9)
         return menu
+    }
+
+    /// Finder-style colored dots for a file's tags (overlapping a little,
+    /// like Finder), drawn after the name.
+    static func tagDots(_ tags: [FileTag], size: CGFloat) -> NSAttributedString {
+        guard !tags.isEmpty else { return NSAttributedString() }
+        let colors = NSWorkspace.shared.fileLabelColors
+        let text = NSMutableAttributedString(string: " ")
+        for (index, tag) in tags.prefix(5).enumerated() {
+            let color = tag.color > 0 && tag.color < colors.count ? colors[tag.color] : NSColor.tertiaryLabelColor
+            text.append(NSAttributedString(string: tag.color == 0 ? "○" : "●", attributes: [
+                .font: NSFont.systemFont(ofSize: size + 1),
+                .foregroundColor: color,
+                .kern: index < min(tags.count, 5) - 1 ? -3 : 0
+            ]))
+        }
+        return text
     }
 
     // MARK: - Rendering
@@ -2799,11 +2817,21 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
                         constraint.constant = listIconSize
                     }
                 }
-                if let status = gitStatus(for: item), let badge = status.badgeLetter {
+                let gitBadge = gitStatus(for: item).flatMap { status in status.badgeLetter.map { (status, $0) } }
+                if gitBadge == nil, !item.tags.isEmpty {
                     let text = NSMutableAttributedString(
                         string: item.name,
                         attributes: [.font: nameFont, .foregroundColor: nameColor]
                     )
+                    text.append(Self.tagDots(item.tags, size: listSmallSize))
+                    textField.attributedStringValue = text
+                    cell.toolTip = item.name + " — " + item.tags.map(\.name).joined(separator: ", ")
+                } else if let (status, badge) = gitBadge {
+                    let text = NSMutableAttributedString(
+                        string: item.name,
+                        attributes: [.font: nameFont, .foregroundColor: nameColor]
+                    )
+                    text.append(Self.tagDots(item.tags, size: listSmallSize))
                     text.append(NSAttributedString(
                         string: "  \(badge)",
                         attributes: [

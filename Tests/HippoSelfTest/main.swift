@@ -1666,6 +1666,31 @@ do {
     check(false, "archive extraction test threw \(error)")
 }
 
+
+// MARK: - Finder tags
+do {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-tags-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+    let a = base.appendingPathComponent("a.txt"), b = base.appendingPathComponent("b.txt")
+    try Data("a".utf8).write(to: a); try Data("b".utf8).write(to: b)
+    let red = FileTags.standard[0]
+    try FileTags.toggle(red, on: [a])
+    check(FileTags.tags(of: a) == [red], "a tag is written with its color")
+    check((try? a.resourceValues(forKeys: [.tagNamesKey]).tagNames) == ["Red"], "macOS reads the written tag")
+    try FileTags.toggle(red, on: [a, b])
+    check(FileTags.tags(of: b) == [red] && FileTags.tags(of: a) == [red], "toggling on a mixed selection adds the tag to all")
+    try FileTags.toggle(red, on: [a, b])
+    check(FileTags.tags(of: a).isEmpty && FileTags.tags(of: b).isEmpty, "toggling again removes it from all")
+    try FileTags.setTags([FileTag(name: "Projekt X", color: 0), FileTags.standard[4]], on: a)
+    check(FileTags.tags(of: a).map(\.name) == ["Projekt X", "Blue"], "custom tags keep their order")
+    check(FileTags.parse("Green") == FileTag(name: "Green", color: 2), "a standard tag without color number gets its color")
+    let listed = try await LocalFileProvider().list(base, options: ListOptions())
+    check(listed.first { $0.name == "a.txt" }?.tags.count == 2, "listings carry the tags")
+    try? FileManager.default.removeItem(at: base)
+} catch {
+    check(false, "tags test threw \(error)")
+}
+
 // MARK: - Summary
 
 print("")

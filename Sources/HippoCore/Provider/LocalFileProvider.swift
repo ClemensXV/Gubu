@@ -29,7 +29,8 @@ public struct LocalFileProvider: FileProvider {
         .creationDateKey,
         .typeIdentifierKey,
         .fileResourceIdentifierKey,
-        .volumeIdentifierKey
+        .volumeIdentifierKey,
+        .tagNamesKey
     ]
 
     private static let permissionBits: [UInt16: Character] = [
@@ -149,7 +150,9 @@ public struct LocalFileProvider: FileProvider {
             created: values.creationDate,
             contentTypeIdentifier: values.typeIdentifier,
             permissions: permissions,
-            owner: nil
+            owner: nil,
+            // Only tagged files pay for reading the attribute (for the colors).
+            tags: (values.tagNames ?? []).isEmpty ? [] : FileTags.tags(of: url)
         )
     }
 

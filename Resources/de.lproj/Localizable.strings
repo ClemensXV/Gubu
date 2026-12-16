@@ -645,3 +645,13 @@
 "Unpack into the folder shown in the other pane" = "In den Ordner entpacken, der im anderen Bereich angezeigt wird";
 "Extract to Other Pane As…" = "In anderen Bereich entpacken als …";
 "Unpack into a new folder in the other pane, with a name you choose" = "In einen neuen Ordner im anderen Bereich entpacken, mit einem Namen deiner Wahl";
+"Tags" = "Tags";
+"Add Tag…" = "Tag hinzufügen …";
+"Give the selected items a tag with a name of your own" = "Den ausgewählten Objekten ein Tag mit eigenem Namen geben";
+"Remove All Tags" = "Alle Tags entfernen";
+"Add Tag" = "Tag hinzufügen";
+"Name of the tag. Separate several with commas." = "Name des Tags. Mehrere mit Kommas trennen.";
+"e.g. Invoices" = "z. B. Rechnungen";
+"Add" = "Hinzufügen";
+"Show all items tagged “%@”" = "Alle Objekte mit dem Tag „%@“ zeigen";
+"No items are tagged “%@”." = "Keine Objekte haben das Tag „%@“.";

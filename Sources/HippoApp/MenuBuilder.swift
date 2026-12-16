@@ -1,5 +1,6 @@
 import AppKit
 import HippoCore
+import HippoUI
 
 /// Builds the application menu bar.
 ///
@@ -89,6 +90,7 @@ public enum MenuBuilder {
         let compareFilesItem = makeItem(NSLocalizedString("Compare Files…", comment: "File menu item"), #selector(MainWindowController.compareFiles(_:)), "c", [.command, .option, .shift], target)
         compareFilesItem.toolTip = NSLocalizedString("Compare two selected files line by line: two files in one pane, or one file in each pane", comment: "File menu item tooltip")
         menu.addItem(compareFilesItem)
+        menu.addItem(TagsMenu.makeItem())
         let extractMenu = NSMenu(title: NSLocalizedString("Extract", comment: "File menu item"))
         extractMenu.addItem(makeItem(NSLocalizedString("Extract Here", comment: "File menu item"), #selector(MainWindowController.extractHere(_:)), "", [], target))
         extractMenu.addItem(makeItem(NSLocalizedString("Extract To…", comment: "File menu item"), #selector(MainWindowController.extractTo(_:)), "", [], target))

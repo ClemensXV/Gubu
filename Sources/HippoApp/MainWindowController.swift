@@ -163,6 +163,10 @@ public final class MainWindowController: NSWindowController {
         rightTabs.previewStorageKey = "Hippo.preview.right"
         setUpLinkedPreviewDividers()
         setUpPreviewComparison()
+        TagsMenu.setSelectionTagsProvider { [weak self] in
+            guard let self else { return [] }
+            return FileTags.union(of: self.itemsToTag)
+        }
         rightTabs.onOpenPreviewInWindow = { [weak self] url in self?.openViewer(url) }
         rightTabs.onOperation = { [weak self] record in self?.history.record(record) }
 
@@ -212,6 +216,9 @@ public final class MainWindowController: NSWindowController {
     private func configureSidebar() {
         sidebarViewController.onSelectServer = { [weak self] server in
             self?.mountShare(server.url)
+        }
+        sidebarViewController.onSelectTag = { [weak self] tag in
+            self?.showItems(taggedWith: tag)
         }
         sidebarViewController.onSelect = { [weak self] url in
             guard let self else { return }
@@ -796,6 +803,86 @@ public final class MainWindowController: NSWindowController {
                 alert.runModal()
             }
         }
+    }
+
+    // MARK: - Tags
+
+    /// Lists every file with the tag (found through Spotlight) in a new tab.
+    private func showItems(taggedWith tag: FileTag) {
+        let name = tag.name
+        Task { [weak self] in
+            let items: [FileItem] = await Task.detached {
+                let provider = LocalFileProvider()
+                var found: [FileItem] = []
+                for url in (try? FileTags.files(taggedWith: name)) ?? [] {
+                    if let item = try? await provider.metadata(for: url) { found.append(item) }
+                }
+                return found
+            }.value
+            guard let self else { return }
+            if items.isEmpty {
+                let alert = NSAlert()
+                alert.messageText = String(format: NSLocalizedString("No items are tagged “%@”.", comment: "Alert title; tag name"), TagsMenu.title(for: tag))
+                alert.addButton(withTitle: NSLocalizedString("OK", comment: "Alert button"))
+                if let window = self.window {
+                    alert.beginSheetModal(for: window, completionHandler: nil)
+                }
+                return
+            }
+            self.activeTabs.newSearchResultsTab(items: items)
+        }
+    }
+
+    /// Local items selected in the active pane, which can carry tags.
+    private var itemsToTag: [URL] {
+        let pane = activePane
+        guard !pane.model.isRemote, !pane.model.isArchive else { return [] }
+        return pane.selectedItems.map(\.url).filter(\.isFileURL)
+    }
+
+    @objc func toggleTag(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String else { return }
+        changeTags { try FileTags.toggle(FileTags.parse(raw), on: $0) }
+    }
+
+    @objc func removeAllTags(_ sender: Any?) {
+        changeTags { try FileTags.removeAll(from: $0) }
+    }
+
+    @objc func addCustomTag(_ sender: Any?) {
+        guard !itemsToTag.isEmpty, let window else { return }
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString("Add Tag", comment: "Alert title")
+        alert.informativeText = NSLocalizedString("Name of the tag. Separate several with commas.", comment: "Alert message")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.placeholderString = NSLocalizedString("e.g. Invoices", comment: "Tag name placeholder")
+        alert.accessoryView = field
+        alert.addButton(withTitle: NSLocalizedString("Add", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            let names = field.stringValue.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            guard !names.isEmpty else { return }
+            self?.changeTags { urls in
+                for url in urls {
+                    let current = FileTags.tags(of: url)
+                    let added = names.map { name in FileTags.standard.first { $0.name.caseInsensitiveCompare(name) == .orderedSame } ?? FileTag(name: name, color: 0) }
+                    try FileTags.setTags(current + added, on: url)
+                }
+            }
+        }
+    }
+
+    private func changeTags(_ work: ([URL]) throws -> Void) {
+        let urls = itemsToTag
+        guard !urls.isEmpty else { NSSound.beep(); return }
+        do {
+            try work(urls)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+        allPanes.forEach { $0.model.reload() }
     }
 
     /// Local archives selected in the active pane.
@@ -1698,6 +1785,17 @@ extension MainWindowController: NSMenuItemValidation {
                 && !otherPane.model.isArchive
                 && !activePane.model.isSearchResults
                 && !otherPane.model.isSearchResults
+        case #selector(toggleTag(_:)):
+            let urls = itemsToTag
+            guard !urls.isEmpty, let raw = menuItem.representedObject as? String else { return false }
+            let tag = FileTags.parse(raw)
+            let having = urls.filter { url in FileTags.tags(of: url).contains { $0.name.caseInsensitiveCompare(tag.name) == .orderedSame } }.count
+            menuItem.state = having == 0 ? .off : (having == urls.count ? .on : .mixed)
+            return true
+        case #selector(removeAllTags(_:)):
+            return !itemsToTag.isEmpty && !FileTags.union(of: itemsToTag).isEmpty
+        case #selector(addCustomTag(_:)):
+            return !itemsToTag.isEmpty
         case #selector(extractHere(_:)):
             return !archivesToExtract.isEmpty
         case #selector(extractTo(_:)):

@@ -20,6 +20,8 @@ public struct FileItem: Identifiable, Hashable, Sendable {
     public let contentTypeIdentifier: String?
     public let permissions: String?
     public let owner: String?
+    /// Finder tags, read for local files.
+    public let tags: [FileTag]
 
     public var id: URL { url }
 
@@ -36,7 +38,8 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         created: Date? = nil,
         contentTypeIdentifier: String? = nil,
         permissions: String? = nil,
-        owner: String? = nil
+        owner: String? = nil,
+        tags: [FileTag] = []
     ) {
         self.url = url
         self.name = name
@@ -51,6 +54,7 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         self.contentTypeIdentifier = contentTypeIdentifier
         self.permissions = permissions
         self.owner = owner
+        self.tags = tags
     }
 
     /// A directory the browser may descend into. Packages (`.app`, bundles)

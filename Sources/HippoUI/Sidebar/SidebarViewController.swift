@@ -8,6 +8,10 @@ public final class SidebarViewController: NSViewController {
     public var onSelect: ((URL) -> Void)?
     /// Called when the user picks a server in the Network section.
     public var onSelectServer: ((NetworkServer) -> Void)?
+    /// Called when the user picks a tag in the Tags section.
+    public var onSelectTag: ((FileTag) -> Void)?
+    /// Tags section rows by favorite id.
+    private var tagRows: [UUID: FileTag] = [:]
 
     private let outlineView = NSOutlineView()
     private let scrollView = NSScrollView()
@@ -78,6 +82,7 @@ public final class SidebarViewController: NSViewController {
         if let network = networkSection() {
             favorites.append(network)
         }
+        favorites.append(tagsSection())
         roots = favorites.map(FavoriteNode.init)
         outlineView.reloadData()
         roots.forEach { outlineView.expandItem($0) }
@@ -122,6 +127,17 @@ public final class SidebarViewController: NSViewController {
             return favorite
         }
         return Favorite(kind: .smart, name: NSLocalizedString("Network", comment: "Sidebar section"), symbol: "network", children: children)
+    }
+
+    /// Finder's color tags; picking one lists every file carrying it.
+    private func tagsSection() -> Favorite {
+        tagRows = [:]
+        let children = FileTags.standard.map { tag -> Favorite in
+            let favorite = Favorite(kind: .smart, name: TagsMenu.title(for: tag))
+            tagRows[favorite.id] = tag
+            return favorite
+        }
+        return Favorite(kind: .smart, name: NSLocalizedString("Tags", comment: "Sidebar section"), symbol: "tag", children: children)
     }
 
     /// Cloud folders kept in sync by installed vendor clients.
@@ -227,8 +243,13 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         cell.textField?.stringValue = node.favorite.localizedName
         cell.textField?.textColor = node.isGroup ? .secondaryLabelColor : .labelColor
         cell.toolTip = node.url.map { ($0.path as NSString).abbreviatingWithTildeInPath }
-        cell.imageView?.image = node.favorite.symbol.flatMap {
-            NSImage(systemSymbolName: $0, accessibilityDescription: nil)
+        if let tag = tagRows[node.favorite.id] {
+            cell.imageView?.image = TagsMenu.swatch(for: tag)
+            cell.toolTip = String(format: NSLocalizedString("Show all items tagged “%@”", comment: "Sidebar tag tooltip"), TagsMenu.title(for: tag))
+        } else {
+            cell.imageView?.image = node.favorite.symbol.flatMap {
+                NSImage(systemSymbolName: $0, accessibilityDescription: nil)
+            }
         }
         return cell
     }
@@ -239,6 +260,11 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         if let server = networkServers[node.favorite.id] {
             onSelectServer?(server)
             // Deselect so clicking the same server again mounts again.
+            outlineView.deselectAll(nil)
+            return
+        }
+        if let tag = tagRows[node.favorite.id] {
+            onSelectTag?(tag)
             outlineView.deselectAll(nil)
             return
         }
