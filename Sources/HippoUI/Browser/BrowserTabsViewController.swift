@@ -91,7 +91,16 @@ public final class BrowserTabsViewController: NSViewController {
         tabBar.onSelect = { [weak self] index in self?.selectTab(index) }
         tabBar.onClose = { [weak self] index in self?.closeTab(index) }
         tabBar.onNew = { [weak self] in self?.newTab() }
-        tabBar.onDropTab = { [weak self] bar, index, target in self?.onDropTab?(bar, index, target) }
+        tabBar.onDropTabCopying = { [weak self] bar, index, target, copying in
+            guard let self else { return }
+            if copying, bar == self.tabBarIdentifier {
+                // Option-drag within this side duplicates the tab.
+                guard let model = self.copyOfTab(index) else { return }
+                self.attachTab(model, at: target)
+            } else {
+                self.onDropTab?(bar, index, target, copying)
+            }
+        }
         tabBar.onMoveTab = { [weak self] from, to in self?.moveTab(from: from, to: to) }
         root.addSubview(tabBar)
 
@@ -279,7 +288,15 @@ public final class BrowserTabsViewController: NSViewController {
     // MARK: - Moving tabs between the sides
 
     /// A tab from the other side was dropped on this side's tab bar.
-    public var onDropTab: ((String, Int, Int) -> Void)?
+    /// A tab from the other side was dropped here: (its bar id, its index,
+    /// where to insert it, copy instead of move).
+    public var onDropTab: ((String, Int, Int, Bool) -> Void)?
+
+    /// A copy of a tab: same folder and view settings, fresh history.
+    public func copyOfTab(_ index: Int) -> BrowserModel? {
+        guard index >= 0, index < panes.count else { return nil }
+        return panes[index].model.duplicate()
+    }
 
     /// Moves a tab within this side; `to` is a gap position before the move.
     public func moveTab(from: Int, to: Int) {

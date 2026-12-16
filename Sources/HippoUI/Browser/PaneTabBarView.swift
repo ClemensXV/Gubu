@@ -113,7 +113,7 @@ final class TabItemView: NSView, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        context == .withinApplication ? .move : []
+        context == .withinApplication ? [.move, .copy] : []
     }
 
     /// The title label would otherwise swallow clicks, so the whole tab selects.
@@ -154,6 +154,9 @@ public final class PaneTabBarView: NSView {
     public var onNew: (() -> Void)?
     /// A tab from the other side was dropped here: (its bar id, its index,
     /// where to insert it).
+    /// A tab from the other side was dropped here: (its bar id, its index,
+    /// where to insert it, copy instead of move).
+    public var onDropTabCopying: ((String, Int, Int, Bool) -> Void)?
     public var onDropTab: ((String, Int, Int) -> Void)?
     /// One of this bar's tabs was dragged to a new place: (from, to), where
     /// `to` counts positions before the move.
@@ -320,10 +323,21 @@ public final class PaneTabBarView: NSView {
         return min(max(Int((x / width).rounded()), 0), count)
     }
 
+    /// Option copies the tab (a green plus on the cursor), as in Finder.
+    private var isCopying: Bool { NSEvent.modifierFlags.contains(.option) }
+
     private func updateDropFeedback(_ info: NSDraggingInfo) -> NSDragOperation {
         guard let (bar, index) = draggedTab(info) else { return [] }
         let target = insertionIndex(info)
         let fromHere = bar == barIdentifier
+        if fromHere, isCopying {
+            // Copy within the same side: a duplicate at the gap.
+            let count = max(stack.arrangedSubviews.count, 1)
+            insertionX?.constant = stack.bounds.width / CGFloat(count) * CGFloat(target)
+            insertionLine.isHidden = false
+            dropHighlight.isHidden = true
+            return .copy
+        }
         // Over its own place a tab stays where it is.
         if fromHere, target == index || target == index + 1 {
             insertionLine.isHidden = true
@@ -334,7 +348,7 @@ public final class PaneTabBarView: NSView {
         insertionX?.constant = stack.bounds.width / CGFloat(count) * CGFloat(target)
         insertionLine.isHidden = false
         dropHighlight.isHidden = fromHere
-        return .move
+        return isCopying ? .copy : .move
     }
 
     public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -355,13 +369,14 @@ public final class PaneTabBarView: NSView {
         insertionLine.isHidden = true
         guard let (bar, index) = draggedTab(sender) else { return false }
         let target = insertionIndex(sender)
+        let copying = isCopying
         // Let the drag session finish before the tab views are rebuilt.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            if bar == self.barIdentifier {
+            if bar == self.barIdentifier, !copying {
                 if target != index, target != index + 1 { self.onMoveTab?(index, target) }
             } else {
-                self.onDropTab?(bar, index, target)
+                self.onDropTabCopying?(bar, index, target, copying)
             }
         }
         return true

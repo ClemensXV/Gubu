@@ -164,9 +164,10 @@ public final class MainWindowController: NSWindowController {
         setUpLinkedPreviewDividers()
         setUpPreviewComparison()
         for (source, target) in [(leftTabs, rightTabs), (rightTabs, leftTabs)] {
-            target.onDropTab = { [weak source, weak target] bar, index, position in
-                guard let source, let target, bar == source.tabBarIdentifier,
-                      let model = source.detachTab(index) else { return }
+            target.onDropTab = { [weak source, weak target] bar, index, position, copying in
+                guard let source, let target, bar == source.tabBarIdentifier else { return }
+                // Option-drag copies the tab; a plain drag moves it.
+                guard let model = copying ? source.copyOfTab(index) : source.detachTab(index) else { return }
                 target.attachTab(model, at: position)
             }
         }

@@ -49,6 +49,12 @@ public final class BrowserModel {
 
     private let provider: FileProvider
     private let settingsStore: ViewSettingsStore?
+
+    /// A new model showing the same folder with the same view settings, for
+    /// a copied tab. Its history starts fresh.
+    public func duplicate() -> BrowserModel {
+        BrowserModel(provider: provider, directory: directory, settings: settings, settingsStore: settingsStore)
+    }
     private var loadTask: Task<Void, Never>?
     private var watcher: DirectoryWatcher?
     private var generation = 0
