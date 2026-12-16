@@ -159,6 +159,8 @@ public final class MainWindowController: NSWindowController {
         rightTabs.onActivate = { [weak self] in self?.activatePane(1) }
         leftTabs.onOperation = { [weak self] record in self?.history.record(record) }
         leftTabs.onOpenPreviewInWindow = { [weak self] url in self?.openViewer(url) }
+        leftTabs.previewStorageKey = "Hippo.preview.left"
+        rightTabs.previewStorageKey = "Hippo.preview.right"
         rightTabs.onOpenPreviewInWindow = { [weak self] url in self?.openViewer(url) }
         rightTabs.onOperation = { [weak self] record in self?.history.record(record) }
 

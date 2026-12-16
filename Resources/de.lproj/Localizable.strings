@@ -594,3 +594,6 @@
 "Open this file in its own viewer window" = "Diese Datei in einem eigenen Betrachterfenster öffnen";
 "Close Preview" = "Vorschau schließen";
 "Hide the preview area" = "Vorschaubereich ausblenden";
+"Preview Area" = "Vorschaubereich";
+"Hide the preview area of this side" = "Vorschaubereich dieser Seite ausblenden";
+"Show the selected file as text at the bottom of this side" = "Die ausgewählte Datei unten auf dieser Seite als Text zeigen";

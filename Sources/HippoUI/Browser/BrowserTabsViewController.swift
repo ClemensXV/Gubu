@@ -17,11 +17,15 @@ public final class BrowserTabsViewController: NSViewController {
     private let tabBar = PaneTabBarView()
     private let container = NSView()
     private let split = NSSplitView()
-    private let preview = TextPreviewView(compact: true)
-    private var previewHeight: CGFloat = 260
+    fileprivate let preview = TextPreviewView(compact: true)
+    fileprivate var previewHeight: CGFloat = 260
     /// Asks the window to open the previewed file in a viewer window.
     public var onOpenPreviewInWindow: ((URL) -> Void)?
     public private(set) var isPreviewVisible = false
+    /// UserDefaults key prefix for this side's preview state (open, height).
+    public var previewStorageKey: String? {
+        didSet { restorePreviewState() }
+    }
     public private(set) var panes: [BrowserPaneViewController] = []
     public private(set) var activeIndex = 0
     /// Last real folder shown in this container; new tabs use it while a
@@ -79,6 +83,7 @@ public final class BrowserTabsViewController: NSViewController {
 
         // The pane on top, and below it an optional preview of the selected file.
         split.isVertical = false
+        split.delegate = self
         split.dividerStyle = .thin
         split.translatesAutoresizingMaskIntoConstraints = false
         // Classic frame-based subviews: with arranged subviews the pane's own
@@ -227,6 +232,8 @@ public final class BrowserTabsViewController: NSViewController {
         pane.onActiveStateChanged = { [weak self] active in self?.tabBar.setActive(active) }
         pane.onOperation = { [weak self] record in self?.onOperation?(record) }
         pane.onOpenSearchResultFolder = { [weak self] url in self?.newTab(at: url) }
+        pane.setPreviewButtonState(isPreviewVisible)
+        pane.onTogglePreview = { [weak self] in self?.togglePreview() }
         pane.onSelectionChanged = { [weak self, weak pane] in
             guard let self, let pane, pane === self.activePane else { return }
             self.updatePreview()
@@ -284,6 +291,8 @@ public final class BrowserTabsViewController: NSViewController {
         guard visible != isPreviewVisible, isViewLoaded else { return }
         if !visible, preview.frame.height >= 80 { previewHeight = preview.frame.height }
         isPreviewVisible = visible
+        panes.forEach { $0.setPreviewButtonState(visible) }
+        savePreviewState()
         preview.isHidden = !visible
         split.adjustSubviews()
         if visible {
@@ -300,6 +309,24 @@ public final class BrowserTabsViewController: NSViewController {
         let total = split.bounds.height
         let height = min(max(previewHeight, 120), max(total - 120, 120))
         split.setPosition(total - height - split.dividerThickness, ofDividerAt: 0)
+    }
+
+    private func restorePreviewState() {
+        guard let key = previewStorageKey else { return }
+        let defaults = UserDefaults.standard
+        if let height = defaults.object(forKey: key + ".height") as? Double, height >= 80 {
+            previewHeight = height
+        }
+        if defaults.bool(forKey: key + ".visible") {
+            _ = view
+            DispatchQueue.main.async { [weak self] in self?.setPreviewVisible(true) }
+        }
+    }
+
+    fileprivate func savePreviewState() {
+        guard let key = previewStorageKey else { return }
+        UserDefaults.standard.set(isPreviewVisible, forKey: key + ".visible")
+        UserDefaults.standard.set(Double(previewHeight), forKey: key + ".height")
     }
 
     public func togglePreview() {
@@ -368,5 +395,14 @@ public final class BrowserTabsViewController: NSViewController {
         guard let model = notification.object as? BrowserModel,
               panes.contains(where: { $0.model === model }) else { return }
         tabBar.update(titles: panes.map { tabTitle(for: $0) }, activeIndex: activeIndex)
+    }
+}
+
+extension BrowserTabsViewController: NSSplitViewDelegate {
+    /// Remembers the preview height when the divider is dragged.
+    public func splitViewDidResizeSubviews(_ notification: Notification) {
+        guard isPreviewVisible, !preview.isHidden, preview.frame.height >= 80 else { return }
+        previewHeight = preview.frame.height
+        savePreviewState()
     }
 }

@@ -48,6 +48,9 @@ public final class BrowserPaneViewController: NSViewController {
     private let progressIndicator = NSProgressIndicator()
     private let operationBar = NSProgressIndicator()
     private let cancelButton = NSButton()
+    private let previewButton = NSButton()
+    /// Asks this side's tab container to show or hide its preview area.
+    public var onTogglePreview: (() -> Void)?
     private var operationBarHeight: NSLayoutConstraint?
     private var operationVerb = NSLocalizedString("Copying", comment: "Status bar verb while copying files")
     private var operationProgressText: String?
@@ -131,6 +134,7 @@ public final class BrowserPaneViewController: NSViewController {
         container.addSubview(cancelButton)
         container.addSubview(statusLabel)
         container.addSubview(progressIndicator)
+        container.addSubview(previewButton)
 
         let operationBarHeight = operationBar.heightAnchor.constraint(equalToConstant: 0)
         self.operationBarHeight = operationBarHeight
@@ -185,7 +189,12 @@ public final class BrowserPaneViewController: NSViewController {
             cancelButton.trailingAnchor.constraint(equalTo: progressIndicator.leadingAnchor, constant: -8),
             cancelButton.centerYAnchor.constraint(equalTo: statusLabel.centerYAnchor),
 
-            progressIndicator.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            progressIndicator.trailingAnchor.constraint(equalTo: previewButton.leadingAnchor, constant: -6),
+
+            previewButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            previewButton.centerYAnchor.constraint(equalTo: statusLabel.centerYAnchor),
+            previewButton.widthAnchor.constraint(equalToConstant: 18),
+            previewButton.heightAnchor.constraint(equalToConstant: 16),
             progressIndicator.centerYAnchor.constraint(equalTo: statusLabel.centerYAnchor),
             progressIndicator.widthAnchor.constraint(equalToConstant: 16),
             progressIndicator.heightAnchor.constraint(equalToConstant: 16)
@@ -402,6 +411,15 @@ public final class BrowserPaneViewController: NSViewController {
         operationBar.doubleValue = 0
         operationBar.isHidden = true
         operationBar.translatesAutoresizingMaskIntoConstraints = false
+
+        previewButton.isBordered = false
+        previewButton.bezelStyle = .inline
+        previewButton.imagePosition = .imageOnly
+        previewButton.imageScaling = .scaleProportionallyDown
+        previewButton.target = self
+        previewButton.action = #selector(previewButtonPressed(_:))
+        previewButton.translatesAutoresizingMaskIntoConstraints = false
+        setPreviewButtonState(false)
 
         cancelButton.title = NSLocalizedString("Cancel", comment: "Button that cancels a running file transfer")
         cancelButton.toolTip = NSLocalizedString("Cancel the running transfer", comment: "Tooltip of the transfer cancel button")
@@ -951,6 +969,24 @@ public final class BrowserPaneViewController: NSViewController {
         let rows = self.rows
         guard row >= 0, row < rows.count, case .item(let item) = rows[row] else { return nil }
         return item
+    }
+
+    /// Shows whether this side's preview area is open.
+    public func setPreviewButtonState(_ open: Bool) {
+        let symbol = open ? "rectangle.bottomhalf.filled" : "rectangle.bottomhalf.inset.filled"
+        previewButton.image = NSImage(
+            systemSymbolName: symbol,
+            accessibilityDescription: NSLocalizedString("Preview Area", comment: "Status bar button")
+        )
+        previewButton.contentTintColor = open ? .hippoAccent : .secondaryLabelColor
+        previewButton.toolTip = open
+            ? NSLocalizedString("Hide the preview area of this side", comment: "Status bar button tooltip")
+            : NSLocalizedString("Show the selected file as text at the bottom of this side", comment: "Status bar button tooltip")
+    }
+
+    @objc private func previewButtonPressed(_ sender: Any?) {
+        activate()
+        onTogglePreview?()
     }
 
     public func activate() {
