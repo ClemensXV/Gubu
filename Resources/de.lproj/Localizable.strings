@@ -568,3 +568,18 @@
 "Network" = "Netzwerk";
 "Server address; the share name is optional, macOS lets you pick one" = "Serveradresse; die Freigabe ist optional, macOS bietet eine Auswahl an";
 "The share could not be connected" = "Die Freigabe konnte nicht verbunden werden";
+
+/* Text viewer */
+"View as Text" = "Als Text anzeigen";
+"Open the selected file in the text viewer, with line numbers and a formatted Markdown view" = "Die ausgewählte Datei im Textbetrachter öffnen, mit Zeilennummern und formatierter Markdown-Ansicht";
+"Wrap Lines" = "Zeilen umbrechen";
+"Text" = "Text";
+"Show the plain text with line numbers" = "Reinen Text mit Zeilennummern zeigen";
+"Show the Markdown formatted" = "Markdown formatiert zeigen";
+"Wrap long lines at the window edge" = "Lange Zeilen am Fensterrand umbrechen";
+"Reload" = "Neu laden";
+"Read the file again" = "Datei erneut einlesen";
+"This file is not text, so it can't be shown here." = "Diese Datei ist kein Text und kann hier nicht angezeigt werden.";
+"This file is too large to show as text." = "Diese Datei ist zu groß, um sie als Text anzuzeigen.";
+"%1$@ lines · %2$@ words · %3$@ characters · %4$@ · %5$@" = "%1$@ Zeilen · %2$@ Wörter · %3$@ Zeichen · %4$@ · %5$@";
+"Select a file to preview it." = "Wähle eine Datei für die Vorschau aus.";

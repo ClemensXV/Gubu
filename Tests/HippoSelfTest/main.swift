@@ -1532,6 +1532,31 @@ check(NetworkShares.smbURL(from: "smb://") == nil, "an address without a host is
 check(NetworkShares.smbURL(from: "ftp://server") == nil, "other schemes are rejected")
 check(NetworkShares.smbURL(forBonjourService: "Bob’s Mac")?.absoluteString == "smb://Bob%E2%80%99s%20Mac._smb._tcp.local", "Bonjour names become service URLs")
 
+// MARK: - Text preview
+
+do {
+    check(TextPreview.lineCount(of: "") == 1, "empty text has one line")
+    check(TextPreview.lineCount(of: "a\nb") == 2, "two lines")
+    check(TextPreview.lineCount(of: "a\nb\n") == 3, "final newline starts a new line")
+    check(TextPreview.lineCount(of: "a\r\nb\r\n") == 3, "CRLF counts once")
+    check(TextPreview.lineCount(of: "a\rb") == 2, "lone CR is a line break")
+    check(TextPreview.wordCount(of: "Hello, big world") == 3, "word count")
+    if case .text(let doc) = TextPreview.document(from: Data("# Title\nText\n".utf8), markdown: true) {
+        check(doc.isMarkdown && doc.lineCount == 3 && doc.encodingName == "UTF-8", "markdown document stats")
+    } else { check(false, "markdown text loads") }
+    if case .binary = TextPreview.document(from: Data([0x41, 0x00, 0x42]), markdown: false) {
+        check(true, "NUL byte means binary")
+    } else { check(false, "NUL byte means binary") }
+    if case .text(let doc) = TextPreview.document(from: Data([0xEF, 0xBB, 0xBF, 0x68, 0x69]), markdown: false) {
+        check(doc.text == "hi", "UTF-8 BOM is dropped")
+    } else { check(false, "UTF-8 BOM text loads") }
+    if case .text(let doc) = TextPreview.document(from: Data([0x47, 0x72, 0xFC, 0xDF]), markdown: false) {
+        check(doc.text == "Grüß" && doc.encodingName == "ISO Latin 1", "Latin-1 fallback")
+    } else { check(false, "Latin-1 text loads") }
+    check(TextPreview.isMarkdown(URL(fileURLWithPath: "/x/README.MD")), "markdown extension check is case-insensitive")
+    check(!TextPreview.isMarkdown(URL(fileURLWithPath: "/x/notes.txt")), "txt is not markdown")
+}
+
 // MARK: - Summary
 
 print("")
