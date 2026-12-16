@@ -485,6 +485,31 @@ public final class BrowserPaneViewController: NSViewController {
         )
         viewAsText.toolTip = NSLocalizedString("Open the selected file in the text viewer, with line numbers and a formatted Markdown view", comment: "File menu item tooltip")
         menu.insertItem(viewAsText, at: 7)
+        let extractHere = NSMenuItem(
+            title: NSLocalizedString("Extract Here", comment: "File menu item"),
+            action: Selector(("extractHere:")),
+            keyEquivalent: ""
+        )
+        extractHere.toolTip = NSLocalizedString("Unpack the selected archives next to them. Several top-level items get a folder named after the archive.", comment: "File menu item tooltip")
+        let extractTo = NSMenuItem(
+            title: NSLocalizedString("Extract To…", comment: "File menu item"),
+            action: Selector(("extractTo:")),
+            keyEquivalent: ""
+        )
+        extractTo.toolTip = NSLocalizedString("Unpack the selected archive into a folder you choose", comment: "File menu item tooltip")
+        let extractOther = NSMenuItem(
+            title: NSLocalizedString("Extract to Other Pane", comment: "File menu item"),
+            action: Selector(("extractToOtherPane:")),
+            keyEquivalent: ""
+        )
+        extractOther.toolTip = NSLocalizedString("Unpack into the folder shown in the other pane", comment: "File menu item tooltip")
+        let extractMenu = NSMenu(title: NSLocalizedString("Extract", comment: "File menu item"))
+        extractMenu.autoenablesItems = true
+        [extractHere, extractTo, extractOther].forEach(extractMenu.addItem)
+        let extractItem = NSMenuItem(title: NSLocalizedString("Extract", comment: "File menu item"), action: nil, keyEquivalent: "")
+        extractItem.submenu = extractMenu
+        // Its entries are enabled only while archives are selected.
+        menu.insertItem(extractItem, at: 8)
         return menu
     }
 
@@ -1192,7 +1217,7 @@ public final class BrowserPaneViewController: NSViewController {
             }
             return
         }
-        if ArchiveFormat.detect(item.url) != nil, model.directory.isFileURL {
+        if ArchiveFormat.detect(item.url) != nil, !ArchiveFormat.opensInSystem(item.url), model.directory.isFileURL {
             NotificationCenter.default.post(
                 name: .hippoOpenArchive,
                 object: self,

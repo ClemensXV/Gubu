@@ -5,6 +5,12 @@ public enum ArchiveFormat: String, Sendable {
     case zip
     case tar
 
+    /// Installer packages and disk images keep opening the macOS way
+    /// (Installer, mounting) on double-click; they are only listed and unpacked.
+    public static func opensInSystem(_ url: URL) -> Bool {
+        ["pkg", "iso", "dmg"].contains(url.pathExtension.lowercased())
+    }
+
     public static func detect(_ url: URL) -> ArchiveFormat? {
         let name = url.lastPathComponent.lowercased()
         if name.hasSuffix(".zip") { return .zip }

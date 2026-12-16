@@ -1628,6 +1628,44 @@ do {
     check(false, "archive format test threw \(error)")
 }
 
+
+// MARK: - Archive extraction
+do {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-extract-\(UUID().uuidString)")
+    let src = base.appendingPathComponent("src")
+    try FileManager.default.createDirectory(at: src.appendingPathComponent("one"), withIntermediateDirectories: true)
+    try Data("a".utf8).write(to: src.appendingPathComponent("one/a.txt"))
+    try Data("b".utf8).write(to: src.appendingPathComponent("b.txt"))
+    func tar(_ args: [String]) throws {
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/tar"); p.arguments = args
+        try p.run(); p.waitUntilExit()
+    }
+    let out = base.appendingPathComponent("out")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    let many = out.appendingPathComponent("many.tar.gz")
+    try tar(["-czf", many.path, "-C", src.path, "one", "b.txt"])
+    let single = out.appendingPathComponent("single.tar.xz")
+    try tar(["-cJf", single.path, "-C", src.path, "one"])
+    let zipped = out.appendingPathComponent("z.zip")
+    let d = Process(); d.executableURL = URL(fileURLWithPath: "/usr/bin/ditto"); d.arguments = ["-c", "-k", "--sequesterRsrc", src.appendingPathComponent("b.txt").path, zipped.path]
+    try d.run(); d.waitUntilExit()
+
+    check(ArchiveExtractor.baseName(of: many) == "many", "base name drops .tar.gz")
+    let manyOut = try ArchiveExtractor.extractHere(many)
+    check(manyOut.lastPathComponent == "many" && FileManager.default.fileExists(atPath: manyOut.appendingPathComponent("one/a.txt").path), "several top-level items go into a folder named after the archive")
+    let singleOut = try ArchiveExtractor.extractHere(single)
+    check(singleOut.lastPathComponent == "one 2" || singleOut.lastPathComponent == "one", "a single top-level folder comes out as it is")
+    let again = try ArchiveExtractor.extractHere(many)
+    check(again.lastPathComponent == "many 2", "extracting again never overwrites: numbered name")
+    let custom = try ArchiveExtractor.extract(zipped, into: out.appendingPathComponent("Chosen"))
+    check(FileManager.default.fileExists(atPath: custom.appendingPathComponent("b.txt").path), "zip extracts into a chosen folder")
+    let leftovers = try FileManager.default.contentsOfDirectory(atPath: out.path).filter { $0.hasPrefix(".hippo-extract") }
+    check(leftovers.isEmpty, "no staging folders are left behind")
+    try? FileManager.default.removeItem(at: base)
+} catch {
+    check(false, "archive extraction test threw \(error)")
+}
+
 // MARK: - Summary
 
 print("")

@@ -633,3 +633,13 @@
 "Reading archive…" = "Archiv wird gelesen …";
 "The archive is empty." = "Das Archiv ist leer.";
 "Archive · %1$ld files · %2$ld folders · %3$@ unpacked · %4$@ packed" = "Archiv · %1$ld Dateien · %2$ld Ordner · %3$@ entpackt · %4$@ gepackt";
+"Extract Here" = "Hier entpacken";
+"Extract To…" = "Entpacken nach …";
+"Unpack the selected archives next to them. Several top-level items get a folder named after the archive." = "Die ausgewählten Archive daneben entpacken. Bei mehreren Objekten auf oberster Ebene entsteht ein Ordner mit dem Namen des Archivs.";
+"Unpack the selected archive into a folder you choose" = "Das ausgewählte Archiv in einen Ordner deiner Wahl entpacken";
+"Extract To" = "Entpacken nach";
+"Choose where to unpack “%@”. The name becomes a new folder." = "Wähle, wohin „%@“ entpackt wird. Der Name wird zu einem neuen Ordner.";
+"Extract" = "Entpacken";
+"Folder:" = "Ordner:";
+"“%@” could not be extracted" = "„%@“ konnte nicht entpackt werden";
+"Unpack into the folder shown in the other pane" = "In den Ordner entpacken, der im anderen Bereich angezeigt wird";

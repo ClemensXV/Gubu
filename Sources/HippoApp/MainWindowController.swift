@@ -798,7 +798,92 @@ public final class MainWindowController: NSWindowController {
         }
     }
 
+    /// Local archives selected in the active pane.
+    private var archivesToExtract: [URL] {
+        let pane = activePane
+        guard pane.model.directory.isFileURL, !pane.model.isRemote, !pane.model.isArchive, !pane.model.isSearchResults else { return [] }
+        let items = pane.selectedItems
+        guard !items.isEmpty, items.allSatisfy({ !$0.isDirectory && ArchiveFormat.detect($0.url) != nil }) else { return [] }
+        return items.map(\.url)
+    }
+
+    @objc func extractHere(_ sender: Any?) {
+        let archives = archivesToExtract
+        guard !archives.isEmpty else { NSSound.beep(); return }
+        for archive in archives {
+            runExtraction(archive) { try ArchiveExtractor.extractHere(archive) }
+        }
+    }
+
+    @objc func extractTo(_ sender: Any?) {
+        guard let archive = archivesToExtract.first, let window else { NSSound.beep(); return }
+        let panel = NSSavePanel()
+        panel.title = NSLocalizedString("Extract To", comment: "Extract panel title")
+        panel.message = String(
+            format: NSLocalizedString("Choose where to unpack “%@”. The name becomes a new folder.", comment: "Extract panel message; archive name"),
+            archive.lastPathComponent
+        )
+        panel.prompt = NSLocalizedString("Extract", comment: "Extract panel button")
+        panel.nameFieldLabel = NSLocalizedString("Folder:", comment: "Extract panel name label")
+        panel.directoryURL = archive.deletingLastPathComponent()
+        panel.nameFieldStringValue = ArchiveExtractor.baseName(of: archive)
+        panel.canCreateDirectories = true
+        panel.showsTagField = false
+        panel.isExtensionHidden = true
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let folder = panel.url else { return }
+            self?.runExtraction(archive) { try ArchiveExtractor.extract(archive, into: folder) }
+        }
+    }
+
+    /// Unpacks in the background, logs it in Activity and refreshes the panes.
+    private func runExtraction(_ archive: URL, _ work: @escaping @Sendable () throws -> URL) {
+        let activityID = ActivityLog.shared.begin(
+            title: String(format: NSLocalizedString("Extract “%@”", comment: "Activity title; %@ is the item name"), archive.lastPathComponent),
+            detail: archive.deletingLastPathComponent().path
+        )
+        Task { [weak self] in
+            let outcome: Result<URL, Error> = await Task.detached {
+                do { return .success(try work()) } catch { return .failure(error) }
+            }.value
+            guard let self else { return }
+            switch outcome {
+            case .success:
+                ActivityLog.shared.finish(activityID, status: .completed, message: nil)
+            case .failure(let error):
+                ActivityLog.shared.finish(activityID, status: .failed, message: error.localizedDescription)
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = String(
+                    format: NSLocalizedString("“%@” could not be extracted", comment: "Alert title; archive name"),
+                    archive.lastPathComponent
+                )
+                alert.informativeText = error.localizedDescription
+                alert.addButton(withTitle: NSLocalizedString("OK", comment: "Alert button"))
+                if let window = self.window {
+                    alert.beginSheetModal(for: window, completionHandler: nil)
+                } else {
+                    alert.runModal()
+                }
+            }
+            self.allPanes.forEach { $0.model.reload() }
+        }
+    }
+
     @objc func extractToOtherPane(_ sender: Any?) {
+        // A selected archive file: unpack it whole into the other pane's folder.
+        let archives = archivesToExtract
+        if !archives.isEmpty {
+            let destination = otherPane.model.directory
+            guard destination.isFileURL, !otherPane.model.isRemote, !otherPane.model.isArchive, !otherPane.model.isSearchResults else {
+                NSSound.beep()
+                return
+            }
+            for archive in archives {
+                runExtraction(archive) { try ArchiveExtractor.extractHere(archive, in: destination) }
+            }
+            return
+        }
         guard activePane.model.isArchive,
               !otherPane.model.isRemote,
               !otherPane.model.isArchive else {
@@ -1597,7 +1682,15 @@ extension MainWindowController: NSMenuItemValidation {
                 && !otherPane.model.isArchive
                 && !activePane.model.isSearchResults
                 && !otherPane.model.isSearchResults
+        case #selector(extractHere(_:)):
+            return !archivesToExtract.isEmpty
+        case #selector(extractTo(_:)):
+            return archivesToExtract.count == 1
         case #selector(extractToOtherPane(_:)):
+            if !archivesToExtract.isEmpty {
+                return otherPane.model.directory.isFileURL && !otherPane.model.isRemote
+                    && !otherPane.model.isArchive && !otherPane.model.isSearchResults
+            }
             return activePane.model.isArchive
                 && !otherPane.model.isRemote
                 && !otherPane.model.isArchive
