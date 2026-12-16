@@ -74,11 +74,34 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 - [ ] S3 / Backblaze B2
 - [x] Cloud drives via installed desktop sync folders (iCloud, Dropbox, Drive, OneDrive, Box)
   - [ ] Native OAuth providers for machines without the desktop clients
-- [x] Folder compare and copy sync (left↔right, no deletions)
-- [x] Archive browsing (zip/tar read-only tabs, extract)
+- [x] Folder compare and sync (update left/right, both ways, mirror; replaced files and extras go to the Trash)
+- [x] Archive browsing (zip, tar.*, 7z, rar, iso, cpio, xar, pkg, cab, lha; read-only tabs)
 - [x] Git status and actions (badges, stage/unstage, discard, commit)
 - [x] Batch rename (template tokens, find/replace, numbering, preview)
 - [x] Themes (System, Graphite, Nord, Solarized light/dark)
+
+## Hippo — on top of OpenLift ✅
+
+- [x] Rename to Hippo, hippo icon, pink accent (#FE608C)
+- [x] Localization (English default, German, Settings ▸ Language with System option)
+- [x] Tooltips everywhere; list text size (⌘+ / ⌘− / ⌘0)
+- [x] Import Finder favorites; Network sidebar section; SMB shares (⇧⌘K)
+- [x] Rounded rows and tabs, gray selection in the inactive pane
+- [x] Cut / Copy / Paste on text in the path field
+- [x] Preview area under each pane: text with line numbers, Markdown,
+      archive contents; per-side switch in the status bar; linked dividers
+- [x] Text viewer window (View as Text, ⌥⌘Y); placement setting
+- [x] Compare Files: side-by-side diff with changed characters highlighted,
+      in the preview areas or a window; context-menu entry
+- [x] Show Hidden Files as one global switch with an eye button
+- [x] Automatic folder sizes (off by default for network and cloud folders)
+- [x] Folder sync in Compare Folders
+- [x] Extract submenu: Here, To…, to Other Pane, to Other Pane As…
+- [x] Finder tags: tag menu, custom tags, tag dots, sidebar Tags section
+- [x] Drag and drop with Finder's rules (⌥ copy, ⌘ move, ⌥⌘ alias,
+      move on one disk, copy across disks); drop onto folders
+- [x] Drag tabs to the other side and reorder them
+- [x] Fixed local signing certificate so macOS keeps granted permissions
 
 ## Ideas 💡
 

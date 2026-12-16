@@ -1,5 +1,8 @@
 # MVP specification — local dual-pane file manager
 
+> Historical: this is the original OpenLift MVP specification Hippo was
+> built on. For what Hippo does today, see the README.
+
 This is the specification Hippo's local MVP is built against. It is an
 original design informed by observing how mature dual-pane managers behave; no
 code or assets are reused.
