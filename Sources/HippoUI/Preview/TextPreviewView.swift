@@ -1,6 +1,8 @@
 import AppKit
+import AVKit
 import HippoCore
 import PDFKit
+import UniformTypeIdentifiers
 import ModelIO
 import SceneKit
 import SceneKit.ModelIO
@@ -25,6 +27,8 @@ public final class TextPreviewView: NSView {
     private let imageView = NSImageView()
     /// Shows 3D models (STL, OBJ, PLY, USDZ), turnable with the mouse.
     private let modelView = SCNView()
+    /// Plays audio and video files macOS can play itself.
+    private let playerView = AVPlayerView()
     /// Shows PDF documents, scrollable, fitted to the width.
     private let pdfView = PDFView()
     /// Shows CSV files as a table.
@@ -292,7 +296,10 @@ public final class TextPreviewView: NSView {
         tableScroll.hasHorizontalScroller = true
         tableScroll.autohidesScrollers = true
         tableScroll.isHidden = true
-        for extra in [pdfView, tableScroll] as [NSView] {
+        playerView.controlsStyle = .inline
+        playerView.showsFullScreenToggleButton = true
+        playerView.isHidden = true
+        for extra in [pdfView, tableScroll, playerView] as [NSView] {
             extra.translatesAutoresizingMaskIntoConstraints = false
             addSubview(extra)
             constraints += [
@@ -336,6 +343,14 @@ public final class TextPreviewView: NSView {
     private func load() {
         guard let url else { return }
         hideImage()
+        if url.pathExtension.lowercased() == "svg" {
+            loadSVG(url)
+            return
+        }
+        if Self.isMedia(url) {
+            loadMedia(url)
+            return
+        }
         if ImagePreview.isImage(url) {
             loadImage(url)
             return
@@ -406,6 +421,7 @@ public final class TextPreviewView: NSView {
         richScroll.isHidden = true
         // Animated GIFs play when loaded in full; everything else uses the
         // downscaled image.
+        imageView.imageScaling = .scaleProportionallyDown
         if url.pathExtension.lowercased() == "gif", let animated = NSImage(contentsOf: url) {
             imageView.image = animated
         } else {
@@ -419,6 +435,9 @@ public final class TextPreviewView: NSView {
     }
 
     private func hideImage() {
+        playerView.player?.pause()
+        playerView.player = nil
+        playerView.isHidden = true
         pdfView.isHidden = true
         pdfView.document = nil
         tableScroll.isHidden = true
@@ -450,6 +469,71 @@ public final class TextPreviewView: NSView {
         case .table?: return NSLocalizedString("Table", comment: "Text viewer mode")
         case .structured?: return NSLocalizedString("Formatted", comment: "Text viewer mode")
         default: return NSLocalizedString("Markdown", comment: "Text viewer mode")
+        }
+    }
+
+    // MARK: - SVG, audio and video
+
+    /// Vector images draw through NSImage, which reads SVG.
+    private func loadSVG(_ url: URL) {
+        loadedFile = nil
+        modeControl.isHidden = true
+        wrapButton.isHidden = true
+        let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? nil
+        guard let image = NSImage(contentsOf: url), image.size.width > 0 else {
+            showMessage(NSLocalizedString("This image can't be shown.", comment: "Image preview message"), bytes: bytes)
+            return
+        }
+        plainScroll.isHidden = true
+        richScroll.isHidden = true
+        // Draw vectors sharply at any size: scale up small drawings too.
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        imageView.image = image
+        imageView.isHidden = false
+        var parts = ["\(Int(image.size.width.rounded())) × \(Int(image.size.height.rounded()))", "SVG"]
+        if let bytes { parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) }
+        statusLabel.stringValue = parts.joined(separator: " · ")
+    }
+
+    private static func isMedia(_ url: URL) -> Bool {
+        guard let type = UTType(filenameExtension: url.pathExtension.lowercased()),
+              type.conforms(to: .audiovisualContent) else { return false }
+        return AVURLAsset.audiovisualTypes().contains(AVFileType(type.identifier))
+    }
+
+    private func loadMedia(_ url: URL) {
+        loadedFile = nil
+        modeControl.isHidden = true
+        wrapButton.isHidden = true
+        plainScroll.isHidden = true
+        richScroll.isHidden = true
+        let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? nil
+        let asset = AVURLAsset(url: url)
+        playerView.player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+        playerView.isHidden = false
+        statusLabel.stringValue = bytes.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? ""
+        Task { [weak self] in
+            let duration = (try? await asset.load(.duration))?.seconds ?? 0
+            let video = try? await asset.loadTracks(withMediaType: .video).first
+            let size = try? await video?.load(.naturalSize)
+            let transform = try? await video?.load(.preferredTransform)
+            guard let self, self.url == url else { return }
+            var parts: [String] = []
+            if duration.isFinite, duration > 0 {
+                let formatter = DateComponentsFormatter()
+                formatter.allowedUnits = duration >= 3600 ? [.hour, .minute, .second] : [.minute, .second]
+                formatter.zeroFormattingBehavior = .pad
+                if let text = formatter.string(from: duration) { parts.append(text) }
+            }
+            if let size, size.width > 0 {
+                let shown = transform.map { size.applying($0) } ?? size
+                parts.append("\(Int(abs(shown.width))) × \(Int(abs(shown.height)))")
+            } else {
+                parts.append(NSLocalizedString("Audio", comment: "Media preview status"))
+            }
+            if let type = UTType(filenameExtension: url.pathExtension.lowercased())?.localizedDescription { parts.append(type) }
+            if let bytes { parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) }
+            self.statusLabel.stringValue = parts.joined(separator: " · ")
         }
     }
 

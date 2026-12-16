@@ -25,8 +25,8 @@ files in a folder, and feels at home on macOS.
 - **Two panes, done right.** Copy, move and compare between the sides with
   one keystroke. Tabs can be dragged to the other side or reordered.
 - **A preview under every pane.** Text with line numbers, rendered Markdown,
-  images, 3D models, the contents of an archive, or two files compared line by
-  line, right where you are, without opening a window.
+  images, video, PDFs, CSV tables, JSON, 3D models, the contents of an
+  archive, or two files compared line by line, right where you are, without opening a window.
 - **Finder-grade drag and drop.** Drop onto a folder, use ⌥ to copy, ⌘ to
   move, ⌥⌘ to make an alias. Moves stay moves on one disk, and copies
   happen across disks.
@@ -114,6 +114,12 @@ into the pane's current folder. A folder can't be dropped into itself.
   pixel size and type; GIFs animate.
 - 3D models (STL, OBJ, PLY, USDZ) you can turn with the mouse, with their
   size in millimetres and the triangle count, handy for 3D printing.
+- SVG drawings, sharp at any size.
+- Audio and video in every format macOS plays, with duration and size.
+- PDFs as scrollable pages, with the page count.
+- CSV and other delimited files as a table: semicolon, comma, tab or pipe
+  is detected by itself, quoted fields stay intact, numbers align right.
+- JSON and XML indented and colored, in the file's own order.
 - Archives show their contents as a tree with sizes, dates and totals.
 - View as Text (⌥⌘Y) opens the same viewer in its own window. Settings
   choose whether the viewer opens in the preview area or in a window.
@@ -216,7 +222,7 @@ After changing the logo, run `./Scripts/make-icon.sh`.
 swift run -c release HippoSelfTest
 ```
 
-A dependency-free runner with 358 checks, from sorting and transfers to
+A dependency-free runner with 382 checks, from sorting and transfers to
 archives, folder sync, Finder tags and the drag-and-drop rules.
 
 ## Keyboard shortcuts
