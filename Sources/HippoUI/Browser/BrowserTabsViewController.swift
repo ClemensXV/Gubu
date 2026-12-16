@@ -367,6 +367,7 @@ public final class BrowserTabsViewController: NSViewController {
         let model = panes[index].model
         let local = !model.isRemote && !model.isArchive && !model.isSearchResults
         add(NSLocalizedString("Show in Finder", comment: "Tab context menu"), #selector(showTabInFinderFromMenu(_:)), enabled: local)
+        add(NSLocalizedString("Copy Path", comment: "Context menu item"), #selector(copyTabPathFromMenu(_:)), enabled: !model.isSearchResults)
         return menu
     }
 
@@ -393,6 +394,16 @@ public final class BrowserTabsViewController: NSViewController {
         for index in stride(from: panes.count - 1, to: keep, by: -1) {
             closeTab(index)
         }
+    }
+
+    @objc private func copyTabPathFromMenu(_ sender: NSMenuItem) {
+        guard sender.tag >= 0, sender.tag < panes.count else { return }
+        let model = panes[sender.tag].model
+        // Remote tabs copy their server URL, local tabs the folder path.
+        let text = model.isRemote ? model.directory.absoluteString : model.directory.path
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
     }
 
     @objc private func showTabInFinderFromMenu(_ sender: NSMenuItem) {
