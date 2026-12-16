@@ -4,13 +4,29 @@ import Foundation
 public enum FolderSizer {
     /// Total logical size of every regular file below `folder`.
     /// Symbolic links are not followed and unreadable entries are skipped.
-    public static func size(of folder: URL) async -> Int64? {
+    public static func size(of folder: URL, cancel: CancelFlag? = nil) async -> Int64? {
         await Task.detached(priority: .utility) {
-            sizeSync(of: folder)
+            sizeSync(of: folder, cancel: cancel)
         }.value
     }
 
-    static func sizeSync(of folder: URL) -> Int64? {
+    /// Set from any thread to stop a running calculation early.
+    public final class CancelFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+        public init() {}
+        public var isCancelled: Bool { lock.withLock { cancelled } }
+        public func cancel() { lock.withLock { cancelled = true } }
+    }
+
+    /// Whether folder sizes are calculated by themselves when a folder opens.
+    public static let automaticKey = "Hippo.folderSizes.automatic"
+    public static var isAutomatic: Bool {
+        get { UserDefaults.standard.object(forKey: automaticKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: automaticKey) }
+    }
+
+    static func sizeSync(of folder: URL, cancel: CancelFlag? = nil) -> Int64? {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory),
               isDirectory.boolValue else {
@@ -33,6 +49,7 @@ public enum FolderSizer {
 
         var total: Int64 = 0
         for case let url as URL in enumerator {
+            if cancel?.isCancelled == true { return nil }
             guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
             if values.isSymbolicLink == true {
                 if values.isDirectory == true {

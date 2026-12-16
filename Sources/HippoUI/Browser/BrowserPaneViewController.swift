@@ -93,6 +93,9 @@ public final class BrowserPaneViewController: NSViewController {
     private var folderSizes: [URL: Int64] = [:]
     private var pendingFolderSizes: Set<URL> = []
     private var folderSizeToken = UUID()
+    /// Stops the automatic calculation when the folder changes.
+    private var autoSizeCancel: FolderSizer.CancelFlag?
+    private var autoSizedDirectory: URL?
     /// Sorted rows and icon sections are built once per model change; building
     /// them inside cells would sort a 100k-item folder dozens of times.
     private var rowCache: [Row] = []
@@ -590,6 +593,61 @@ public final class BrowserPaneViewController: NSViewController {
         updateProgress()
         syncSortDescriptors()
         refreshGitStatus()
+        calculateFolderSizesAutomatically()
+    }
+
+    /// With automatic folder sizes on, sizes every folder of a newly opened
+    /// listing in the background, one after another. Earlier results stay on
+    /// screen until fresh ones arrive; leaving the folder stops the work.
+    private func calculateFolderSizesAutomatically() {
+        guard FolderSizer.isAutomatic,
+              model.directory.isFileURL, !model.isRemote, !model.isArchive, !model.isSearchResults,
+              !model.isLoading else { return }
+        guard autoSizedDirectory != model.directory else {
+            // Same folder: only size folders that appeared since.
+            let missing = model.displayItems.filter { $0.isDirectory && folderSizes[$0.url] == nil && !pendingFolderSizes.contains($0.url) }
+            if !missing.isEmpty { startAutomaticSizing(missing.map(\.url)) }
+            return
+        }
+        autoSizedDirectory = model.directory
+        autoSizeCancel?.cancel()
+        pendingFolderSizes.removeAll()
+        let folders = model.displayItems.filter(\.isDirectory).map(\.url)
+        guard !folders.isEmpty else { return }
+        startAutomaticSizing(folders)
+    }
+
+    private func startAutomaticSizing(_ urls: [URL]) {
+        let cancel = autoSizeCancel.flatMap { $0.isCancelled ? nil : $0 } ?? FolderSizer.CancelFlag()
+        autoSizeCancel = cancel
+        let directory = model.directory
+        for url in urls where folderSizes[url] == nil {
+            pendingFolderSizes.insert(url)
+        }
+        reloadRows(containing: Set(urls))
+        Task { [weak self] in
+            for url in urls {
+                guard let self, !cancel.isCancelled, self.model.directory == directory else { return }
+                let size = await FolderSizer.size(of: url, cancel: cancel)
+                guard !cancel.isCancelled else { return }
+                self.pendingFolderSizes.remove(url)
+                if let size { self.folderSizes[url] = size }
+                self.reloadRows(containing: [url])
+            }
+            self?.updateStatus()
+        }
+    }
+
+    /// Turns automatic folder sizes on or off for this pane's listing.
+    public func automaticFolderSizesChanged() {
+        autoSizedDirectory = nil
+        if FolderSizer.isAutomatic {
+            calculateFolderSizesAutomatically()
+        } else {
+            autoSizeCancel?.cancel()
+            pendingFolderSizes.removeAll()
+            tableView.reloadData()
+        }
     }
 
     /// Applies one selection to both list and icon views. Remembering the URLs

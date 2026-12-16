@@ -1181,6 +1181,11 @@ public final class MainWindowController: NSWindowController {
         activePane.calculateFolderSizes()
     }
 
+    @objc func toggleAutomaticFolderSizes(_ sender: Any?) {
+        FolderSizer.isAutomatic.toggle()
+        allPanes.forEach { $0.automaticFolderSizesChanged() }
+    }
+
     @objc private func handleGetInfo(_ notification: Notification) {
         guard let urls = notification.userInfo?["urls"] as? [URL], !urls.isEmpty else { return }
         presentInfo(for: urls)
@@ -1562,6 +1567,9 @@ extension MainWindowController: NSMenuItemValidation {
             return activePane.model.isRemote
                 && !otherPane.model.isRemote
                 && !activePane.selectedItems.isEmpty
+        case #selector(toggleAutomaticFolderSizes(_:)):
+            menuItem.state = FolderSizer.isAutomatic ? .on : .off
+            return true
         case #selector(toggleHiddenFiles(_:)):
             menuItem.state = activePane.model.settings.showHidden ? .on : .off
             return true
