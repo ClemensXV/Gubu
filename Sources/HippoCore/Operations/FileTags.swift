@@ -68,6 +68,16 @@ public enum FileTags {
         }
     }
 
+    /// Adds the tag to every file that lacks it; files that have it keep it
+    /// (dropping files on a tag in the sidebar, as in Finder).
+    public static func add(_ tag: FileTag, to urls: [URL]) throws {
+        for url in urls {
+            let list = tags(of: url)
+            guard !list.contains(where: { $0.name.caseInsensitiveCompare(tag.name) == .orderedSame }) else { continue }
+            try setTags(list + [tag], on: url)
+        }
+    }
+
     public static func removeAll(from urls: [URL]) throws {
         for url in urls { try setTags([], on: url) }
     }

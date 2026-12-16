@@ -16,6 +16,8 @@ public final class SidebarViewController: NSViewController {
     public var onSelectServer: ((NetworkServer) -> Void)?
     /// Called when the user picks a tag in the Tags section.
     public var onSelectTag: ((FileTag) -> Void)?
+    /// Files were dropped on a tag and tagged; panes should reload.
+    public var onTagged: (() -> Void)?
     /// Tags section rows by favorite id.
     private var tagRows: [UUID: FileTag] = [:]
 
@@ -299,6 +301,11 @@ extension SidebarViewController: NSMenuDelegate {
                 outlineView.setDropItem(owner, dropChildIndex: owner.children.count)
             }
             return .move
+        case nil where (item as? FavoriteNode).flatMap({ tagRows[$0.favorite.id] }) != nil:
+            // Files dropped on a tag get that tag, as in Finder.
+            guard !droppedFiles(info).isEmpty, let node else { return [] }
+            outlineView.setDropItem(node, dropChildIndex: NSOutlineViewDropOnItemIndex)
+            return .copy
         case nil:
             guard let group = favoritesGroup, !droppedFolders(info).isEmpty,
                   let node, section(of: node) === group else { return [] }
@@ -330,12 +337,30 @@ extension SidebarViewController: NSMenuDelegate {
             order.setItems(SidebarOrder.moving(keys, from: from, to: index), in: sectionKey)
             reloadFavorites()
             return true
+        case nil where (item as? FavoriteNode).flatMap({ tagRows[$0.favorite.id] }) != nil:
+            guard let node = item as? FavoriteNode, let tag = tagRows[node.favorite.id] else { return false }
+            let files = droppedFiles(info)
+            guard !files.isEmpty else { return false }
+            do {
+                try FileTags.add(tag, to: files)
+            } catch {
+                NSAlert(error: error).runModal()
+            }
+            onTagged?()
+            return true
         case nil:
             let folders = droppedFolders(info)
             guard !folders.isEmpty else { return false }
             apply(FavoritesEditing.add(folders, at: index < 0 ? nil : index, in: store.load()))
             return true
         }
+    }
+
+    private func droppedFiles(_ info: NSDraggingInfo) -> [URL] {
+        (info.draggingPasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL]) ?? []
     }
 
     private func droppedFolders(_ info: NSDraggingInfo) -> [URL] {

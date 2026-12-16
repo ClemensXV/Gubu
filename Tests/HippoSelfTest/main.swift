@@ -1786,6 +1786,24 @@ do {
     check(false, "3D model test threw \(error)")
 }
 
+
+// MARK: - Tagging by drop
+do {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-tagdrop-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let a = dir.appendingPathComponent("a.txt"), b = dir.appendingPathComponent("b.txt")
+    try "a".write(to: a, atomically: true, encoding: .utf8)
+    try "b".write(to: b, atomically: true, encoding: .utf8)
+    let red = FileTag(name: "Red", color: 6)
+    try FileTags.setTags([red], on: a)
+    try FileTags.add(red, to: [a, b])
+    check(FileTags.tags(of: a).map(\.name) == ["Red"], "adding a tag a file has keeps it once")
+    check(FileTags.tags(of: b).map(\.name) == ["Red"], "adding a tag tags files without it")
+    try? FileManager.default.removeItem(at: dir)
+} catch {
+    check(false, "tag drop test threw \(error)")
+}
+
 // MARK: - Summary
 
 print("")

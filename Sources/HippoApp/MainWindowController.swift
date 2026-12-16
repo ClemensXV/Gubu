@@ -229,6 +229,9 @@ public final class MainWindowController: NSWindowController {
         sidebarViewController.onSelectServer = { [weak self] server in
             self?.mountShare(server.url)
         }
+        sidebarViewController.onTagged = { [weak self] in
+            self?.allPanes.forEach { $0.model.reload() }
+        }
         sidebarViewController.onSelectTag = { [weak self] tag in
             self?.showItems(taggedWith: tag)
         }
