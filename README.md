@@ -182,9 +182,12 @@ into the pane's current folder. A folder can't be dropped into itself.
 ### Make it yours
 
 - Themes: System, Graphite, Nord, Solarized light and dark.
-- Keyboard shortcuts: every command can be re-recorded. The presets are
-  **Hippo Default** and **Classic Commander** (F3 view, F5 copy, F6 move,
-  F7 new folder, F8 delete, …).
+- Keyboard shortcuts: every command in the menu bar can get any key
+  (Settings ▸ Keyboard Shortcuts, with search by name or key). Start from
+  **Hippo Default** (close to Finder) or **Classic Commander** (F3 view,
+  F5 copy, F6 move, F7 new folder, F8 delete, …) and save your own layouts
+  under a name; changes go straight into the layout in use. Taking a key
+  that is already used offers to move it.
 - Languages: English by default, with German included. Settings ▸ Language
   can follow the system language.
 
@@ -226,10 +229,13 @@ After changing the logo, run `./Scripts/make-icon.sh`.
 swift run -c release HippoSelfTest
 ```
 
-A dependency-free runner with 382 checks, from sorting and transfers to
+A dependency-free runner with 396 checks, from sorting and transfers to
 archives, folder sync, Finder tags and the drag-and-drop rules.
 
 ## Keyboard shortcuts
+
+The defaults, as close to Finder as a two-pane manager allows. Every one
+can be changed in Settings ▸ Keyboard Shortcuts.
 
 | Action | Shortcut |
 |---|---|

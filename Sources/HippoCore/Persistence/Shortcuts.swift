@@ -70,7 +70,7 @@ public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
     public var detail: String {
         switch self {
         case .standard:
-            return NSLocalizedString("Command-key shortcuts that Hippo ships with.", comment: "Shortcut preset description")
+            return NSLocalizedString("Hippo's own keys, as close to Finder as a two-pane manager allows.", comment: "Shortcut preset description")
         case .classicCommander:
             return NSLocalizedString(
                 "Classic two-pane function keys: F3 view, F5 copy, F6 move, F7 new folder, F8 delete, F2 refresh.",
@@ -123,6 +123,32 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
         case .activity: return NSLocalizedString("Activity", comment: "Shortcut command name")
         case .singlePane: return NSLocalizedString("Single Pane", comment: "Shortcut command name")
         case .swapPanes: return NSLocalizedString("Swap Panes", comment: "Shortcut command name")
+        }
+    }
+
+    /// The menu item this command belongs to, named as the shortcut window
+    /// names every menu item: its action's selector.
+    public var menuID: String {
+        switch self {
+        case .openItem: return "openSelection:"
+        case .goUp: return "goUp:"
+        case .newFolder: return "newFolder:"
+        case .rename: return "renameSelection:"
+        case .duplicate: return "duplicateSelection:"
+        case .moveToTrash: return "moveToTrash:"
+        case .quickLook: return "quickLook:"
+        case .getInfo: return "showInfo:"
+        case .editSelection: return "editSelection:"
+        case .calculateFolderSize: return "calculateFolderSizes:"
+        case .findInFolder: return "find:"
+        case .advancedSearch: return "showAdvancedSearch:"
+        case .refresh: return "refresh:"
+        case .toggleHidden: return "toggleHiddenFiles:"
+        case .copyToOtherPane: return "copyToOtherPane:"
+        case .moveToOtherPane: return "moveToOtherPane:"
+        case .activity: return "showActivity:"
+        case .singlePane: return "toggleSinglePane:"
+        case .swapPanes: return "swapPanes:"
         }
     }
 
@@ -229,9 +255,16 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
 /// A missing entry means “use the default”; an entry with a `nil` key means the
 /// user cleared the shortcut, so no default comes back.
 public final class ShortcutStore: @unchecked Sendable {
-    private struct Stored: Codable {
+    private struct Stored: Codable, Equatable {
         var key: String?
         var modifiers: ShortcutModifiers
+    }
+
+    /// A shortcut layout saved under a name: a preset to start from plus the
+    /// keys changed on top of it.
+    private struct Layout: Codable {
+        var preset: ShortcutPreset
+        var overrides: [String: Stored]
     }
 
     private let defaults: UserDefaults
@@ -254,13 +287,14 @@ public final class ShortcutStore: @unchecked Sendable {
         queue.sync {
             defaults.set(preset.rawValue, forKey: presetKey)
             defaults.removeObject(forKey: storageKey)
+            defaults.removeObject(forKey: activeKey)
         }
     }
 
     /// The effective shortcut, or `nil` when the command has none.
     public func shortcut(for command: ShortcutCommand) -> KeyboardShortcut? {
         queue.sync {
-            if let stored = loadMap()[command.rawValue] {
+            if let stored = loadMap()[command.menuID] {
                 guard let key = stored.key else { return nil }
                 return KeyboardShortcut(key: key, modifiers: stored.modifiers)
             }
@@ -269,31 +303,157 @@ public final class ShortcutStore: @unchecked Sendable {
     }
 
     public func isCustomized(_ command: ShortcutCommand) -> Bool {
-        queue.sync { loadMap()[command.rawValue] != nil }
+        isCustomized(id: command.menuID)
     }
 
     /// Overrides a command; pass `nil` to remove its shortcut.
     public func set(_ shortcut: KeyboardShortcut?, for command: ShortcutCommand) {
-        queue.sync {
-            var map = loadMap()
-            map[command.rawValue] = Stored(key: shortcut?.key, modifiers: shortcut?.modifiers ?? [])
-            save(map)
-        }
+        set(shortcut, forID: command.menuID)
     }
 
     public func reset(_ command: ShortcutCommand) {
-        queue.sync {
-            var map = loadMap()
-            map.removeValue(forKey: command.rawValue)
-            save(map)
-        }
+        reset(id: command.menuID)
     }
 
     /// Restore the selected preset's values, keeping the preset choice.
     public func resetAll() {
         queue.sync {
             defaults.removeObject(forKey: storageKey)
+            saveActiveLayout()
         }
+    }
+
+    // MARK: - Any menu item
+
+    /// The shortcut a menu item gets, given the key it was built with.
+    /// Order: the user's own key, then the preset's, then the built-in one.
+    public func shortcut(forID id: String, builtIn: KeyboardShortcut?) -> KeyboardShortcut? {
+        queue.sync {
+            if let stored = loadMap()[id] {
+                guard let key = stored.key else { return nil }
+                return KeyboardShortcut(key: key, modifiers: stored.modifiers)
+            }
+            let preset = loadPreset()
+            if preset != .standard,
+               let command = ShortcutCommand.allCases.first(where: { $0.menuID == id }) {
+                return command.shortcut(in: preset)
+            }
+            return builtIn
+        }
+    }
+
+    public func isCustomized(id: String) -> Bool {
+        queue.sync { loadMap()[id] != nil }
+    }
+
+    /// Gives a menu item its own key; `nil` removes its shortcut.
+    public func set(_ shortcut: KeyboardShortcut?, forID id: String) {
+        queue.sync {
+            var map = loadMap()
+            map[id] = Stored(key: shortcut?.key, modifiers: shortcut?.modifiers ?? [])
+            save(map)
+            saveActiveLayout()
+        }
+    }
+
+    /// Back to the preset's or built-in key for this item.
+    public func reset(id: String) {
+        queue.sync {
+            var map = loadMap()
+            map.removeValue(forKey: id)
+            save(map)
+            saveActiveLayout()
+        }
+    }
+
+    // MARK: - Named layouts
+
+    /// The saved layout in use, or `nil` when a preset is used as it is.
+    public var activeLayoutName: String? {
+        queue.sync { defaults.string(forKey: activeKey) }
+    }
+
+    /// Names of the saved layouts, sorted.
+    public var layoutNames: [String] {
+        queue.sync { loadLayouts().keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+    }
+
+    /// Whether keys were changed since the preset or saved layout was chosen.
+    public var hasUnsavedChanges: Bool {
+        queue.sync { defaults.string(forKey: activeKey) == nil && !loadMap().isEmpty }
+    }
+
+    /// Saves the current keys under a name (replacing a layout of that name)
+    /// and makes it the one in use; later changes go into it.
+    public func saveLayout(named name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        queue.sync {
+            var layouts = loadLayouts()
+            layouts[name] = Layout(preset: loadPreset(), overrides: loadMap())
+            saveLayouts(layouts)
+            defaults.set(name, forKey: activeKey)
+        }
+    }
+
+    /// Switches to a saved layout.
+    @discardableResult
+    public func useLayout(named name: String) -> Bool {
+        queue.sync {
+            guard let layout = loadLayouts()[name] else { return false }
+            defaults.set(layout.preset.rawValue, forKey: presetKey)
+            save(layout.overrides)
+            defaults.set(name, forKey: activeKey)
+            return true
+        }
+    }
+
+    /// Deletes a saved layout; the keys in use stay as they are.
+    public func deleteLayout(named name: String) {
+        queue.sync {
+            var layouts = loadLayouts()
+            layouts.removeValue(forKey: name)
+            saveLayouts(layouts)
+            if defaults.string(forKey: activeKey) == name {
+                defaults.removeObject(forKey: activeKey)
+            }
+        }
+    }
+
+    public func renameLayout(_ name: String, to newName: String) {
+        let newName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !newName.isEmpty, newName != name else { return }
+        queue.sync {
+            var layouts = loadLayouts()
+            guard let layout = layouts.removeValue(forKey: name) else { return }
+            layouts[newName] = layout
+            saveLayouts(layouts)
+            if defaults.string(forKey: activeKey) == name {
+                defaults.set(newName, forKey: activeKey)
+            }
+        }
+    }
+
+    private var activeKey: String { storageKey + ".activeLayout" }
+    private var layoutsKey: String { storageKey + ".layouts" }
+
+    /// Keeps the layout in use in step with every change (call on the queue).
+    private func saveActiveLayout() {
+        guard let name = defaults.string(forKey: activeKey) else { return }
+        var layouts = loadLayouts()
+        layouts[name] = Layout(preset: loadPreset(), overrides: loadMap())
+        saveLayouts(layouts)
+    }
+
+    private func loadLayouts() -> [String: Layout] {
+        guard let data = defaults.data(forKey: layoutsKey),
+              let layouts = try? JSONDecoder().decode([String: Layout].self, from: data) else { return [:] }
+        return layouts
+    }
+
+    private func saveLayouts(_ layouts: [String: Layout]) {
+        guard let data = try? JSONEncoder().encode(layouts) else { return }
+        defaults.set(data, forKey: layoutsKey)
     }
 
     /// Another command that would receive the same user-visible shortcut.
@@ -323,7 +483,13 @@ public final class ShortcutStore: @unchecked Sendable {
               let map = try? JSONDecoder().decode([String: Stored].self, from: data) else {
             return [:]
         }
-        return map
+        // Keys saved before every menu item could be changed used the
+        // command's name; they now use the menu item's.
+        var migrated: [String: Stored] = [:]
+        for (key, value) in map {
+            migrated[ShortcutCommand(rawValue: key)?.menuID ?? key] = value
+        }
+        return migrated
     }
 
     private func save(_ map: [String: Stored]) {

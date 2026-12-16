@@ -1845,6 +1845,38 @@ do {
     check(StructuredText.kind(for: URL(fileURLWithPath: "/x/feed.xml")) == .xml, "XML files are recognized")
 }
 
+// MARK: - Named shortcut layouts
+
+do {
+    let suite = "HippoSelfTest.layouts.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = ShortcutStore(defaults: defaults, storageKey: "s")
+    let builtIn = KeyboardShortcut(key: "d", modifiers: [.command, .shift])
+    check(store.shortcut(forID: "goToStandardFolder:desktop", builtIn: builtIn) == builtIn, "any menu item starts with its built-in key")
+    let mine = KeyboardShortcut(key: "j", modifiers: [.command, .option])
+    store.set(mine, forID: "goToStandardFolder:desktop")
+    check(store.shortcut(forID: "goToStandardFolder:desktop", builtIn: builtIn) == mine, "any menu item can get its own key")
+    check(store.hasUnsavedChanges, "changed keys count as unsaved until a layout is saved")
+    store.saveLayout(named: "Mine")
+    check(store.activeLayoutName == "Mine" && store.layoutNames == ["Mine"], "a layout is saved under its name and used")
+    check(!store.hasUnsavedChanges, "a saved layout has no unsaved changes")
+    store.set(nil, forID: "refresh:")
+    store.setPreset(.standard)
+    check(store.activeLayoutName == nil, "choosing a preset leaves the saved layout")
+    check(store.shortcut(forID: "goToStandardFolder:desktop", builtIn: builtIn) == builtIn, "a preset brings the built-in keys back")
+    check(store.useLayout(named: "Mine"), "a saved layout can be chosen again")
+    check(store.shortcut(forID: "goToStandardFolder:desktop", builtIn: builtIn) == mine, "a chosen layout brings its keys back")
+    check(store.shortcut(forID: "refresh:", builtIn: KeyboardShortcut(key: "r", modifiers: [.command])) == nil, "changes made while a layout is in use are saved into it")
+    store.renameLayout("Mine", to: "Work")
+    check(store.activeLayoutName == "Work" && store.layoutNames == ["Work"], "a layout can be renamed")
+    store.deleteLayout(named: "Work")
+    check(store.layoutNames.isEmpty && store.activeLayoutName == nil, "a layout can be deleted")
+    check(store.shortcut(forID: "goToStandardFolder:desktop", builtIn: builtIn) == mine, "deleting a layout keeps the keys in use")
+    store.setPreset(.classicCommander)
+    check(store.shortcut(forID: ShortcutCommand.newFolder.menuID, builtIn: builtIn) == KeyboardShortcut(key: ShortcutKey.f7, modifiers: []), "a preset's keys apply to their menu items")
+}
+
 // MARK: - Summary
 
 print("")

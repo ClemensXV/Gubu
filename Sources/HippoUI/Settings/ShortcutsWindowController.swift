@@ -165,24 +165,42 @@ private final class ShortcutRecorderView: NSView {
     }
 }
 
-/// Lists customizable commands and edits their shortcuts.
+/// One menu command as the shortcut window lists it.
+public struct ShortcutEntry: Sendable {
+    public let id: String
+    public let title: String
+    public let builtIn: KeyboardShortcut?
+
+    public init(id: String, title: String, builtIn: KeyboardShortcut?) {
+        self.id = id
+        self.title = title
+        self.builtIn = builtIn
+    }
+}
+
+/// Lists every menu command, edits its key, and keeps layouts under names.
 @MainActor
-public final class ShortcutsWindowController: NSWindowController {
+public final class ShortcutsWindowController: NSWindowController, NSSearchFieldDelegate {
     public var onChange: (() -> Void)?
-    /// Returns other commands/menu items already using this shortcut.
-    public var conflictTitles: ((KeyboardShortcut, ShortcutCommand) -> [String])?
+    /// Supplies the menu commands, in menu order.
+    public var entries: (() -> [ShortcutEntry])?
 
     private let store: ShortcutStore
-    private let presetPopup = NSPopUpButton()
-    private let presetDescription = NSTextField(wrappingLabelWithString: "")
+    private let layoutPopup = NSPopUpButton()
+    private let saveAsButton = NSButton()
+    private let renameButton = NSButton()
+    private let deleteButton = NSButton()
+    private let layoutDescription = NSTextField(wrappingLabelWithString: "")
+    private let searchField = NSSearchField()
     private let tableView = NSTableView()
     private let scrollView = NSScrollView()
-    private let commands = ShortcutCommand.allCases
+    private var allEntries: [ShortcutEntry] = []
+    private var shown: [ShortcutEntry] = []
 
     public init(store: ShortcutStore = ShortcutStore()) {
         self.store = store
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 580, height: 540),
+            contentRect: NSRect(x: 0, y: 0, width: 620, height: 600),
             styleMask: [.titled, .closable, .resizable],
             backing: .buffered,
             defer: false
@@ -190,6 +208,7 @@ public final class ShortcutsWindowController: NSWindowController {
         window.title = NSLocalizedString("Keyboard Shortcuts", comment: "Shortcuts window title")
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
+        window.minSize = NSSize(width: 520, height: 360)
         TestWindowPlacement.place(window)
         super.init(window: window)
         configureContent()
@@ -201,8 +220,7 @@ public final class ShortcutsWindowController: NSWindowController {
     }
 
     public func present() {
-        selectPreset(store.preset)
-        tableView.reloadData()
+        reloadAll()
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
     }
@@ -212,28 +230,47 @@ public final class ShortcutsWindowController: NSWindowController {
     private func configureContent() {
         guard let content = window?.contentView else { return }
 
-        let presetLabel = NSTextField(labelWithString: NSLocalizedString("Preset:", comment: "Shortcuts window label before the preset menu"))
-        presetLabel.textColor = .secondaryLabelColor
-        presetLabel.translatesAutoresizingMaskIntoConstraints = false
+        let layoutLabel = NSTextField(labelWithString: NSLocalizedString("Layout:", comment: "Shortcuts window label before the layout menu"))
+        layoutLabel.textColor = .secondaryLabelColor
+        layoutLabel.toolTip = NSLocalizedString("A layout is a complete set of keys. Ready-made ones come with Hippo; your own are saved under a name.", comment: "Shortcuts window tooltip")
 
-        presetPopup.addItems(withTitles: ShortcutPreset.allCases.map(\.title))
-        presetPopup.target = self
-        presetPopup.action = #selector(presetChanged(_:))
-        presetPopup.toolTip = NSLocalizedString("Choose a ready-made shortcut layout", comment: "Shortcuts window tooltip")
-        presetPopup.translatesAutoresizingMaskIntoConstraints = false
+        layoutPopup.target = self
+        layoutPopup.action = #selector(layoutChanged(_:))
+        layoutPopup.toolTip = NSLocalizedString("Choose a ready-made layout or one you saved", comment: "Shortcuts window tooltip")
 
-        let presetRow = NSStackView(views: [presetLabel, presetPopup])
-        presetRow.orientation = .horizontal
-        presetRow.spacing = 8
-        presetRow.translatesAutoresizingMaskIntoConstraints = false
+        for (button, title, tip, action) in [
+            (saveAsButton, NSLocalizedString("Save As…", comment: "Shortcuts window button"),
+             NSLocalizedString("Save the keys shown here as a layout with its own name", comment: "Shortcuts window tooltip"), #selector(saveLayoutAs(_:))),
+            (renameButton, NSLocalizedString("Rename…", comment: "Shortcuts window button"),
+             NSLocalizedString("Give the saved layout another name", comment: "Shortcuts window tooltip"), #selector(renameLayout(_:))),
+            (deleteButton, NSLocalizedString("Delete", comment: "Shortcuts window button"),
+             NSLocalizedString("Delete the saved layout; the keys in use stay as they are", comment: "Shortcuts window tooltip"), #selector(deleteLayout(_:)))
+        ] {
+            button.title = title
+            button.toolTip = tip
+            button.target = self
+            button.action = action
+            button.bezelStyle = .rounded
+            button.controlSize = .small
+        }
 
-        presetDescription.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        presetDescription.textColor = .secondaryLabelColor
-        presetDescription.translatesAutoresizingMaskIntoConstraints = false
+        let layoutRow = NSStackView(views: [layoutLabel, layoutPopup, saveAsButton, renameButton, deleteButton])
+        layoutRow.orientation = .horizontal
+        layoutRow.spacing = 8
+        layoutRow.translatesAutoresizingMaskIntoConstraints = false
+
+        layoutDescription.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        layoutDescription.textColor = .secondaryLabelColor
+        layoutDescription.translatesAutoresizingMaskIntoConstraints = false
+
+        searchField.placeholderString = NSLocalizedString("Search commands or keys", comment: "Shortcuts window search placeholder")
+        searchField.toolTip = NSLocalizedString("Show only commands whose name or key contains this text", comment: "Shortcuts window tooltip")
+        searchField.delegate = self
+        searchField.translatesAutoresizingMaskIntoConstraints = false
 
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.rowHeight = 24
+        tableView.rowHeight = 22
         tableView.usesAlternatingRowBackgroundColors = true
         tableView.style = .inset
         tableView.target = self
@@ -241,12 +278,14 @@ public final class ShortcutsWindowController: NSWindowController {
 
         let commandColumn = NSTableColumn(identifier: .init("Command"))
         commandColumn.title = NSLocalizedString("Command", comment: "Shortcuts table column title")
-        commandColumn.width = 300
+        commandColumn.width = 380
+        commandColumn.headerToolTip = NSLocalizedString("Where the command is in the menu bar", comment: "Shortcuts window tooltip")
         tableView.addTableColumn(commandColumn)
 
         let shortcutColumn = NSTableColumn(identifier: .init("Shortcut"))
         shortcutColumn.title = NSLocalizedString("Shortcut", comment: "Shortcuts table column title")
-        shortcutColumn.width = 160
+        shortcutColumn.width = 140
+        shortcutColumn.headerToolTip = NSLocalizedString("Bold keys were changed in this layout", comment: "Shortcuts window tooltip")
         tableView.addTableColumn(shortcutColumn)
 
         scrollView.documentView = tableView
@@ -255,107 +294,228 @@ public final class ShortcutsWindowController: NSWindowController {
 
         let changeButton = NSButton(title: NSLocalizedString("Change…", comment: "Shortcuts window button"), target: self, action: #selector(changeShortcut(_:)))
         let removeButton = NSButton(title: NSLocalizedString("Remove", comment: "Shortcuts window button: clear a shortcut"), target: self, action: #selector(removeShortcut(_:)))
-        let restoreButton = NSButton(title: NSLocalizedString("Restore Preset", comment: "Shortcuts window button"), target: self, action: #selector(restoreDefaults(_:)))
-        for button in [changeButton, removeButton, restoreButton] {
-            button.bezelStyle = .inline
+        let resetButton = NSButton(title: NSLocalizedString("Reset", comment: "Shortcuts window button: one command back to its default"), target: self, action: #selector(resetShortcut(_:)))
+        let restoreButton = NSButton(title: NSLocalizedString("Reset All", comment: "Shortcuts window button"), target: self, action: #selector(restoreDefaults(_:)))
+        for button in [changeButton, removeButton, resetButton, restoreButton] {
+            button.bezelStyle = .rounded
             button.controlSize = .small
-            button.translatesAutoresizingMaskIntoConstraints = false
         }
         changeButton.toolTip = NSLocalizedString("Record a new shortcut for the selected command", comment: "Shortcuts window tooltip")
         removeButton.toolTip = NSLocalizedString("Remove the shortcut from the selected command", comment: "Shortcuts window tooltip")
-        restoreButton.toolTip = NSLocalizedString("Discard all custom shortcuts and use the preset’s keys again", comment: "Shortcuts window tooltip")
+        resetButton.toolTip = NSLocalizedString("Give the selected command its default key again", comment: "Shortcuts window tooltip")
+        restoreButton.toolTip = NSLocalizedString("Give every command its default key again", comment: "Shortcuts window tooltip")
 
         let hint = NSTextField(labelWithString: NSLocalizedString("Double-click a command to record a new shortcut.", comment: "Shortcuts window hint"))
         hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         hint.textColor = .secondaryLabelColor
-        hint.translatesAutoresizingMaskIntoConstraints = false
 
-        content.addSubview(presetRow)
-        content.addSubview(presetDescription)
+        let bottomRow = NSStackView(views: [hint, NSView(), changeButton, removeButton, resetButton, restoreButton])
+        bottomRow.orientation = .horizontal
+        bottomRow.spacing = 8
+        bottomRow.translatesAutoresizingMaskIntoConstraints = false
+
+        content.addSubview(layoutRow)
+        content.addSubview(layoutDescription)
+        content.addSubview(searchField)
         content.addSubview(scrollView)
-        content.addSubview(hint)
-        content.addSubview(changeButton)
-        content.addSubview(removeButton)
-        content.addSubview(restoreButton)
+        content.addSubview(bottomRow)
 
         NSLayoutConstraint.activate([
-            presetRow.topAnchor.constraint(equalTo: content.topAnchor, constant: 14),
-            presetRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
+            layoutRow.topAnchor.constraint(equalTo: content.topAnchor, constant: 14),
+            layoutRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
+            layoutRow.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -12),
 
-            presetDescription.topAnchor.constraint(equalTo: presetRow.bottomAnchor, constant: 4),
-            presetDescription.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
-            presetDescription.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
+            layoutDescription.topAnchor.constraint(equalTo: layoutRow.bottomAnchor, constant: 6),
+            layoutDescription.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
+            layoutDescription.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
 
-            scrollView.topAnchor.constraint(equalTo: presetDescription.bottomAnchor, constant: 10),
+            searchField.topAnchor.constraint(equalTo: layoutDescription.bottomAnchor, constant: 10),
+            searchField.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
+            searchField.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
+
+            scrollView.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 8),
             scrollView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: hint.topAnchor, constant: -8),
+            scrollView.bottomAnchor.constraint(equalTo: bottomRow.topAnchor, constant: -8),
 
-            hint.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
-            hint.centerYAnchor.constraint(equalTo: changeButton.centerYAnchor),
-            hint.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -10),
-
-            changeButton.leadingAnchor.constraint(greaterThanOrEqualTo: hint.trailingAnchor, constant: 8),
-            changeButton.centerYAnchor.constraint(equalTo: hint.centerYAnchor),
-
-            removeButton.leadingAnchor.constraint(equalTo: changeButton.trailingAnchor, constant: 8),
-            removeButton.centerYAnchor.constraint(equalTo: changeButton.centerYAnchor),
-
-            restoreButton.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
-            restoreButton.centerYAnchor.constraint(equalTo: changeButton.centerYAnchor)
+            bottomRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
+            bottomRow.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
+            bottomRow.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -10)
         ])
     }
 
-    // MARK: - Editing
+    // MARK: - State
 
-    private func selectPreset(_ preset: ShortcutPreset) {
-        presetPopup.selectItem(at: ShortcutPreset.allCases.firstIndex(of: preset) ?? 0)
-        updatePresetDescription(preset)
-    }
-
-    private func updatePresetDescription(_ preset: ShortcutPreset) {
-        presetDescription.stringValue = preset.detail + " "
-            + NSLocalizedString("Choosing a preset replaces custom shortcuts.", comment: "Shortcuts window preset note")
-    }
-
-    @objc private func presetChanged(_ sender: NSPopUpButton) {
-        let index = sender.indexOfSelectedItem
-        guard index >= 0, index < ShortcutPreset.allCases.count else { return }
-        let preset = ShortcutPreset.allCases[index]
-        let current = store.preset
-        guard preset != current else {
-            updatePresetDescription(preset)
-            return
-        }
-
-        // Custom keys are discarded by a preset switch; ask first when there
-        // is something to lose.
-        if ShortcutCommand.allCases.contains(where: { store.isCustomized($0) }) {
-            let alert = NSAlert()
-            alert.messageText = String(format: NSLocalizedString("Switch to “%@”?", comment: "Alert title; argument is a shortcut preset name"), preset.title)
-            alert.informativeText = NSLocalizedString("This replaces your custom shortcuts with the preset.", comment: "Alert text when switching shortcut presets")
-            alert.addButton(withTitle: NSLocalizedString("Switch", comment: "Alert button: switch shortcut preset"))
-            alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-            guard alert.runModal() == .alertFirstButtonReturn else {
-                selectPreset(current)
-                return
+    private func reloadAll() {
+        allEntries = entries?() ?? []
+        // A key "changed" to what it already was is no change; drop it so
+        // the window does not report unsaved changes.
+        if store.preset == .standard, store.activeLayoutName == nil {
+            for entry in allEntries where store.isCustomized(id: entry.id) && effective(entry) == entry.builtIn {
+                store.reset(id: entry.id)
             }
         }
+        rebuildLayoutPopup()
+        applyFilter()
+    }
 
-        store.setPreset(preset)
-        updatePresetDescription(preset)
+    private func effective(_ entry: ShortcutEntry) -> KeyboardShortcut? {
+        store.shortcut(forID: entry.id, builtIn: entry.builtIn)
+    }
+
+    private func rebuildLayoutPopup() {
+        layoutPopup.removeAllItems()
+        let active = store.activeLayoutName
+        for preset in ShortcutPreset.allCases {
+            layoutPopup.addItem(withTitle: preset.title)
+            layoutPopup.lastItem?.representedObject = "preset:" + preset.rawValue
+            layoutPopup.lastItem?.toolTip = preset.detail
+        }
+        let names = store.layoutNames
+        if !names.isEmpty {
+            layoutPopup.menu?.addItem(.separator())
+            for name in names {
+                layoutPopup.addItem(withTitle: name)
+                layoutPopup.lastItem?.representedObject = "layout:" + name
+                layoutPopup.lastItem?.toolTip = NSLocalizedString("A layout you saved", comment: "Shortcuts window tooltip")
+            }
+        }
+        if let active, let index = layoutPopup.itemArray.firstIndex(where: { ($0.representedObject as? String) == "layout:" + active }) {
+            layoutPopup.selectItem(at: index)
+        } else {
+            layoutPopup.selectItem(at: ShortcutPreset.allCases.firstIndex(of: store.preset) ?? 0)
+        }
+        renameButton.isEnabled = active != nil
+        deleteButton.isEnabled = active != nil
+
+        if let active {
+            layoutDescription.stringValue = String(
+                format: NSLocalizedString("Your layout “%@”, based on “%@”. Changes are saved into it right away.", comment: "Shortcuts window description; layout name, preset name"),
+                active, store.preset.title
+            )
+        } else if store.hasUnsavedChanges {
+            layoutDescription.stringValue = store.preset.detail + " "
+                + NSLocalizedString("You changed keys: use Save As… to keep them under a name.", comment: "Shortcuts window description")
+        } else {
+            layoutDescription.stringValue = store.preset.detail + " "
+                + NSLocalizedString("Change any key, then use Save As… to keep your layout under a name.", comment: "Shortcuts window description")
+        }
+    }
+
+    private func applyFilter() {
+        let query = searchField.stringValue.trimmingCharacters(in: .whitespaces)
+        shown = query.isEmpty ? allEntries : allEntries.filter {
+            $0.title.localizedCaseInsensitiveContains(query)
+                || ShortcutFormatting.displayString(for: effective($0)).localizedCaseInsensitiveContains(query)
+        }
         tableView.reloadData()
+    }
+
+    public func controlTextDidChange(_ obj: Notification) {
+        applyFilter()
+    }
+
+    private func changed() {
+        rebuildLayoutPopup()
+        applyFilter()
         onChange?()
     }
 
-    @objc private func changeShortcut(_ sender: Any?) {
+    private var selectedEntry: ShortcutEntry? {
         let row = tableView.selectedRow
-        guard row >= 0, row < commands.count else { return }
-        let command = commands[row]
+        guard row >= 0, row < shown.count else { return nil }
+        return shown[row]
+    }
+
+    // MARK: - Layouts
+
+    /// Asks before unsaved key changes are thrown away.
+    private func confirmDiscardingChanges() -> Bool {
+        guard store.hasUnsavedChanges else { return true }
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString("Discard your changed keys?", comment: "Alert title")
+        alert.informativeText = NSLocalizedString("They are not saved in a layout yet. Use Save As… first to keep them.", comment: "Alert text")
+        alert.addButton(withTitle: NSLocalizedString("Discard", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    @objc private func layoutChanged(_ sender: NSPopUpButton) {
+        guard let tag = sender.selectedItem?.representedObject as? String else { return }
+        guard confirmDiscardingChanges() else {
+            rebuildLayoutPopup()
+            return
+        }
+        if tag.hasPrefix("preset:"), let preset = ShortcutPreset(rawValue: String(tag.dropFirst(7))) {
+            store.setPreset(preset)
+        } else if tag.hasPrefix("layout:") {
+            store.useLayout(named: String(tag.dropFirst(7)))
+        }
+        changed()
+    }
+
+    private func askForName(title: String, initial: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = title
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = initial
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.addButton(withTitle: NSLocalizedString("Save", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        if ShortcutPreset.allCases.contains(where: { $0.title == name }) {
+            NSSound.beep()
+            return nil
+        }
+        return name
+    }
+
+    @objc private func saveLayoutAs(_ sender: Any?) {
+        guard let name = askForName(
+            title: NSLocalizedString("Save Layout As", comment: "Alert title"),
+            initial: store.activeLayoutName ?? NSLocalizedString("My Shortcuts", comment: "Default name for a saved shortcut layout")
+        ) else { return }
+        if store.layoutNames.contains(name), name != store.activeLayoutName {
+            let alert = NSAlert()
+            alert.messageText = String(format: NSLocalizedString("Replace the layout “%@”?", comment: "Alert title; layout name"), name)
+            alert.addButton(withTitle: NSLocalizedString("Replace", comment: "Alert button"))
+            alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        store.saveLayout(named: name)
+        changed()
+    }
+
+    @objc private func renameLayout(_ sender: Any?) {
+        guard let active = store.activeLayoutName,
+              let name = askForName(title: NSLocalizedString("Rename Layout", comment: "Alert title"), initial: active) else { return }
+        store.renameLayout(active, to: name)
+        changed()
+    }
+
+    @objc private func deleteLayout(_ sender: Any?) {
+        guard let active = store.activeLayoutName else { return }
+        let alert = NSAlert()
+        alert.messageText = String(format: NSLocalizedString("Delete the layout “%@”?", comment: "Alert title; layout name"), active)
+        alert.informativeText = NSLocalizedString("The keys in use stay as they are until you choose another layout.", comment: "Alert text")
+        alert.addButton(withTitle: NSLocalizedString("Delete", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        store.deleteLayout(named: active)
+        changed()
+    }
+
+    // MARK: - Editing keys
+
+    @objc private func changeShortcut(_ sender: Any?) {
+        guard let entry = selectedEntry else { return }
 
         let recorder = ShortcutRecorderView(frame: NSRect(x: 0, y: 0, width: 280, height: 46))
         let alert = NSAlert()
-        alert.messageText = String(format: NSLocalizedString("Shortcut for “%@”", comment: "Shortcut recorder alert title; argument is a command name"), command.title)
+        alert.messageText = String(format: NSLocalizedString("Shortcut for “%@”", comment: "Shortcut recorder alert title; argument is a command name"), entry.title)
         alert.informativeText = NSLocalizedString("Press the key combination you want to use, including F-keys.", comment: "Shortcut recorder alert text")
         alert.accessoryView = recorder
         alert.addButton(withTitle: NSLocalizedString("Save", comment: "Shortcut recorder alert button"))
@@ -381,37 +541,53 @@ public final class ShortcutsWindowController: NSWindowController {
         switch response {
         case .alertFirstButtonReturn:
             guard let shortcut = recorder.captured else { return }
-            let conflicts = conflictTitles?(shortcut, command) ?? []
-            if !conflicts.isEmpty {
+            let others = allEntries.filter { $0.id != entry.id && effective($0) == shortcut }
+            if !others.isEmpty {
                 let warning = NSAlert()
-                warning.messageText = NSLocalizedString("That shortcut is already in use", comment: "Alert title for a shortcut conflict")
-                warning.informativeText = conflicts.joined(separator: "\n")
-                warning.addButton(withTitle: NSLocalizedString("OK", comment: "Alert button"))
-                warning.runModal()
-                return
+                warning.messageText = String(
+                    format: NSLocalizedString("%@ is already used by %@", comment: "Alert title; a key, then command names"),
+                    ShortcutFormatting.displayString(for: shortcut),
+                    others.map { "„\($0.title)“" }.joined(separator: ", ")
+                )
+                warning.informativeText = NSLocalizedString("Use it here and take it away from there?", comment: "Shortcut conflict alert text")
+                warning.addButton(withTitle: NSLocalizedString("Use Here", comment: "Alert button"))
+                warning.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+                guard warning.runModal() == .alertFirstButtonReturn else { return }
+                for other in others { store.set(nil, forID: other.id) }
             }
-            store.set(shortcut, for: command)
+            store.set(shortcut, forID: entry.id)
         case .alertSecondButtonReturn:
-            store.set(nil, for: command)
+            store.set(nil, forID: entry.id)
         default:
             return
         }
-        tableView.reloadData()
-        onChange?()
+        changed()
     }
 
     @objc private func removeShortcut(_ sender: Any?) {
-        let row = tableView.selectedRow
-        guard row >= 0, row < commands.count else { return }
-        store.set(nil, for: commands[row])
-        tableView.reloadData()
-        onChange?()
+        guard let entry = selectedEntry else { return }
+        store.set(nil, forID: entry.id)
+        changed()
+    }
+
+    @objc private func resetShortcut(_ sender: Any?) {
+        guard let entry = selectedEntry else { return }
+        store.reset(id: entry.id)
+        changed()
     }
 
     @objc private func restoreDefaults(_ sender: Any?) {
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString("Give every command its default key again?", comment: "Alert title")
+        alert.informativeText = String(
+            format: NSLocalizedString("All keys you changed go back to those of “%@”.", comment: "Alert text; preset name"),
+            store.preset.title
+        )
+        alert.addButton(withTitle: NSLocalizedString("Reset All", comment: "Shortcuts window button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
         store.resetAll()
-        tableView.reloadData()
-        onChange?()
+        changed()
     }
 }
 
@@ -419,22 +595,29 @@ public final class ShortcutsWindowController: NSWindowController {
 
 extension ShortcutsWindowController: NSTableViewDataSource, NSTableViewDelegate {
     public func numberOfRows(in tableView: NSTableView) -> Int {
-        commands.count
+        shown.count
     }
 
     public func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard row < commands.count else { return nil }
-        let command = commands[row]
+        guard row < shown.count else { return nil }
+        let entry = shown[row]
         let isShortcut = tableColumn?.identifier.rawValue == "Shortcut"
+        let shortcut = effective(entry)
+        let customized = store.isCustomized(id: entry.id)
         let field = NSTextField(labelWithString: isShortcut
-            ? ShortcutFormatting.displayString(for: store.shortcut(for: command))
-            : command.title)
+            ? ShortcutFormatting.displayString(for: shortcut)
+            : entry.title)
         field.font = isShortcut
-            ? .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+            ? (customized ? .boldSystemFont(ofSize: NSFont.smallSystemFontSize) : .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular))
             : .systemFont(ofSize: NSFont.smallSystemFontSize)
-        field.textColor = isShortcut && store.shortcut(for: command) == nil
-            ? .tertiaryLabelColor
-            : .labelColor
+        field.textColor = isShortcut && shortcut == nil ? .tertiaryLabelColor : .labelColor
+        field.lineBreakMode = .byTruncatingTail
+        if isShortcut, customized {
+            field.toolTip = String(
+                format: NSLocalizedString("Changed in this layout; default: %@", comment: "Shortcuts window tooltip; default key"),
+                ShortcutFormatting.displayString(for: entry.builtIn)
+            )
+        }
         return field
     }
 }

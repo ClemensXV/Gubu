@@ -381,85 +381,66 @@ public final class MainWindowController: NSWindowController {
 
     // MARK: - Shortcuts
 
-    /// Selector behind each customizable command.
-    private static let shortcutSelectors: [ShortcutCommand: Selector] = [
-        .openItem: #selector(openSelection(_:)),
-        .goUp: #selector(goUp(_:)),
-        .newFolder: #selector(newFolder(_:)),
-        .rename: #selector(renameSelection(_:)),
-        .duplicate: #selector(duplicateSelection(_:)),
-        .moveToTrash: #selector(moveToTrash(_:)),
-        .quickLook: #selector(quickLook(_:)),
-        .getInfo: #selector(showInfo(_:)),
-        .editSelection: #selector(editSelection(_:)),
-        .calculateFolderSize: #selector(calculateFolderSizes(_:)),
-        .findInFolder: #selector(find(_:)),
-        .refresh: #selector(refresh(_:)),
-        .toggleHidden: #selector(toggleHiddenFiles(_:)),
-        .copyToOtherPane: #selector(copyToOtherPane(_:)),
-        .moveToOtherPane: #selector(moveToOtherPane(_:)),
-        .activity: #selector(showActivity(_:)),
-        .singlePane: #selector(toggleSinglePane(_:)),
-        .swapPanes: #selector(swapPanes(_:)),
-        .advancedSearch: #selector(showAdvancedSearch(_:))
-    ]
+    /// Keys every menu item was built with, by shortcut ID, captured once
+    /// before any layout is applied.
+    private static var builtInShortcuts: [String: KeyboardShortcut?] = [:]
+
+    /// Every menu command that can get a key, in menu order, with its
+    /// menu path ("File › Rename").
+    private func shortcutEntries() -> [(entry: ShortcutEntry, item: NSMenuItem)] {
+        guard let mainMenu = NSApp.mainMenu else { return [] }
+        var result: [(ShortcutEntry, NSMenuItem)] = []
+        var seen = Set<String>()
+        func visit(_ menu: NSMenu, path: [String]) {
+            for item in menu.items where !item.isSeparatorItem {
+                if let submenu = item.submenu {
+                    // Menus filled while open (servers, tags, Open With) hold
+                    // items that come and go, so they get no fixed keys.
+                    if submenu.delegate == nil, submenu != NSApp.servicesMenu {
+                        visit(submenu, path: path + [item.title])
+                    }
+                    continue
+                }
+                guard let action = item.action,
+                      action != #selector(NSWindow.makeKeyAndOrderFront(_:)) else { continue }
+                var id = NSStringFromSelector(action)
+                if let represented = item.representedObject as? String { id += represented }
+                // A second item for the same command (⌘= next to ⌘+) keeps
+                // its key and is not listed.
+                guard seen.insert(id).inserted else { continue }
+                if Self.builtInShortcuts[id] == nil {
+                    Self.builtInShortcuts[id] = item.keyEquivalent.isEmpty
+                        ? .some(nil)
+                        : KeyboardShortcut(key: item.keyEquivalent, modifiers: ShortcutModifiers(flags: item.keyEquivalentModifierMask))
+                }
+                let title = (path.filter { !$0.isEmpty } + [item.title]).joined(separator: " › ")
+                result.append((ShortcutEntry(id: id, title: title, builtIn: Self.builtInShortcuts[id] ?? nil), item))
+            }
+        }
+        for top in mainMenu.items {
+            guard let submenu = top.submenu else { continue }
+            visit(submenu, path: [submenu.title])
+        }
+        return result
+    }
 
     @objc func showShortcuts(_ sender: Any?) {
         if shortcutsWindowController == nil {
             let controller = ShortcutsWindowController(store: shortcuts)
+            controller.entries = { [weak self] in self?.shortcutEntries().map(\.entry) ?? [] }
             controller.onChange = { [weak self] in self?.applyShortcuts() }
-            controller.conflictTitles = { [weak self] shortcut, command in
-                self?.shortcutConflicts(for: shortcut, excluding: command) ?? []
-            }
             shortcutsWindowController = controller
         }
         shortcutsWindowController?.present()
     }
 
-    /// Pushes the stored shortcuts (defaults or overrides) onto the menu items.
+    /// Pushes the layout's keys onto every menu item.
     public func applyShortcuts() {
-        guard let menu = NSApp.mainMenu else { return }
-        applyShortcuts(to: menu)
-    }
-
-    private func applyShortcuts(to menu: NSMenu) {
-        for item in menu.items {
-            if let action = item.action,
-               let command = Self.shortcutSelectors.first(where: { $0.value == action })?.key {
-                let shortcut = shortcuts.shortcut(for: command)
-                item.keyEquivalent = shortcut?.key ?? ""
-                item.keyEquivalentModifierMask = shortcut?.modifiers.eventFlags ?? []
-            }
-            if let submenu = item.submenu {
-                applyShortcuts(to: submenu)
-            }
+        for (entry, item) in shortcutEntries() {
+            let shortcut = shortcuts.shortcut(forID: entry.id, builtIn: entry.builtIn)
+            item.keyEquivalent = shortcut?.key ?? ""
+            item.keyEquivalentModifierMask = shortcut?.modifiers.eventFlags ?? []
         }
-    }
-
-    /// Menu items (including non-customizable ones) that already use this
-    /// shortcut, so the recorder can refuse duplicates such as ⌘O.
-    private func shortcutConflicts(
-        for shortcut: KeyboardShortcut,
-        excluding command: ShortcutCommand
-    ) -> [String] {
-        guard let menu = NSApp.mainMenu else { return [] }
-        let editedSelector = Self.shortcutSelectors[command]
-        var titles: [String] = []
-
-        func visit(_ menu: NSMenu) {
-            for item in menu.items {
-                if item.action != editedSelector,
-                   item.keyEquivalent == shortcut.key,
-                   ShortcutModifiers(flags: item.keyEquivalentModifierMask) == shortcut.modifiers {
-                    titles.append(item.title)
-                }
-                if let submenu = item.submenu {
-                    visit(submenu)
-                }
-            }
-        }
-        visit(menu)
-        return titles
     }
 
     // MARK: - Settings
