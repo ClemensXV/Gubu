@@ -659,3 +659,5 @@
 "%@ alias" = "%@ (Alias)";
 "Drag to the other side to move this tab there" = "Auf die andere Seite ziehen, um den Tab dorthin zu verschieben";
 "Remove from Sidebar" = "Aus der Seitenleiste entfernen";
+"Loading image…" = "Bild wird geladen …";
+"This image can't be shown." = "Dieses Bild kann nicht angezeigt werden.";

@@ -17,6 +17,8 @@ public final class TextPreviewView: NSView {
     private let pathLabel = NSTextField(labelWithString: "")
     private let statusLabel = NSTextField(labelWithString: "")
     private let modeControl = NSSegmentedControl()
+    /// Shows pictures, scaled down to fit the preview.
+    private let imageView = NSImageView()
     private let wrapButton = NSButton(checkboxWithTitle: NSLocalizedString("Wrap Lines", comment: "Text viewer checkbox"), target: nil, action: nil)
     private let reloadButton = NSButton()
     private let extraButtons = NSStackView()
@@ -222,6 +224,19 @@ public final class TextPreviewView: NSView {
             statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -inset),
             statusLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: isCompact ? -4 : -7)
         ]
+        imageView.imageScaling = .scaleProportionallyDown
+        imageView.imageAlignment = .alignCenter
+        imageView.isEditable = false
+        imageView.animates = true
+        imageView.isHidden = true
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(imageView)
+        constraints += [
+            imageView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
+            imageView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            imageView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            imageView.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: isCompact ? -3 : -6)
+        ]
         for scroll in [plainScroll, richScroll] {
             constraints += [
                 scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
@@ -255,6 +270,11 @@ public final class TextPreviewView: NSView {
 
     private func load() {
         guard let url else { return }
+        hideImage()
+        if ImagePreview.isImage(url) {
+            loadImage(url)
+            return
+        }
         if ArchiveFormat.detect(url) != nil {
             loadArchive(url)
             return
@@ -283,6 +303,45 @@ public final class TextPreviewView: NSView {
 
     /// Lists what an archive holds, read-only: folders first in their tree,
     /// with sizes, so the contents can be checked without unpacking.
+    private func loadImage(_ url: URL) {
+        loadedFile = nil
+        modeControl.isHidden = true
+        wrapButton.isHidden = true
+        showMessage(NSLocalizedString("Loading image…", comment: "Image preview message"), bytes: nil)
+        let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? nil
+        Task { [weak self] in
+            let preview = await Task.detached(priority: .userInitiated) { ImagePreview.load(url) }.value
+            guard let self, self.url == url, self.comparison == nil else { return }
+            guard let preview else {
+                self.showMessage(NSLocalizedString("This image can't be shown.", comment: "Image preview message"), bytes: bytes)
+                return
+            }
+            self.showImage(preview, bytes: bytes, url: url)
+        }
+    }
+
+    private func showImage(_ preview: ImagePreview, bytes: Int?, url: URL) {
+        plainScroll.isHidden = true
+        richScroll.isHidden = true
+        // Animated GIFs play when loaded in full; everything else uses the
+        // downscaled image.
+        if url.pathExtension.lowercased() == "gif", let animated = NSImage(contentsOf: url) {
+            imageView.image = animated
+        } else {
+            imageView.image = NSImage(cgImage: preview.image, size: .zero)
+        }
+        imageView.isHidden = false
+        var parts = ["\(preview.pixelWidth) × \(preview.pixelHeight)"]
+        if let type = preview.typeName { parts.append(type) }
+        if let bytes { parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) }
+        statusLabel.stringValue = parts.joined(separator: " · ")
+    }
+
+    private func hideImage() {
+        imageView.isHidden = true
+        imageView.image = nil
+    }
+
     private func loadArchive(_ url: URL) {
         loadedFile = nil
         modeControl.isHidden = true
@@ -367,6 +426,7 @@ public final class TextPreviewView: NSView {
     }
 
     private func showMessage(_ message: String, bytes: Int?) {
+        hideImage()
         loadedFile = nil
         modeControl.isHidden = true
         wrapButton.isHidden = true
@@ -503,6 +563,7 @@ public final class TextPreviewView: NSView {
     /// tinted red (left, old) or green (right, new).
     public func showComparison(_ side: ComparisonSide) {
         comparison = side
+        hideImage()
         let url = side.isLeft ? side.leftURL : side.rightURL
         let other = side.isLeft ? side.rightURL : side.leftURL
         self.url = url
