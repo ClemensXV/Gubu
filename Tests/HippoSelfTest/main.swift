@@ -1,3 +1,4 @@
+import ModelIO
 import Foundation
 import HippoCore
 
@@ -1747,6 +1748,42 @@ do {
     order.setItems(["/Volumes/B", "/"], in: "locations")
     check(SidebarOrder.sorted(["/", "/Volumes/A", "/Volumes/B"], key: { $0 }, order: order.items(in: "locations")) == ["/Volumes/B", "/", "/Volumes/A"], "a section's items follow their saved order")
     defaults.removePersistentDomain(forName: suite)
+}
+
+
+// MARK: - 3D model preview
+do {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-model-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    // A 20 × 10 × 5 box corner: two triangles in ASCII STL.
+    let stl = """
+    solid test
+    facet normal 0 0 1
+     outer loop
+      vertex 0 0 0
+      vertex 20 0 0
+      vertex 20 10 5
+     endloop
+    endfacet
+    facet normal 0 0 1
+     outer loop
+      vertex 0 0 0
+      vertex 20 10 5
+      vertex 0 10 0
+     endloop
+    endfacet
+    endsolid test
+    """
+    let url = dir.appendingPathComponent("part.stl")
+    try stl.write(to: url, atomically: true, encoding: .utf8)
+    check(ModelPreview.isModel(url), "STL files are recognized as 3D models")
+    check(!ModelPreview.isModel(dir.appendingPathComponent("notes.txt")), "text files are not 3D models")
+    let info = ModelPreview.info(of: MDLAsset(url: url))
+    check(info.triangles == 2, "the triangle count of an STL is read")
+    check(abs(info.size.x - 20) < 0.01 && abs(info.size.y - 10) < 0.01 && abs(info.size.z - 5) < 0.01, "the size of an STL is read")
+    try? FileManager.default.removeItem(at: dir)
+} catch {
+    check(false, "3D model test threw \(error)")
 }
 
 // MARK: - Summary

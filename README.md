@@ -25,8 +25,8 @@ files in a folder, and feels at home on macOS.
 - **Two panes, done right.** Copy, move and compare between the sides with
   one keystroke. Tabs can be dragged to the other side or reordered.
 - **A preview under every pane.** Text with line numbers, rendered Markdown,
-  the contents of an archive, or two files compared line by line, right where
-  you are, without opening a window.
+  images, 3D models, the contents of an archive, or two files compared line by
+  line, right where you are, without opening a window.
 - **Finder-grade drag and drop.** Drop onto a folder, use ⌥ to copy, ⌘ to
   move, ⌥⌘ to make an alias. Moves stay moves on one disk, and copies
   happen across disks.
@@ -110,6 +110,10 @@ into the pane's current folder. A folder can't be dropped into itself.
   previews at once.
 - Text files with line numbers, wrap on/off, and a word/line/character count.
   Markdown is rendered.
+- Images (JPEG, PNG, HEIC, GIF, TIFF, WebP, RAW, …) scaled to fit, with
+  pixel size and type; GIFs animate.
+- 3D models (STL, OBJ, PLY, USDZ) you can turn with the mouse, with their
+  size in millimetres and the triangle count, handy for 3D printing.
 - Archives show their contents as a tree with sizes, dates and totals.
 - View as Text (⌥⌘Y) opens the same viewer in its own window. Settings
   choose whether the viewer opens in the preview area or in a window.
@@ -212,7 +216,7 @@ After changing the logo, run `./Scripts/make-icon.sh`.
 swift run -c release HippoSelfTest
 ```
 
-A dependency-free runner with 346 checks, from sorting and transfers to
+A dependency-free runner with 358 checks, from sorting and transfers to
 archives, folder sync, Finder tags and the drag-and-drop rules.
 
 ## Keyboard shortcuts

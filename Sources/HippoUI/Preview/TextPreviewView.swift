@@ -1,5 +1,8 @@
 import AppKit
 import HippoCore
+import ModelIO
+import SceneKit
+import SceneKit.ModelIO
 
 /// Shows one file as text: plain text with line numbers, and for Markdown a
 /// switch to the formatted view. Used by the viewer window and by the preview
@@ -19,6 +22,8 @@ public final class TextPreviewView: NSView {
     private let modeControl = NSSegmentedControl()
     /// Shows pictures, scaled down to fit the preview.
     private let imageView = NSImageView()
+    /// Shows 3D models (STL, OBJ, PLY, USDZ), turnable with the mouse.
+    private let modelView = SCNView()
     private let wrapButton = NSButton(checkboxWithTitle: NSLocalizedString("Wrap Lines", comment: "Text viewer checkbox"), target: nil, action: nil)
     private let reloadButton = NSButton()
     private let extraButtons = NSStackView()
@@ -244,6 +249,19 @@ public final class TextPreviewView: NSView {
             imageView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             imageView.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: isCompact ? -3 : -6)
         ]
+        modelView.allowsCameraControl = true
+        modelView.autoenablesDefaultLighting = true
+        modelView.backgroundColor = .textBackgroundColor
+        modelView.antialiasingMode = .multisampling4X
+        modelView.isHidden = true
+        modelView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(modelView)
+        constraints += [
+            modelView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
+            modelView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            modelView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            modelView.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: isCompact ? -3 : -6)
+        ]
         for scroll in [plainScroll, richScroll] {
             constraints += [
                 scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
@@ -280,6 +298,10 @@ public final class TextPreviewView: NSView {
         hideImage()
         if ImagePreview.isImage(url) {
             loadImage(url)
+            return
+        }
+        if ModelPreview.isModel(url) {
+            loadModel(url)
             return
         }
         if ArchiveFormat.detect(url) != nil {
@@ -347,6 +369,106 @@ public final class TextPreviewView: NSView {
     private func hideImage() {
         imageView.isHidden = true
         imageView.image = nil
+        modelView.isHidden = true
+        modelView.scene = nil
+    }
+
+    private struct LoadedModel: @unchecked Sendable {
+        let scene: SCNScene
+        let info: ModelInfo
+    }
+
+    private func loadModel(_ url: URL) {
+        loadedFile = nil
+        modeControl.isHidden = true
+        wrapButton.isHidden = true
+        showMessage(NSLocalizedString("Loading 3D model…", comment: "3D preview message"), bytes: nil)
+        let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? nil
+        let isSTL = url.pathExtension.lowercased() == "stl"
+        Task { [weak self] in
+            let loaded = await Task.detached(priority: .userInitiated) { () -> LoadedModel? in
+                let asset = MDLAsset(url: url)
+                guard asset.count > 0 else { return nil }
+                return LoadedModel(scene: Self.makeScene(asset, zUp: isSTL), info: ModelPreview.info(of: asset))
+            }.value
+            guard let self, self.url == url, self.comparison == nil else { return }
+            guard let loaded else {
+                self.showMessage(NSLocalizedString("This 3D model can't be shown.", comment: "3D preview message"), bytes: bytes)
+                return
+            }
+            self.showModel(loaded, bytes: bytes, url: url)
+        }
+    }
+
+    /// Builds the scene: the model in a soft gray, turned upright (STL is
+    /// usually Z-up, SceneKit Y-up), with a camera that frames it.
+    nonisolated private static func makeScene(_ asset: MDLAsset, zUp: Bool) -> SCNScene {
+        let source = SCNScene(mdlAsset: asset)
+        let scene = SCNScene()
+        let model = SCNNode()
+        source.rootNode.childNodes.forEach { model.addChildNode($0) }
+        if zUp { model.eulerAngles.x = -.pi / 2 }
+        model.enumerateHierarchy { node, _ in
+            guard let geometry = node.geometry else { return }
+            for material in geometry.materials where material.diffuse.contents == nil
+                || (material.diffuse.contents as? NSColor) == .white {
+                material.diffuse.contents = NSColor(calibratedWhite: 0.78, alpha: 1)
+                material.lightingModel = .blinn
+            }
+            if geometry.materials.isEmpty {
+                let material = SCNMaterial()
+                material.diffuse.contents = NSColor(calibratedWhite: 0.78, alpha: 1)
+                material.lightingModel = .blinn
+                geometry.materials = [material]
+            }
+        }
+        scene.rootNode.addChildNode(model)
+
+        // Turn the model around its own middle and put that middle at the
+        // origin, so the camera can simply look at (0, 0, 0).
+        let (low, high) = model.boundingBox
+        let middle = SCNVector3((low.x + high.x) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2)
+        model.pivot = SCNMatrix4MakeTranslation(middle.x, middle.y, middle.z)
+        model.position = SCNVector3(0, 0, 0)
+        let dx = high.x - low.x, dy = high.y - low.y, dz = high.z - low.z
+        let radius = Float((dx * dx + dy * dy + dz * dz).squareRoot() / 2)
+        let worldCenter = SCNVector3(0, 0, 0)
+        let camera = SCNCamera()
+        camera.zNear = Double(max(radius, 0.001)) * 0.01
+        camera.zFar = Double(max(radius, 0.001)) * 100
+        let cameraNode = SCNNode()
+        cameraNode.camera = camera
+        let distance = CGFloat(max(radius, 0.001)) * 1.9
+        cameraNode.position = SCNVector3(
+            worldCenter.x + distance * 0.55,
+            worldCenter.y + distance * 0.45,
+            worldCenter.z + distance * 0.7
+        )
+        cameraNode.look(at: worldCenter)
+        scene.rootNode.addChildNode(cameraNode)
+        return scene
+    }
+
+    private func showModel(_ loaded: LoadedModel, bytes: Int?, url: URL) {
+        plainScroll.isHidden = true
+        richScroll.isHidden = true
+        modelView.scene = loaded.scene
+        modelView.pointOfView = loaded.scene.rootNode.childNodes.last { $0.camera != nil }
+        modelView.isHidden = false
+        let size = loaded.info.size
+        let number = NumberFormatter()
+        number.numberStyle = .decimal
+        number.maximumFractionDigits = 1
+        number.minimumFractionDigits = 0
+        func format(_ value: Float) -> String { number.string(from: NSNumber(value: value)) ?? "\(value)" }
+        var parts: [String] = []
+        let dimensions = "\(format(size.x)) × \(format(size.y)) × \(format(size.z))"
+        parts.append(url.pathExtension.lowercased() == "stl" ? dimensions + " mm" : dimensions)
+        if loaded.info.triangles > 0 {
+            parts.append(String(format: NSLocalizedString("%@ triangles", comment: "3D preview status"), number.string(from: NSNumber(value: loaded.info.triangles)) ?? "\(loaded.info.triangles)"))
+        }
+        if let bytes { parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) }
+        statusLabel.stringValue = parts.joined(separator: " · ")
     }
 
     private func loadArchive(_ url: URL) {

@@ -661,3 +661,6 @@
 "Remove from Sidebar" = "Aus der Seitenleiste entfernen";
 "Loading image…" = "Bild wird geladen …";
 "This image can't be shown." = "Dieses Bild kann nicht angezeigt werden.";
+"Loading 3D model…" = "3D-Modell wird geladen …";
+"This 3D model can't be shown." = "Dieses 3D-Modell kann nicht angezeigt werden.";
+"%@ triangles" = "%@ Dreiecke";
