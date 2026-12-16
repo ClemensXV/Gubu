@@ -282,6 +282,20 @@ Like OpenLift, Hippo is an independent, clean-room implementation. It
 contains no decompiled code, resources, icons, localizations or branding
 from any commercial product.
 
+## Use at your own risk
+
+Hippo moves, copies, syncs and deletes files. It is careful (staging names,
+the Trash, undo), but it is provided as is, without any warranty, and the
+authors are not liable for lost or damaged data. Keep backups, for example
+with Time Machine, and try new features such as folder sync on copies first.
+The full terms are in the license.
+
+## Built with AI
+
+Much of Hippo's code and documentation was written with the help of AI,
+using Claude Code by Anthropic, and reviewed and tested by people. Please
+report anything that looks wrong.
+
 ## License
 
 MIT, see [`LICENSE`](LICENSE).
