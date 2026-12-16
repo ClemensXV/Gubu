@@ -698,8 +698,8 @@ public final class MainWindowController: NSWindowController {
                 self?.openComparisonWindow(left: files.left, right: files.right)
             }
         }
-        leftTabs.onComparisonScroll = { [weak self] y in self?.rightTabs.syncComparisonScroll(toY: y) }
-        rightTabs.onComparisonScroll = { [weak self] y in self?.leftTabs.syncComparisonScroll(toY: y) }
+        leftTabs.onComparisonScroll = { [weak self] offset in self?.rightTabs.syncComparisonScroll(to: offset) }
+        rightTabs.onComparisonScroll = { [weak self] offset in self?.leftTabs.syncComparisonScroll(to: offset) }
     }
 
     private func openComparisonWindow(left: URL, right: URL) {

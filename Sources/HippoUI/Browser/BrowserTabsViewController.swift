@@ -25,7 +25,7 @@ public final class BrowserTabsViewController: NSViewController {
     /// both sides, follow scrolling, compare again.
     public var onOpenComparisonInWindow: (() -> Void)?
     public var onExitComparison: (() -> Void)?
-    public var onComparisonScroll: ((CGFloat) -> Void)?
+    public var onComparisonScroll: ((NSPoint) -> Void)?
     public var onReloadComparison: (() -> Void)?
     public private(set) var isPreviewVisible = false
     /// Called when the preview divider moves or the preview opens or closes.
@@ -108,7 +108,7 @@ public final class BrowserTabsViewController: NSViewController {
         split.addSubview(preview)
         preview.isHidden = true
         preview.onExitComparison = { [weak self] in self?.onExitComparison?() }
-        preview.onComparisonScroll = { [weak self] y in self?.onComparisonScroll?(y) }
+        preview.onComparisonScroll = { [weak self] offset in self?.onComparisonScroll?(offset) }
         preview.onReloadComparison = { [weak self] in self?.onReloadComparison?() }
         preview.addHeaderButton(preview.makeHeaderButton(
             symbol: "macwindow",
@@ -466,8 +466,8 @@ public final class BrowserTabsViewController: NSViewController {
         preview.show(previewTarget)
     }
 
-    public func syncComparisonScroll(toY y: CGFloat) {
-        preview.syncComparisonScroll(toY: y)
+    public func syncComparisonScroll(to offset: NSPoint) {
+        preview.syncComparisonScroll(to: offset)
     }
 
     public func togglePreview() {

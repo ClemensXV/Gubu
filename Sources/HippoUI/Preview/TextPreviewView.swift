@@ -55,7 +55,9 @@ public final class TextPreviewView: NSView {
     /// Leaves comparison mode (the back button).
     public var onExitComparison: (() -> Void)?
     /// Vertical scroll position while comparing, for the other side to follow.
-    public var onComparisonScroll: ((CGFloat) -> Void)?
+    /// Scroll offset from the start of the text, so both sides line up
+    /// even when their line-number columns differ in width.
+    public var onComparisonScroll: ((NSPoint) -> Void)?
     private var isSyncingScroll = false
     private let backButton = NSButton()
     private var loadedFile: TextPreview.Document?
@@ -192,7 +194,11 @@ public final class TextPreviewView: NSView {
                 guard let self else { return }
                 self.lineNumbers.needsDisplay = true
                 if self.comparison != nil, !self.isSyncingScroll {
-                    self.onComparisonScroll?(self.plainScroll.contentView.bounds.origin.y)
+                    let clip = self.plainScroll.contentView
+                    self.onComparisonScroll?(NSPoint(
+                        x: clip.bounds.origin.x + clip.contentInsets.left,
+                        y: clip.bounds.origin.y
+                    ))
                 }
             }
         }
@@ -561,11 +567,14 @@ public final class TextPreviewView: NSView {
     }
 
     /// Follows the other side's scroll position.
-    public func syncComparisonScroll(toY y: CGFloat) {
+    public func syncComparisonScroll(to offset: NSPoint) {
         guard comparison != nil else { return }
         isSyncingScroll = true
-        plainScroll.contentView.scroll(to: NSPoint(x: plainScroll.contentView.bounds.origin.x, y: y))
-        plainScroll.reflectScrolledClipView(plainScroll.contentView)
+        let clip = plainScroll.contentView
+        var bounds = clip.bounds
+        bounds.origin = NSPoint(x: offset.x - clip.contentInsets.left, y: offset.y)
+        clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+        plainScroll.reflectScrolledClipView(clip)
         isSyncingScroll = false
     }
 
