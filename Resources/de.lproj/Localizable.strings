@@ -681,3 +681,4 @@
 "pipe" = "senkrechten Strich";
 "Plain Text" = "Reiner Text";
 "Language for syntax colors" = "Sprache für die Syntaxfarben";
+"Copy Path of “%@”" = "Pfad von „%@“ kopieren";

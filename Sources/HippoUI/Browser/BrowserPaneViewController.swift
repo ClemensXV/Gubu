@@ -2469,7 +2469,19 @@ private final class PathBarControl: NSPathControl {
         guard let target else { return nil }
 
         let menu = NSMenu()
-        let item = NSMenuItem(title: NSLocalizedString("Copy Path", comment: "Context menu item"), action: #selector(copyPath(_:)), keyEquivalent: "")
+        // Show which folder was clicked: its full path first, then the action
+        // naming it, so it is clear what gets copied.
+        let header = NSMenuItem(title: target.path, action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        header.image = NSWorkspace.shared.icon(forFile: target.path)
+        header.image?.size = NSSize(width: 16, height: 16)
+        menu.addItem(header)
+        menu.addItem(.separator())
+        let name = FileManager.default.displayName(atPath: target.path)
+        let item = NSMenuItem(
+            title: String(format: NSLocalizedString("Copy Path of “%@”", comment: "Path bar context menu item; folder name"), name),
+            action: #selector(copyPath(_:)), keyEquivalent: ""
+        )
         item.target = self
         item.representedObject = target
         menu.addItem(item)
