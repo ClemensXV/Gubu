@@ -338,6 +338,8 @@ public final class BrowserPaneViewController: NSViewController {
             withIdentifier: IconSectionHeader.identifier
         )
         collectionView.registerForDraggedTypes([NSPasteboard.PasteboardType.fileURL])
+        collectionView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: true)
+        collectionView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: false)
         collectionView.menu = makeContextMenu()
         collectionView.onActivate = { [weak self] in self?.activate() }
         collectionView.onQuickLook = { [weak self] in self?.performQuickLook() }
@@ -377,8 +379,8 @@ public final class BrowserPaneViewController: NSViewController {
         tableView.doubleAction = #selector(tableDoubleClicked(_:))
         tableView.menu = makeContextMenu()
         tableView.registerForDraggedTypes([.fileURL])
-        tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
-        tableView.setDraggingSourceOperationMask([.copy], forLocal: false)
+        tableView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: true)
+        tableView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: false)
         tableView.sortDescriptors = [NSSortDescriptor(key: model.settings.sort.key.rawValue, ascending: model.settings.sort.ascending)]
 
         addColumn(id: "name", title: NSLocalizedString("Name", comment: "Column header"), width: 260)
@@ -2768,10 +2770,7 @@ extension BrowserPaneViewController: NSCollectionViewDelegate, NSCollectionViewD
         dropOperation proposedDropOperation: UnsafeMutablePointer<NSCollectionView.DropOperation>
     ) -> NSDragOperation {
         guard !model.isRemote, !model.isArchive else { return [] }
-        return draggingInfo.draggingPasteboard.canReadObject(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) ? .copy : []
+        return dragOperation(for: draggingInfo)
     }
 
     public func collectionView(
@@ -2786,9 +2785,7 @@ extension BrowserPaneViewController: NSCollectionViewDelegate, NSCollectionViewD
         ) as? [URL], !urls.isEmpty, !model.isRemote, !model.isArchive else {
             return false
         }
-        let kind: TransferKind = draggingInfo.draggingSourceOperationMask.contains(.move)
-            && NSEvent.modifierFlags.contains(.command) ? .move : .copy
-        transfer(sources: urls, to: model.directory, kind: kind)
+        performDrop(urls)
         return true
     }
 }
@@ -2976,14 +2973,8 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
         proposedDropOperation dropOperation: NSTableView.DropOperation
     ) -> NSDragOperation {
         guard !model.isSearchResults, !model.isRemote, !model.isArchive else { return [] }
-        guard info.draggingPasteboard.canReadObject(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) else {
-            return []
-        }
         // Dropping anywhere on the pane targets the pane's current folder.
-        return .copy
+        return dragOperation(for: info)
     }
 
     public func tableView(
@@ -2999,12 +2990,58 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
             return false
         }
 
-        // Copy by default; holding Command turns the drop into a move.
-        let kind: TransferKind = info.draggingSourceOperationMask.contains(.move)
-            && NSEvent.modifierFlags.contains(.command) ? .move : .copy
-
-        transfer(sources: urls, to: model.directory, kind: kind)
+        performDrop(urls)
         return true
+    }
+
+    // MARK: - Drop rules
+
+    /// Finder's rules: ⌥⌘ alias, ⌥ copy, ⌘ move; without a key, move on the
+    /// same volume and copy to another. The cursor badge shows which.
+    private func dropAction(for urls: [URL]) -> DropAction {
+        let flags = NSEvent.modifierFlags
+        return DropRules.action(
+            sources: urls,
+            destination: model.directory,
+            option: flags.contains(.option),
+            command: flags.contains(.command)
+        )
+    }
+
+    fileprivate func dragOperation(for info: NSDraggingInfo) -> NSDragOperation {
+        guard let urls = info.draggingPasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [URL], !urls.isEmpty else { return [] }
+        // Dropping items back into the folder they come from does nothing,
+        // unless they are copied or aliased.
+        let action = dropAction(for: urls)
+        if action == .move, urls.allSatisfy({ $0.deletingLastPathComponent().standardizedFileURL == model.directory.standardizedFileURL }) {
+            return []
+        }
+        switch action {
+        case .copy: return .copy
+        case .move: return .move
+        case .alias: return .link
+        }
+    }
+
+    fileprivate func performDrop(_ urls: [URL]) {
+        switch dropAction(for: urls) {
+        case .copy:
+            transfer(sources: urls, to: model.directory, kind: .copy)
+        case .move:
+            let sources = urls.filter { $0.deletingLastPathComponent().standardizedFileURL != model.directory.standardizedFileURL }
+            guard !sources.isEmpty else { return }
+            transfer(sources: sources, to: model.directory, kind: .move)
+        case .alias:
+            do {
+                try DropRules.makeAliases(for: urls, in: model.directory)
+            } catch {
+                NSAlert(error: error).runModal()
+            }
+            model.reload()
+        }
     }
 
     public func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {

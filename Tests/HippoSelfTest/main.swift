@@ -1691,6 +1691,27 @@ do {
     check(false, "tags test threw \(error)")
 }
 
+
+// MARK: - Drop rules
+do {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-drop-\(UUID().uuidString)")
+    let target = base.appendingPathComponent("target")
+    try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+    let file = base.appendingPathComponent("doc.txt")
+    try Data("x".utf8).write(to: file)
+    check(DropRules.action(sources: [file], destination: target, option: false, command: false) == .move, "same volume without keys moves")
+    check(DropRules.action(sources: [file], destination: target, option: true, command: false) == .copy, "Option copies")
+    check(DropRules.action(sources: [file], destination: target, option: false, command: true) == .move, "Command moves")
+    check(DropRules.action(sources: [file], destination: target, option: true, command: true) == .alias, "Option-Command makes an alias")
+    let aliases = try DropRules.makeAliases(for: [file], in: target)
+    let resolved = try? URL(resolvingAliasFileAt: aliases[0])
+    check(resolved?.resolvingSymlinksInPath().path == file.resolvingSymlinksInPath().path, "the alias points to the original")
+    check((try? aliases[0].resourceValues(forKeys: [.isAliasFileKey]).isAliasFile) == true, "macOS sees an alias file")
+    try? FileManager.default.removeItem(at: base)
+} catch {
+    check(false, "drop rules test threw \(error)")
+}
+
 // MARK: - Summary
 
 print("")
