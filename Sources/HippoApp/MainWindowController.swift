@@ -163,6 +163,13 @@ public final class MainWindowController: NSWindowController {
         rightTabs.previewStorageKey = "Hippo.preview.right"
         setUpLinkedPreviewDividers()
         setUpPreviewComparison()
+        for (source, target) in [(leftTabs, rightTabs), (rightTabs, leftTabs)] {
+            target.onDropTab = { [weak source, weak target] bar, index in
+                guard let source, let target, bar == source.tabBarIdentifier,
+                      let model = source.detachTab(index) else { return }
+                target.attachTab(model)
+            }
+        }
         TagsMenu.setSelectionTagsProvider { [weak self] in
             guard let self else { return [] }
             return FileTags.union(of: self.itemsToTag)

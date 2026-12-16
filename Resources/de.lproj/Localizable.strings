@@ -657,3 +657,4 @@
 "No items are tagged “%@”." = "Keine Objekte haben das Tag „%@“.";
 "%@ file" = "%@-Datei";
 "%@ alias" = "%@ (Alias)";
+"Drag to the other side to move this tab there" = "Auf die andere Seite ziehen, um den Tab dorthin zu verschieben";

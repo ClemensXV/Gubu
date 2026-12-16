@@ -91,6 +91,7 @@ public final class BrowserTabsViewController: NSViewController {
         tabBar.onSelect = { [weak self] index in self?.selectTab(index) }
         tabBar.onClose = { [weak self] index in self?.closeTab(index) }
         tabBar.onNew = { [weak self] in self?.newTab() }
+        tabBar.onDropTab = { [weak self] bar, index in self?.onDropTab?(bar, index) }
         root.addSubview(tabBar)
 
         // The pane on top, and below it an optional preview of the selected file.
@@ -271,6 +272,44 @@ public final class BrowserTabsViewController: NSViewController {
             activeIndex = min(activeIndex, panes.count - 1)
         }
         activeIndex = min(max(activeIndex, 0), panes.count - 1)
+        showActivePane()
+    }
+
+    // MARK: - Moving tabs between the sides
+
+    /// A tab from the other side was dropped on this side's tab bar.
+    public var onDropTab: ((String, Int) -> Void)?
+    public var tabBarIdentifier: String { tabBar.barIdentifier }
+
+    /// Takes a tab out of this side and returns its browser state (folder,
+    /// history, view settings). A side left without tabs gets a Home tab.
+    public func detachTab(_ index: Int) -> BrowserModel? {
+        guard index >= 0, index < panes.count else { return nil }
+        let pane = panes[index]
+        let model = pane.model
+        pane.view.removeFromSuperview()
+        pane.removeFromParent()
+        panes.remove(at: index)
+        if panes.isEmpty {
+            let home = BrowserModel(
+                provider: provider,
+                directory: URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true),
+                settings: model.settings,
+                settingsStore: settingsStore
+            )
+            panes.append(makePane(model: home))
+            activeIndex = 0
+        } else if index < activeIndex || activeIndex >= panes.count {
+            activeIndex = max(0, activeIndex - 1)
+        }
+        showActivePane()
+        return model
+    }
+
+    /// Adds a tab that came from the other side and shows it.
+    public func attachTab(_ model: BrowserModel) {
+        panes.append(makePane(model: model))
+        activeIndex = panes.count - 1
         showActivePane()
     }
 

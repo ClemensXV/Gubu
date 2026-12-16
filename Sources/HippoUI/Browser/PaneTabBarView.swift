@@ -1,11 +1,19 @@
 import AppKit
 
+extension NSPasteboard.PasteboardType {
+    /// A tab being dragged between the two sides: "<tab bar id>|<index>".
+    static let hippoTab = NSPasteboard.PasteboardType("dev.hippo.tab")
+}
+
 /// One tab in a pane's tab bar: a flat, full-height segment with a title and a
 /// close button. Tabs are rectangular and share the strip's width evenly.
-final class TabItemView: NSView {
+final class TabItemView: NSView, NSDraggingSource {
     let index: Int
     var onSelect: ((Int) -> Void)?
     var onClose: ((Int) -> Void)?
+    /// Identifies the tab bar the tab belongs to, for drags to the other side.
+    var barIdentifier = ""
+    private var mouseDownPoint: NSPoint?
 
     private let titleLabel = NSTextField(labelWithString: "")
 
@@ -77,7 +85,35 @@ final class TabItemView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        mouseDownPoint = convert(event.locationInWindow, from: nil)
         onSelect?(index)
+    }
+
+    /// Dragging a tab a few points starts moving it, e.g. to the other side.
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = mouseDownPoint else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        guard hypot(point.x - start.x, point.y - start.y) > 4 else { return }
+        mouseDownPoint = nil
+
+        let item = NSPasteboardItem()
+        item.setString("\(barIdentifier)|\(index)", forType: .hippoTab)
+        let draggingItem = NSDraggingItem(pasteboardWriter: item)
+        let image = NSImage(size: bounds.size)
+        if let rep = bitmapImageRepForCachingDisplay(in: bounds) {
+            cacheDisplay(in: bounds, to: rep)
+            image.addRepresentation(rep)
+        }
+        draggingItem.setDraggingFrame(bounds, contents: image)
+        beginDraggingSession(with: [draggingItem], event: event, source: self)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        mouseDownPoint = nil
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .withinApplication ? .move : []
     }
 
     /// The title label would otherwise swallow clicks, so the whole tab selects.
@@ -110,6 +146,11 @@ public final class PaneTabBarView: NSView {
     public var onSelect: ((Int) -> Void)?
     public var onClose: ((Int) -> Void)?
     public var onNew: (() -> Void)?
+    /// A tab from the other side was dropped here: (its bar id, its index).
+    public var onDropTab: ((String, Int) -> Void)?
+    /// Stable id of this tab bar, carried by dragged tabs.
+    public let barIdentifier = UUID().uuidString
+    private let dropHighlight = NSView()
 
     private let stack = NSStackView()
     private let newButton = NSButton()
@@ -138,6 +179,14 @@ public final class PaneTabBarView: NSView {
         newButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(newButton)
 
+        dropHighlight.wantsLayer = true
+        dropHighlight.layer?.backgroundColor = NSColor.hippoAccent.withAlphaComponent(0.18).cgColor
+        dropHighlight.layer?.cornerRadius = 6
+        dropHighlight.isHidden = true
+        dropHighlight.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(dropHighlight)
+        registerForDraggedTypes([.hippoTab])
+
         accentBar.wantsLayer = true
         accentBar.layer?.backgroundColor = NSColor.hippoAccent.cgColor
         accentBar.isHidden = true
@@ -156,6 +205,11 @@ public final class PaneTabBarView: NSView {
             newButton.centerYAnchor.constraint(equalTo: stack.centerYAnchor),
             newButton.widthAnchor.constraint(equalToConstant: 20),
             newButton.heightAnchor.constraint(equalToConstant: 20),
+
+            dropHighlight.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            dropHighlight.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+            dropHighlight.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            dropHighlight.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
 
             accentBar.leadingAnchor.constraint(equalTo: leadingAnchor),
             accentBar.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -183,6 +237,8 @@ public final class PaneTabBarView: NSView {
                 showsCloseButton: showsClose,
                 showsSeparator: index > 0
             )
+            tab.barIdentifier = barIdentifier
+            tab.toolTip = title + "\n" + NSLocalizedString("Drag to the other side to move this tab there", comment: "Tab tooltip")
             tab.onSelect = { [weak self] index in self?.onSelect?(index) }
             tab.onClose = { [weak self] index in self?.onClose?(index) }
             tab.setSelected(index == activeIndex)
@@ -199,5 +255,36 @@ public final class PaneTabBarView: NSView {
 
     @objc private func newTapped() {
         onNew?()
+    }
+
+    // MARK: - Dropping tabs from the other side
+
+    private func draggedTab(_ info: NSDraggingInfo) -> (String, Int)? {
+        guard let text = info.draggingPasteboard.string(forType: .hippoTab) else { return nil }
+        let parts = text.split(separator: "|")
+        guard parts.count == 2, let index = Int(parts[1]), String(parts[0]) != barIdentifier else { return nil }
+        return (String(parts[0]), index)
+    }
+
+    public override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard draggedTab(sender) != nil else { return [] }
+        dropHighlight.isHidden = false
+        return .move
+    }
+
+    public override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        draggedTab(sender) != nil ? .move : []
+    }
+
+    public override func draggingExited(_ sender: NSDraggingInfo?) {
+        dropHighlight.isHidden = true
+    }
+
+    public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        dropHighlight.isHidden = true
+        guard let (bar, index) = draggedTab(sender) else { return false }
+        // Let the drag session finish before the tab views are rebuilt.
+        DispatchQueue.main.async { [weak self] in self?.onDropTab?(bar, index) }
+        return true
     }
 }
