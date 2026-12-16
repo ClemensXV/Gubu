@@ -136,6 +136,12 @@ final class TabItemView: NSView, NSDraggingSource {
     @objc private func closeTapped() {
         onClose?(index)
     }
+
+    /// Changes the title in place, so a tab being dragged keeps its view.
+    func setTitle(_ title: String, hint: String) {
+        titleLabel.stringValue = title
+        toolTip = title + "\n" + hint
+    }
 }
 
 /// Horizontal tab strip shown at the top of each pane.
@@ -245,6 +251,17 @@ public final class PaneTabBarView: NSView {
     }
 
     public func update(titles: [String], activeIndex: Int) {
+        let hint = NSLocalizedString("Drag to the other side to move this tab there", comment: "Tab tooltip")
+        // Same number of tabs: update them in place. Rebuilding would take
+        // the mouse away from a tab that is clicked and then dragged.
+        let existing = stack.arrangedSubviews.compactMap { $0 as? TabItemView }
+        if existing.count == titles.count, existing.count == stack.arrangedSubviews.count {
+            for (index, tab) in existing.enumerated() {
+                tab.setTitle(titles[index], hint: hint)
+                tab.setSelected(index == activeIndex)
+            }
+            return
+        }
         stack.arrangedSubviews.forEach { view in
             stack.removeArrangedSubview(view)
             view.removeFromSuperview()
@@ -294,6 +311,12 @@ public final class PaneTabBarView: NSView {
         guard count > 0, stack.bounds.width > 0 else { return 0 }
         let x = stack.convert(info.draggingLocation, from: nil).x
         let width = stack.bounds.width / CGFloat(count)
+        // A tab of this bar takes the place of the tab under the mouse, as
+        // in Safari: over a tab to its right it goes after that tab.
+        if let (bar, index) = draggedTab(info), bar == barIdentifier {
+            let over = min(max(Int(x / width), 0), count - 1)
+            return over > index ? over + 1 : over
+        }
         return min(max(Int((x / width).rounded()), 0), count)
     }
 
