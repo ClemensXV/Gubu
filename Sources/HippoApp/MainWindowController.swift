@@ -1181,6 +1181,11 @@ public final class MainWindowController: NSWindowController {
         activePane.calculateFolderSizes()
     }
 
+    @objc func toggleRemoteFolderSizes(_ sender: Any?) {
+        FolderSizer.isAutomaticForRemote.toggle()
+        allPanes.forEach { $0.automaticFolderSizesChanged() }
+    }
+
     @objc func toggleAutomaticFolderSizes(_ sender: Any?) {
         FolderSizer.isAutomatic.toggle()
         allPanes.forEach { $0.automaticFolderSizesChanged() }
@@ -1567,6 +1572,9 @@ extension MainWindowController: NSMenuItemValidation {
             return activePane.model.isRemote
                 && !otherPane.model.isRemote
                 && !activePane.selectedItems.isEmpty
+        case #selector(toggleRemoteFolderSizes(_:)):
+            menuItem.state = FolderSizer.isAutomaticForRemote ? .on : .off
+            return FolderSizer.isAutomatic
         case #selector(toggleAutomaticFolderSizes(_:)):
             menuItem.state = FolderSizer.isAutomatic ? .on : .off
             return true

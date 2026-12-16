@@ -171,6 +171,10 @@ public enum MenuBuilder {
         let autoSizesItem = makeItem(NSLocalizedString("Show Folder Sizes", comment: "View menu item"), #selector(MainWindowController.toggleAutomaticFolderSizes(_:)), "", [], target)
         autoSizesItem.toolTip = NSLocalizedString("Calculate the size of every folder in the background when a folder opens", comment: "View menu item tooltip")
         menu.addItem(autoSizesItem)
+        let remoteSizesItem = makeItem(NSLocalizedString("Also in Network and Cloud Folders", comment: "View menu item"), #selector(MainWindowController.toggleRemoteFolderSizes(_:)), "", [], target)
+        remoteSizesItem.indentationLevel = 1
+        remoteSizesItem.toolTip = NSLocalizedString("Calculate folder sizes on network drives and in iCloud Drive, OneDrive and other cloud folders too. This can be slow and may download files.", comment: "View menu item tooltip")
+        menu.addItem(remoteSizesItem)
         let previewItem = makeItem(NSLocalizedString("Show Preview Area", comment: "View menu item"), #selector(MainWindowController.togglePreviewArea(_:)), "p", [.command, .option], target)
         previewItem.toolTip = NSLocalizedString("Show the selected file as text at the bottom of the active pane", comment: "View menu item tooltip")
         menu.addItem(previewItem)

@@ -628,3 +628,5 @@
 "Sync" = "Abgleichen";
 "Syncing…" = "Gleiche ab …";
 "%ld items could not be synced" = "%ld Objekte konnten nicht abgeglichen werden";
+"Also in Network and Cloud Folders" = "Auch in Netzwerk- und Cloud-Ordnern";
+"Calculate folder sizes on network drives and in iCloud Drive, OneDrive and other cloud folders too. This can be slow and may download files." = "Ordnergrößen auch auf Netzlaufwerken und in iCloud Drive, OneDrive und anderen Cloud-Ordnern berechnen. Das kann langsam sein und Dateien herunterladen.";

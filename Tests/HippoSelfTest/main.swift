@@ -1598,6 +1598,15 @@ do {
     check(false, "folder sync plan test threw \(error)")
 }
 
+
+// MARK: - Network and cloud folders
+do {
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    check(FolderSizer.isNetworkOrCloud(home.appendingPathComponent("Library/CloudStorage/OneDrive-Test/Docs")), "OneDrive-style folders count as cloud")
+    check(FolderSizer.isNetworkOrCloud(home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")), "iCloud Drive counts as cloud")
+    check(!FolderSizer.isNetworkOrCloud(FileManager.default.temporaryDirectory), "a local folder is not network or cloud")
+}
+
 // MARK: - Summary
 
 print("")

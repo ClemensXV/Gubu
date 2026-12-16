@@ -26,6 +26,29 @@ public enum FolderSizer {
         set { UserDefaults.standard.set(newValue, forKey: automaticKey) }
     }
 
+    /// Whether automatic sizes also run in network and cloud folders (off by
+    /// default: walking them is slow and can download cloud files).
+    public static let remoteAutomaticKey = "Hippo.folderSizes.automaticRemote"
+    public static var isAutomaticForRemote: Bool {
+        get { UserDefaults.standard.bool(forKey: remoteAutomaticKey) }
+        set { UserDefaults.standard.set(newValue, forKey: remoteAutomaticKey) }
+    }
+
+    /// True for folders on a network volume (SMB, AFP, NFS, WebDAV) and for
+    /// cloud folders (iCloud Drive, and File Provider ones like OneDrive,
+    /// Dropbox or Google Drive under ~/Library/CloudStorage).
+    public static func isNetworkOrCloud(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        for cloud in ["/Library/CloudStorage/", "/Library/Mobile Documents/"] {
+            if path.hasPrefix(home + cloud) || path + "/" == home + cloud { return true }
+        }
+        let values = try? url.resourceValues(forKeys: [.volumeIsLocalKey, .isUbiquitousItemKey])
+        if values?.volumeIsLocal == false { return true }
+        if values?.isUbiquitousItem == true { return true }
+        return false
+    }
+
     static func sizeSync(of folder: URL, cancel: CancelFlag? = nil) -> Int64? {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory),

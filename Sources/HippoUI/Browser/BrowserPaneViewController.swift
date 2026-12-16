@@ -96,6 +96,7 @@ public final class BrowserPaneViewController: NSViewController {
     /// Stops the automatic calculation when the folder changes.
     private var autoSizeCancel: FolderSizer.CancelFlag?
     private var autoSizedDirectory: URL?
+    private var isNetworkOrCloudDirectory = false
     /// Sorted rows and icon sections are built once per model change; building
     /// them inside cells would sort a 100k-item folder dozens of times.
     private var rowCache: [Row] = []
@@ -603,6 +604,14 @@ public final class BrowserPaneViewController: NSViewController {
         guard FolderSizer.isAutomatic,
               model.directory.isFileURL, !model.isRemote, !model.isArchive, !model.isSearchResults,
               !model.isLoading else { return }
+        if autoSizedDirectory != model.directory {
+            isNetworkOrCloudDirectory = FolderSizer.isNetworkOrCloud(model.directory)
+        }
+        if isNetworkOrCloudDirectory, !FolderSizer.isAutomaticForRemote {
+            autoSizedDirectory = model.directory
+            autoSizeCancel?.cancel()
+            return
+        }
         guard autoSizedDirectory != model.directory else {
             // Same folder: only size folders that appeared since.
             let missing = model.displayItems.filter { $0.isDirectory && folderSizes[$0.url] == nil && !pendingFolderSizes.contains($0.url) }
