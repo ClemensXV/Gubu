@@ -25,12 +25,36 @@ public final class TextPreviewView: NSView {
     // text misplaced, so plain text (with line numbers) and the formatted
     // Markdown each get their own.
     private let plainScroll = NSScrollView()
-    private let plainText = NSTextView(usingTextLayoutManager: false)
+    private let plainText = PreviewTextView(usingTextLayoutManager: false)
     private let lineNumbers: LineNumberRulerView
     private let richScroll = NSScrollView()
     private let richText = NSTextView(usingTextLayoutManager: false)
 
     public private(set) var url: URL?
+
+    /// One side of a file comparison, while one is shown.
+    public struct ComparisonSide {
+        public let rows: [FileComparison.Row]
+        public let isLeft: Bool
+        public let leftURL: URL
+        public let rightURL: URL
+        public let summary: FileComparison.Summary
+
+        public init(rows: [FileComparison.Row], isLeft: Bool, leftURL: URL, rightURL: URL, summary: FileComparison.Summary) {
+            self.rows = rows
+            self.isLeft = isLeft
+            self.leftURL = leftURL
+            self.rightURL = rightURL
+            self.summary = summary
+        }
+    }
+    public private(set) var comparison: ComparisonSide?
+    /// Leaves comparison mode (the back button).
+    public var onExitComparison: (() -> Void)?
+    /// Vertical scroll position while comparing, for the other side to follow.
+    public var onComparisonScroll: ((CGFloat) -> Void)?
+    private var isSyncingScroll = false
+    private let backButton = NSButton()
     private var loadedFile: TextPreview.Document?
     private var mode: Mode = .text
 
@@ -55,6 +79,7 @@ public final class TextPreviewView: NSView {
     }
 
     public func show(_ url: URL?) {
+        if comparison != nil { endComparisonDisplay() }
         self.url = url
         guard let url else {
             pathLabel.stringValue = ""
@@ -109,7 +134,14 @@ public final class TextPreviewView: NSView {
         extraButtons.orientation = .horizontal
         extraButtons.spacing = 6
 
-        let header = NSStackView(views: [pathLabel, NSView(), wrapButton, modeControl, reloadButton, extraButtons])
+        configureIconButton(backButton, symbol: "arrow.uturn.backward",
+                            label: NSLocalizedString("Back to Preview", comment: "Compare preview button"),
+                            tip: NSLocalizedString("End the comparison and show the normal preview again", comment: "Compare preview tooltip"))
+        backButton.target = self
+        backButton.action = #selector(backPressed(_:))
+        backButton.isHidden = true
+
+        let header = NSStackView(views: [pathLabel, NSView(), wrapButton, modeControl, backButton, reloadButton, extraButtons])
         header.orientation = .horizontal
         header.spacing = 10
         header.translatesAutoresizingMaskIntoConstraints = false
@@ -153,7 +185,13 @@ public final class TextPreviewView: NSView {
             object: plainScroll.contentView,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.lineNumbers.needsDisplay = true }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.lineNumbers.needsDisplay = true
+                if self.comparison != nil, !self.isSyncingScroll {
+                    self.onComparisonScroll?(self.plainScroll.contentView.bounds.origin.y)
+                }
+            }
         }
 
         addSubview(header)
@@ -269,7 +307,8 @@ public final class TextPreviewView: NSView {
     }
 
     private func applyWrap() {
-        let wrap = wrapButton.state == .on
+        // Compared lines must stay one row each to line up with the other side.
+        let wrap = wrapButton.state == .on && comparison == nil
         guard let container = plainText.textContainer else { return }
         plainScroll.hasHorizontalScroller = !wrap
         if wrap {
@@ -314,6 +353,104 @@ public final class TextPreviewView: NSView {
     }
 
     @objc private func reloadPressed(_ sender: Any?) {
-        reload()
+        if comparison != nil {
+            onReloadComparison?()
+        } else {
+            reload()
+        }
+    }
+
+    /// Asks the owner to compare the two files again (Reload while comparing).
+    public var onReloadComparison: (() -> Void)?
+
+    @objc private func backPressed(_ sender: Any?) {
+        onExitComparison?()
+    }
+
+    // MARK: - Comparison
+
+    /// Shows one side of a comparison: this side's lines aligned with the
+    /// other file, gaps where a line exists only there, and the changes
+    /// tinted red (left, old) or green (right, new).
+    public func showComparison(_ side: ComparisonSide) {
+        comparison = side
+        let url = side.isLeft ? side.leftURL : side.rightURL
+        let other = side.isLeft ? side.rightURL : side.leftURL
+        self.url = url
+        pathLabel.stringValue = url.lastPathComponent + (side.isLeft ? "  →  " : "  ←  ") + other.lastPathComponent
+        pathLabel.toolTip = url.path
+
+        let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        let text = NSMutableAttributedString()
+        var numbers: [Int?] = []
+        var tints: [NSColor?] = []
+        let red = NSColor.systemRed
+        let green = NSColor.systemGreen
+        for (index, row) in side.rows.enumerated() {
+            let line = side.isLeft ? row.leftText : row.rightText
+            let otherLine = side.isLeft ? row.rightText : row.leftText
+            let raw = line ?? ""
+            let visible = raw.replacingOccurrences(of: "\t", with: "    ")
+            let attributed = NSMutableAttributedString(string: visible, attributes: [.font: font, .foregroundColor: NSColor.textColor])
+            if row.kind == .changed, let otherLine {
+                let spans = side.isLeft
+                    ? FileComparison.changedSpans(old: raw, new: otherLine).old
+                    : FileComparison.changedSpans(old: otherLine, new: raw).new
+                if !spans.isEmpty {
+                    let characters = Array(raw)
+                    let start = characters[..<spans.lowerBound].reduce(0) { $0 + ($1 == "\t" ? 4 : $1.utf16.count) }
+                    let length = characters[spans].reduce(0) { $0 + ($1 == "\t" ? 4 : $1.utf16.count) }
+                    attributed.addAttribute(.backgroundColor, value: (side.isLeft ? red : green).withAlphaComponent(0.45), range: NSRange(location: start, length: length))
+                }
+            }
+            text.append(attributed)
+            if index < side.rows.count - 1 {
+                text.append(NSAttributedString(string: "\n", attributes: [.font: font]))
+            }
+            numbers.append(side.isLeft ? row.leftNumber : row.rightNumber)
+            switch row.kind {
+            case .same: tints.append(nil)
+            case .changed: tints.append((side.isLeft ? red : green).withAlphaComponent(0.14))
+            case .removed: tints.append(side.isLeft ? red.withAlphaComponent(0.14) : NSColor.separatorColor.withAlphaComponent(0.25))
+            case .added: tints.append(side.isLeft ? NSColor.separatorColor.withAlphaComponent(0.25) : green.withAlphaComponent(0.14))
+            }
+        }
+
+        modeControl.isHidden = true
+        wrapButton.isHidden = true
+        backButton.isHidden = false
+        richScroll.isHidden = true
+        plainScroll.isHidden = false
+        applyWrap()
+        plainText.lineTints = tints
+        lineNumbers.customNumbers = numbers
+        set(plainText, text)
+        lineNumbers.needsDisplay = true
+        plainText.needsDisplay = true
+
+        let summary = side.summary
+        statusLabel.stringValue = summary.isIdentical
+            ? NSLocalizedString("The files are identical.", comment: "Compare preview status")
+            : String(
+                format: NSLocalizedString("%1$d changed · %2$d only left · %3$d only right", comment: "Compare preview status: changed, removed, added line counts"),
+                summary.changed, summary.removed, summary.added
+            )
+    }
+
+    /// Follows the other side's scroll position.
+    public func syncComparisonScroll(toY y: CGFloat) {
+        guard comparison != nil else { return }
+        isSyncingScroll = true
+        plainScroll.contentView.scroll(to: NSPoint(x: plainScroll.contentView.bounds.origin.x, y: y))
+        plainScroll.reflectScrolledClipView(plainScroll.contentView)
+        isSyncingScroll = false
+    }
+
+    private func endComparisonDisplay() {
+        comparison = nil
+        backButton.isHidden = true
+        plainText.lineTints = []
+        lineNumbers.customNumbers = nil
+        applyWrap()
     }
 }

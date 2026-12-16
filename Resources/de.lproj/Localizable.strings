@@ -598,3 +598,9 @@
 "Hide the preview area of this side" = "Vorschaubereich dieser Seite ausblenden";
 "Show the selected file as text at the bottom of this side" = "Die ausgewählte Datei unten auf dieser Seite als Text zeigen";
 "Drag to move the preview dividers of both sides together" = "Ziehen, um die Vorschau-Trenner beider Seiten gemeinsam zu verschieben";
+"In the Preview Areas" = "In den Vorschaubereichen";
+"Compare Files:" = "Dateien vergleichen:";
+"Where Compare Files shows two files: side by side in the preview areas at the bottom of both panes, or in its own window" = "Wo „Dateien vergleichen“ zwei Dateien zeigt: nebeneinander in den Vorschaubereichen unten in beiden Bereichen oder in einem eigenen Fenster";
+"Back to Preview" = "Zurück zur Vorschau";
+"End the comparison and show the normal preview again" = "Vergleich beenden und wieder die normale Vorschau zeigen";
+"%1$d changed · %2$d only left · %3$d only right" = "%1$d geändert · %2$d nur links · %3$d nur rechts";

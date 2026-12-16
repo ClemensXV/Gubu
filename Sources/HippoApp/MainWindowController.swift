@@ -162,6 +162,7 @@ public final class MainWindowController: NSWindowController {
         leftTabs.previewStorageKey = "Hippo.preview.left"
         rightTabs.previewStorageKey = "Hippo.preview.right"
         setUpLinkedPreviewDividers()
+        setUpPreviewComparison()
         rightTabs.onOpenPreviewInWindow = { [weak self] url in self?.openViewer(url) }
         rightTabs.onOperation = { [weak self] record in self?.history.record(record) }
 
@@ -644,6 +645,51 @@ public final class MainWindowController: NSWindowController {
             NSSound.beep()
             return
         }
+        if ComparePlacement.current() == .previewAreas, showComparisonInPreviews(left: files.left, right: files.right) {
+            return
+        }
+        openComparisonWindow(left: files.left, right: files.right)
+    }
+
+    /// Files shown in the preview-area comparison, for Reload and Open in Window.
+    private var previewComparison: (left: URL, right: URL)?
+
+    /// Shows the two files side by side in the preview areas. False when they
+    /// can't be shown there (not text, too large, unreadable).
+    @discardableResult
+    private func showComparisonInPreviews(left: URL, right: URL) -> Bool {
+        guard case .text(let rows, let summary)? = try? FileComparison.compare(left: left, right: right) else {
+            return false
+        }
+        previewComparison = (left, right)
+        if isSinglePane { toggleSinglePane(nil) }
+        leftTabs.showComparison(.init(rows: rows, isLeft: true, leftURL: left, rightURL: right, summary: summary))
+        rightTabs.showComparison(.init(rows: rows, isLeft: false, leftURL: left, rightURL: right, summary: summary))
+        return true
+    }
+
+    private func setUpPreviewComparison() {
+        for tabs in [leftTabs, rightTabs] {
+            tabs.onExitComparison = { [weak self] in
+                self?.previewComparison = nil
+                self?.leftTabs.endComparison()
+                self?.rightTabs.endComparison()
+            }
+            tabs.onReloadComparison = { [weak self] in
+                guard let files = self?.previewComparison else { return }
+                self?.showComparisonInPreviews(left: files.left, right: files.right)
+            }
+            tabs.onOpenComparisonInWindow = { [weak self] in
+                guard let files = self?.previewComparison else { return }
+                self?.openComparisonWindow(left: files.left, right: files.right)
+            }
+        }
+        leftTabs.onComparisonScroll = { [weak self] y in self?.rightTabs.syncComparisonScroll(toY: y) }
+        rightTabs.onComparisonScroll = { [weak self] y in self?.leftTabs.syncComparisonScroll(toY: y) }
+    }
+
+    private func openComparisonWindow(left: URL, right: URL) {
+        let files = (left: left, right: right)
         if fileCompareController == nil {
             fileCompareController = FileCompareWindowController()
         }

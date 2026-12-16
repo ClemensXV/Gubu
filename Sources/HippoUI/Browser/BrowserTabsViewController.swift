@@ -21,6 +21,12 @@ public final class BrowserTabsViewController: NSViewController {
     fileprivate var previewHeight: CGFloat = 260
     /// Asks the window to open the previewed file in a viewer window.
     public var onOpenPreviewInWindow: ((URL) -> Void)?
+    /// While comparing: open the comparison window, end the comparison on
+    /// both sides, follow scrolling, compare again.
+    public var onOpenComparisonInWindow: (() -> Void)?
+    public var onExitComparison: (() -> Void)?
+    public var onComparisonScroll: ((CGFloat) -> Void)?
+    public var onReloadComparison: (() -> Void)?
     public private(set) var isPreviewVisible = false
     /// Called when the preview divider moves or the preview opens or closes.
     public var onPreviewLayoutChanged: (() -> Void)?
@@ -99,6 +105,9 @@ public final class BrowserTabsViewController: NSViewController {
         split.addSubview(container)
         split.addSubview(preview)
         preview.isHidden = true
+        preview.onExitComparison = { [weak self] in self?.onExitComparison?() }
+        preview.onComparisonScroll = { [weak self] y in self?.onComparisonScroll?(y) }
+        preview.onReloadComparison = { [weak self] in self?.onReloadComparison?() }
         preview.addHeaderButton(preview.makeHeaderButton(
             symbol: "macwindow",
             label: NSLocalizedString("Open in Window", comment: "Preview area button"),
@@ -391,6 +400,24 @@ public final class BrowserTabsViewController: NSViewController {
         UserDefaults.standard.set(Double(previewHeight), forKey: key + ".height")
     }
 
+    // MARK: - Comparison in the preview area
+
+    public var isComparing: Bool { preview.comparison != nil }
+
+    public func showComparison(_ side: TextPreviewView.ComparisonSide) {
+        setPreviewVisible(true)
+        preview.showComparison(side)
+    }
+
+    public func endComparison() {
+        guard preview.comparison != nil else { return }
+        preview.show(previewTarget)
+    }
+
+    public func syncComparisonScroll(toY y: CGFloat) {
+        preview.syncComparisonScroll(toY: y)
+    }
+
     public func togglePreview() {
         setPreviewVisible(!isPreviewVisible)
     }
@@ -404,13 +431,18 @@ public final class BrowserTabsViewController: NSViewController {
     }
 
     private func updatePreview(force: Bool = false) {
-        guard isPreviewVisible else { return }
+        // A comparison stays until it is ended with the back button.
+        guard isPreviewVisible, preview.comparison == nil else { return }
         let target = previewTarget
         guard force || target != preview.url else { return }
         preview.show(target)
     }
 
     @objc private func openPreviewInWindow(_ sender: Any?) {
+        if preview.comparison != nil {
+            onOpenComparisonInWindow?()
+            return
+        }
         guard let url = preview.url else { return }
         onOpenPreviewInWindow?(url)
     }

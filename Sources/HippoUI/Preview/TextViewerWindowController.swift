@@ -47,6 +47,10 @@ public final class TextViewerWindowController: NSWindowController, NSWindowDeleg
 final class LineNumberRulerView: NSRulerView {
     private weak var textView: NSTextView?
     private let font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+    /// While comparing: the file line number for each shown line (nil for a gap).
+    var customNumbers: [Int?]? {
+        didSet { needsDisplay = true }
+    }
 
     init(textView: NSTextView) {
         self.textView = textView
@@ -116,19 +120,66 @@ final class LineNumberRulerView: NSRulerView {
         var index = characterRange.location
         let end = NSMaxRange(characterRange)
         while index < end {
-            drawNumber(lineNumber, atCharacter: index)
+            if let customNumbers {
+                let row = lineNumber - 1
+                if row < customNumbers.count, let number = customNumbers[row] {
+                    drawNumber(number, atCharacter: index)
+                }
+            } else {
+                drawNumber(lineNumber, atCharacter: index)
+            }
             let lineRange = string.lineRange(for: NSRange(location: index, length: 0))
             index = NSMaxRange(lineRange)
             lineNumber += 1
         }
         // The empty line after a final line break.
-        if end == string.length, index == string.length,
+        if customNumbers == nil, end == string.length, index == string.length,
            let last = string.length > 0 ? string.character(at: string.length - 1) : nil,
            last == 0x0A || last == 0x0D {
             let rect = layoutManager.extraLineFragmentRect
             let label = "\(lineNumber)" as NSString
             let size = label.size(withAttributes: attributes)
             label.draw(at: NSPoint(x: ruleThickness - size.width - 8, y: rect.minY + inset + offset + (rect.height - size.height) / 2), withAttributes: attributes)
+        }
+    }
+}
+
+/// Text view that can tint whole lines (used to color compared rows).
+final class PreviewTextView: NSTextView {
+    var lineTints: [NSColor?] = [] {
+        didSet { needsDisplay = true }
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard !lineTints.isEmpty,
+              let layoutManager, let textContainer else { return }
+        let string = self.string as NSString
+        let origin = textContainerOrigin
+        let glyphs = layoutManager.glyphRange(forBoundingRect: rect.offsetBy(dx: -origin.x, dy: -origin.y), in: textContainer)
+        let characters = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        var line = string.substring(to: characters.location).reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
+        var index = characters.location
+        let end = NSMaxRange(characters)
+        repeat {
+            if line < lineTints.count, let tint = lineTints[line] {
+                let glyph = layoutManager.glyphIndexForCharacter(at: min(index, max(string.length - 1, 0)))
+                var fragment = string.length == 0 ? layoutManager.extraLineFragmentRect : layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                fragment.origin.y += origin.y
+                tint.setFill()
+                NSRect(x: bounds.minX, y: fragment.minY, width: bounds.width, height: fragment.height).fill()
+            }
+            let lineRange = string.lineRange(for: NSRange(location: min(index, string.length), length: 0))
+            index = NSMaxRange(lineRange)
+            line += 1
+        } while index < end
+        // A last, empty line (e.g. a gap row at the end) has no characters.
+        if index == string.length, string.length > 0, string.hasSuffix("\n"),
+           line < lineTints.count, let tint = lineTints[line] {
+            var fragment = layoutManager.extraLineFragmentRect
+            fragment.origin.y += origin.y
+            tint.setFill()
+            NSRect(x: bounds.minX, y: fragment.minY, width: bounds.width, height: fragment.height).fill()
         }
     }
 }

@@ -31,6 +31,7 @@ public final class SettingsWindowController: NSWindowController {
     private let languagePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let languageNote = NSTextField(labelWithString: "")
     private let viewerPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let comparePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let editorLabel = NSTextField(labelWithString: "")
     private let chooseEditorButton = NSButton(title: NSLocalizedString("Choose…", comment: "Settings button: pick an editor application"), target: nil, action: nil)
     private let resetEditorButton = NSButton(title: NSLocalizedString("Use TextEdit", comment: "Settings button: reset the editor to TextEdit"), target: nil, action: nil)
@@ -40,7 +41,7 @@ public final class SettingsWindowController: NSWindowController {
 
     public init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 665),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 695),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -227,11 +228,31 @@ public final class SettingsWindowController: NSWindowController {
         viewerRow.orientation = .horizontal
         viewerRow.spacing = 8
 
+        comparePopUp.removeAllItems()
+        for placement in ComparePlacement.allCases {
+            comparePopUp.addItem(withTitle: placement.title)
+            comparePopUp.lastItem?.representedObject = placement.rawValue
+        }
+        comparePopUp.selectItem(at: ComparePlacement.allCases.firstIndex(of: ComparePlacement.current()) ?? 0)
+        comparePopUp.target = self
+        comparePopUp.action = #selector(comparePlacementChanged(_:))
+        comparePopUp.toolTip = NSLocalizedString(
+            "Where Compare Files shows two files: side by side in the preview areas at the bottom of both panes, or in its own window",
+            comment: "Settings tooltip"
+        )
+        let compareRow = NSStackView(views: [
+            NSTextField(labelWithString: NSLocalizedString("Compare Files:", comment: "Settings label")),
+            comparePopUp
+        ])
+        compareRow.orientation = .horizontal
+        compareRow.spacing = 8
+
         let generalHeader = header(NSLocalizedString("General", comment: "Settings section header"))
         let generalStack = NSStackView(views: [
             languageRow,
             editorRow,
             viewerRow,
+            compareRow,
             showHiddenButton,
             foldersFirstButton,
             shortcutsButton,
@@ -366,6 +387,12 @@ public final class SettingsWindowController: NSWindowController {
         guard let choice = sender.selectedItem?.representedObject as? String else { return }
         AppLanguage.setCurrent(choice)
         languageNote.isHidden = false
+    }
+
+    @objc private func comparePlacementChanged(_ sender: NSPopUpButton) {
+        guard let raw = sender.selectedItem?.representedObject as? String,
+              let placement = ComparePlacement(rawValue: raw) else { return }
+        ComparePlacement.setCurrent(placement)
     }
 
     @objc private func viewerPlacementChanged(_ sender: NSPopUpButton) {
