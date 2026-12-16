@@ -80,6 +80,21 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 - [x] Batch rename (template tokens, find/replace, numbering, preview)
 - [x] Themes (System, Graphite, Nord, Solarized light/dark)
 
+## Ideas 💡
+
+Not planned yet; to be designed before any work starts.
+
+- AI assistant. Decide first:
+  - Scope: per-file context actions (summarize, ask about a file, compare)
+    vs. a command field or chat that moves, renames or sorts files.
+  - Model: Claude API with the user's own key, a local model on the Mac, or both.
+  - Safety: every change shown as a plan to confirm first, and undoable.
+  - Placement: side panel, command field (⌘K style) or context menu only.
+  - Privacy: what it may read (selection only vs. whole folder), especially
+    with a cloud model.
+  - Prior art: Windows Explorer AI actions / Copilot, Google Drive with Gemini,
+    Cmdr (macOS), Nextcloud Assistant.
+
 ## Engineering notes
 
 - The `FileProvider` boundary is the contract that keeps remote support from
