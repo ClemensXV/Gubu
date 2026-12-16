@@ -706,3 +706,4 @@
 "The installed version of Hippo" = "Die installierte Version von Hippo";
 "Hippo is free software under the MIT License; third-party licenses are in THIRD_PARTY_NOTICES.md inside the app" = "Hippo ist freie Software unter der MIT-Lizenz; die Lizenzen fremder Software stehen in THIRD_PARTY_NOTICES.md in der App";
 "The app that opens a file when you choose File › Edit (⌘E) or Edit in the right-click menu" = "Die App, die eine Datei öffnet, wenn du Ablage › Bearbeiten (⌘E) oder Bearbeiten im Rechtsklick-Menü wählst";
+"Open the file in the editor chosen in Settings (⌘E)" = "Die Datei im Editor aus den Einstellungen öffnen (⌘E)";

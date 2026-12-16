@@ -51,6 +51,7 @@ public final class TextPreviewView: NSView {
     private var highlightGeneration = 0
     private let wrapButton = NSButton(checkboxWithTitle: NSLocalizedString("Wrap Lines", comment: "Text viewer checkbox"), target: nil, action: nil)
     private let reloadButton = NSButton()
+    private let editButton = NSButton()
     private let extraButtons = NSStackView()
 
     // Two separate text views: toggling a ruler on one scroll view leaves the
@@ -168,6 +169,13 @@ public final class TextPreviewView: NSView {
         reloadButton.target = self
         reloadButton.action = #selector(reloadPressed(_:))
 
+        configureIconButton(editButton, symbol: "pencil",
+                            label: NSLocalizedString("Edit", comment: "Text viewer button"),
+                            tip: NSLocalizedString("Open the file in the editor chosen in Settings (⌘E)", comment: "Text viewer tooltip"))
+        editButton.target = self
+        editButton.action = #selector(editPressed(_:))
+        editButton.isHidden = true
+
         extraButtons.orientation = .horizontal
         extraButtons.spacing = 6
 
@@ -184,7 +192,7 @@ public final class TextPreviewView: NSView {
         languagePopup.action = #selector(languageChanged(_:))
         languagePopup.toolTip = NSLocalizedString("Language for syntax colors", comment: "Text viewer tooltip")
         languagePopup.isHidden = true
-        let header = NSStackView(views: [pathLabel, NSView(), languagePopup, wrapButton, modeControl, backButton, reloadButton, extraButtons])
+        let header = NSStackView(views: [pathLabel, NSView(), languagePopup, wrapButton, modeControl, backButton, editButton, reloadButton, extraButtons])
         header.orientation = .horizontal
         header.spacing = 10
         header.translatesAutoresizingMaskIntoConstraints = false
@@ -357,7 +365,10 @@ public final class TextPreviewView: NSView {
     private func load() {
         guard let url else { return }
         hideImage()
+        // Text files, SVG included, can be opened in the editor from here.
+        editButton.isHidden = true
         if url.pathExtension.lowercased() == "svg" {
+            editButton.isHidden = false
             loadSVG(url)
             return
         }
@@ -385,6 +396,7 @@ public final class TextPreviewView: NSView {
             switch try TextPreview.load(url) {
             case .text(let loaded):
                 loadedFile = loaded
+                editButton.isHidden = false
                 formatted = Self.formatted(for: url, loaded)
                 modeControl.isHidden = formatted == nil
                 modeControl.setLabel(Self.formattedLabel(formatted), forSegment: Mode.markdown.rawValue)
@@ -843,6 +855,18 @@ public final class TextPreviewView: NSView {
     /// Fills both views once per load; switching modes only swaps which one
     /// is visible. (Re-filling the plain view while it was hidden left its
     /// text shifted under the line numbers.)
+    @objc private func editPressed(_ sender: Any?) {
+        guard let url else { return }
+        let editorPath = EditorStore.shared.resolvedApplicationPath
+        guard FileManager.default.fileExists(atPath: editorPath) else {
+            NSSound.beep()
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.open([url], withApplicationAt: URL(fileURLWithPath: editorPath), configuration: configuration)
+    }
+
     private func fill() {
         guard let document = loadedFile else { return }
         plainScroll.isHidden = false

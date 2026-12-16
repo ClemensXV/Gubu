@@ -106,7 +106,7 @@ into the pane's current folder. A folder can't be dropped into itself.
 ### Preview
 
 - A preview area at the bottom of each pane, switched per side from the
-  status bar (⌥⌘P). Drag the handle between the panes to resize both
+  status bar (⇧⌘P). Drag the handle between the panes to resize both
   previews at once.
 - Text files with line numbers, wrap on/off, and a word/line/character count.
   Markdown is rendered.
@@ -177,7 +177,7 @@ into the pane's current folder. A folder can't be dropped into itself.
 - Status letters (`M`, `A`, `D`, `R`, `?`, `!`) on changed files, a dot on
   folders that contain changes, and branch, ahead/behind and change count in
   the status bar.
-- Stage (⌥⌘S), unstage (⇧⌥⌘S), discard and commit (⌥⌘K) from the Git menu.
+- Stage (⌃⌘S), unstage (⇧⌃⌘S), discard and commit (⌥⌘K) from the Git menu.
 
 ### Make it yours
 
@@ -236,32 +236,35 @@ archives, folder sync, Finder tags and the drag-and-drop rules.
 | New Tab / Close Tab | ⌘T / ⌘W |
 | Next / Previous Tab | ⌃⇥ / ⌃⇧⇥ |
 | Switch Pane Focus | Tab / ⇧Tab |
-| Cut / Copy / Paste | ⌘X / ⌘C / ⌘V |
+| Cut / Copy / Paste / Move Item Here | ⌘X / ⌘C / ⌘V / ⌥⌘V |
 | Copy / Move to Other Pane | ⌃⌘C / ⌃⌘M |
-| New Folder | ⇧⌘N |
+| New Folder / with Selection | ⇧⌘N / ⌃⌘N |
+| Make Alias | ⌃⌘A |
 | Rename / Batch Rename | ↩ / ⌥⌘R |
 | Duplicate | ⌘D |
-| Open / Edit | ⌘O / ⌘E |
-| Move to Trash | ⌘⌫ |
+| Open / Edit | ⌘O or ⌘↓ / ⌘E |
+| Move to Trash / Empty Trash | ⌘⌫ / ⇧⌘⌫ |
 | Reveal in Finder | ⇧⌘R |
 | Open in Terminal | ⌃⌘T |
 | Back / Forward / Enclosing Folder | ⌘[ / ⌘] / ⌘↑ |
 | Home / Go to Folder | ⇧⌘H / ⇧⌘G |
+| Desktop / Documents / Downloads | ⇧⌘D / ⇧⌘O / ⌥⌘L |
+| Applications / Utilities / iCloud Drive | ⇧⌘A / ⇧⌘U / ⇧⌘I |
 | Refresh | ⌘R |
 | Quick Look / View as Text | Space or ⌘Y / ⌥⌘Y |
 | Get Info | ⌘I |
-| Show Preview Area | ⌥⌘P |
+| Show Preview Area | ⇧⌘P |
 | Compare Files / Compare Folders | ⌥⇧⌘C / ⇧⌘C |
 | Calculate Folder Size | ⇧⌘S |
 | Open Archive / Extract to Other Pane | ⌥⌘O / ⌥⌘E |
 | Find in Folder / Advanced Search | ⌘F / ⇧⌘F |
 | Connect to Server / SMB Share | ⌘K / ⇧⌘K |
 | Download / Upload to Other Pane | ⌥⌘D / ⌥⌘U |
-| Git Commit / Stage / Unstage | ⌥⌘K / ⌥⌘S / ⇧⌥⌘S |
+| Git Commit / Stage / Unstage | ⌥⌘K / ⌃⌘S / ⇧⌃⌘S |
 | as List / as Icons | ⌘1 / ⌘2 |
 | Bigger / Smaller / Actual Text Size | ⌘+ / ⌘− / ⌘0 |
 | Show Hidden Files | ⇧⌘. |
-| Show Sidebar / Single Pane / Swap Panes | ⌃⌘S / ⌘\ / ⇧⌘X |
+| Show Sidebar / Single Pane / Swap Panes | ⌥⌘S / ⌘\ / ⇧⌘X |
 | Activity | ⌥⌘A |
 | Cancel a running transfer | Esc |
 | Settings | ⌘, |
