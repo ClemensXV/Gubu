@@ -462,6 +462,25 @@ public final class BrowserPaneViewController: NSViewController {
         menu.addItem(withTitle: NSLocalizedString("Reveal in Finder", comment: "Context menu item"), action: #selector(revealInFinderAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Open in Terminal", comment: "Context menu item"), action: #selector(openInTerminalAction), keyEquivalent: "")
         menu.items.forEach { $0.target = self }
+
+        // Window-level commands: no target, so they travel the responder chain
+        // to the window controller, which also validates them (Compare Files
+        // needs two files: two here, or one selected on each side).
+        menu.insertItem(.separator(), at: 5)
+        let compareFiles = NSMenuItem(
+            title: NSLocalizedString("Compare Files…", comment: "Context menu item"),
+            action: Selector(("compareFiles:")),
+            keyEquivalent: ""
+        )
+        compareFiles.toolTip = NSLocalizedString("Compare two selected files line by line: two files in one pane, or one file in each pane", comment: "File menu item tooltip")
+        menu.insertItem(compareFiles, at: 6)
+        let viewAsText = NSMenuItem(
+            title: NSLocalizedString("View as Text", comment: "File menu item"),
+            action: Selector(("viewFile:")),
+            keyEquivalent: ""
+        )
+        viewAsText.toolTip = NSLocalizedString("Open the selected file in the text viewer, with line numbers and a formatted Markdown view", comment: "File menu item tooltip")
+        menu.insertItem(viewAsText, at: 7)
         return menu
     }
 
