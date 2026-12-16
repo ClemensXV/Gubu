@@ -16,6 +16,12 @@ public final class BrowserTabsViewController: NSViewController {
     private let settingsStore: ViewSettingsStore?
     private let tabBar = PaneTabBarView()
     private let container = NSView()
+    private let split = NSSplitView()
+    private let preview = TextPreviewView(compact: true)
+    private var previewHeight: CGFloat = 260
+    /// Asks the window to open the previewed file in a viewer window.
+    public var onOpenPreviewInWindow: ((URL) -> Void)?
+    public private(set) var isPreviewVisible = false
     public private(set) var panes: [BrowserPaneViewController] = []
     public private(set) var activeIndex = 0
     /// Last real folder shown in this container; new tabs use it while a
@@ -71,18 +77,42 @@ public final class BrowserTabsViewController: NSViewController {
         tabBar.onNew = { [weak self] in self?.newTab() }
         root.addSubview(tabBar)
 
-        container.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(container)
+        // The pane on top, and below it an optional preview of the selected file.
+        split.isVertical = false
+        split.dividerStyle = .thin
+        split.translatesAutoresizingMaskIntoConstraints = false
+        // Classic frame-based subviews: with arranged subviews the pane's own
+        // constraints override the divider position and squash the preview.
+        container.translatesAutoresizingMaskIntoConstraints = true
+        preview.translatesAutoresizingMaskIntoConstraints = true
+        split.addSubview(container)
+        split.addSubview(preview)
+        preview.isHidden = true
+        preview.addHeaderButton(preview.makeHeaderButton(
+            symbol: "macwindow",
+            label: NSLocalizedString("Open in Window", comment: "Preview area button"),
+            tip: NSLocalizedString("Open this file in its own viewer window", comment: "Preview area tooltip"),
+            target: self,
+            action: #selector(openPreviewInWindow(_:))
+        ))
+        preview.addHeaderButton(preview.makeHeaderButton(
+            symbol: "xmark",
+            label: NSLocalizedString("Close Preview", comment: "Preview area button"),
+            tip: NSLocalizedString("Hide the preview area", comment: "Preview area tooltip"),
+            target: self,
+            action: #selector(closePreview(_:))
+        ))
+        root.addSubview(split)
 
         NSLayoutConstraint.activate([
             tabBar.topAnchor.constraint(equalTo: root.topAnchor),
             tabBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             tabBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
 
-            container.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
-            container.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            container.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            container.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+            split.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
+            split.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            split.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            split.bottomAnchor.constraint(equalTo: root.bottomAnchor)
         ])
 
         view = root
@@ -197,6 +227,10 @@ public final class BrowserTabsViewController: NSViewController {
         pane.onActiveStateChanged = { [weak self] active in self?.tabBar.setActive(active) }
         pane.onOperation = { [weak self] record in self?.onOperation?(record) }
         pane.onOpenSearchResultFolder = { [weak self] url in self?.newTab(at: url) }
+        pane.onSelectionChanged = { [weak self, weak pane] in
+            guard let self, let pane, pane === self.activePane else { return }
+            self.updatePreview()
+        }
         return pane
     }
 
@@ -244,6 +278,58 @@ public final class BrowserTabsViewController: NSViewController {
         selectTab((activeIndex - 1 + panes.count) % panes.count)
     }
 
+    // MARK: - Preview area
+
+    public func setPreviewVisible(_ visible: Bool) {
+        guard visible != isPreviewVisible, isViewLoaded else { return }
+        if !visible, preview.frame.height >= 80 { previewHeight = preview.frame.height }
+        isPreviewVisible = visible
+        preview.isHidden = !visible
+        split.adjustSubviews()
+        if visible {
+            updatePreview(force: true)
+            placeDivider()
+            // The split view lays out again after unhiding; place once more then.
+            DispatchQueue.main.async { [weak self] in self?.placeDivider() }
+        }
+    }
+
+    private func placeDivider() {
+        guard isPreviewVisible else { return }
+        split.layoutSubtreeIfNeeded()
+        let total = split.bounds.height
+        let height = min(max(previewHeight, 120), max(total - 120, 120))
+        split.setPosition(total - height - split.dividerThickness, ofDividerAt: 0)
+    }
+
+    public func togglePreview() {
+        setPreviewVisible(!isPreviewVisible)
+    }
+
+    /// The local file the preview area shows for the active tab's selection.
+    private var previewTarget: URL? {
+        let pane = activePane
+        guard !pane.model.isRemote, !pane.model.isArchive else { return nil }
+        let files = pane.selectedItems.filter { !$0.isDirectory }
+        return files.count == 1 ? files[0].url : nil
+    }
+
+    private func updatePreview(force: Bool = false) {
+        guard isPreviewVisible else { return }
+        let target = previewTarget
+        guard force || target != preview.url else { return }
+        preview.show(target)
+    }
+
+    @objc private func openPreviewInWindow(_ sender: Any?) {
+        guard let url = preview.url else { return }
+        onOpenPreviewInWindow?(url)
+    }
+
+    @objc private func closePreview(_ sender: Any?) {
+        setPreviewVisible(false)
+    }
+
     // MARK: - Rendering
 
     private func showActivePane() {
@@ -269,6 +355,7 @@ public final class BrowserTabsViewController: NSViewController {
         tabBar.update(titles: panes.map { tabTitle(for: $0) }, activeIndex: activeIndex)
         tabBar.setActive(pane.isActivePane)
         pane.activate()
+        updatePreview()
         onActivate?()
     }
 

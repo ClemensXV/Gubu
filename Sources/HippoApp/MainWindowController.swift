@@ -158,6 +158,8 @@ public final class MainWindowController: NSWindowController {
         leftTabs.onActivate = { [weak self] in self?.activatePane(0) }
         rightTabs.onActivate = { [weak self] in self?.activatePane(1) }
         leftTabs.onOperation = { [weak self] record in self?.history.record(record) }
+        leftTabs.onOpenPreviewInWindow = { [weak self] url in self?.openViewer(url) }
+        rightTabs.onOpenPreviewInWindow = { [weak self] url in self?.openViewer(url) }
         rightTabs.onOperation = { [weak self] record in self?.history.record(record) }
 
         history.onChange = { [weak self] in
@@ -654,19 +656,30 @@ public final class MainWindowController: NSWindowController {
     }
 
     @objc func viewFile(_ sender: Any?) {
+        if ViewerPlacement.current() == .pane {
+            activeTabs.setPreviewVisible(true)
+            return
+        }
         let files = filesToView
         guard !files.isEmpty else {
             NSSound.beep()
             return
         }
-        for url in files.prefix(10) {
-            let viewer = TextViewerWindowController()
-            viewer.onClose = { [weak self] closed in
-                self?.textViewers.removeAll { $0 === closed }
-            }
-            textViewers.append(viewer)
-            viewer.present(url)
+        files.prefix(10).forEach(openViewer)
+    }
+
+    private func openViewer(_ url: URL) {
+        let viewer = TextViewerWindowController()
+        viewer.onClose = { [weak self] closed in
+            self?.textViewers.removeAll { $0 === closed }
         }
+        textViewers.append(viewer)
+        viewer.present(url)
+    }
+
+    /// Shows or hides the preview area at the bottom of the active pane.
+    @objc func togglePreviewArea(_ sender: Any?) {
+        activeTabs.togglePreview()
     }
 
     // MARK: - Archives
@@ -1455,7 +1468,12 @@ extension MainWindowController: NSMenuItemValidation {
                 && !otherPane.model.isRemote
                 && !activePane.selectedItems.isEmpty
         case #selector(viewFile(_:)):
-            return !filesToView.isEmpty
+            return ViewerPlacement.current() == .pane || !filesToView.isEmpty
+        case #selector(togglePreviewArea(_:)):
+            menuItem.title = activeTabs.isPreviewVisible
+                ? NSLocalizedString("Hide Preview Area", comment: "View menu item")
+                : NSLocalizedString("Show Preview Area", comment: "View menu item")
+            return true
         case #selector(compareFiles(_:)):
             return filesToCompare != nil
         case #selector(compareFolders(_:)):

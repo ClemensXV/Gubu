@@ -23,6 +23,8 @@ public final class BrowserPaneViewController: NSViewController {
 
     /// Called when the pane becomes the active one (click, focus, navigation).
     public var onActivate: (() -> Void)?
+    /// Called whenever the selection (or the listing under it) may have changed.
+    public var onSelectionChanged: (() -> Void)?
     /// Called when the user opens a directory or file from this pane.
     public var onOpenDirectory: ((URL) -> Void)?
     /// Called when a folder in a search-results tab is opened; the container
@@ -752,6 +754,7 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     private func updateStatus() {
+        onSelectionChanged?()
         if let operationProgressText {
             statusLabel.stringValue = operationProgressText
             return

@@ -30,6 +30,7 @@ public final class SettingsWindowController: NSWindowController {
     private let themePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let languagePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let languageNote = NSTextField(labelWithString: "")
+    private let viewerPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let editorLabel = NSTextField(labelWithString: "")
     private let chooseEditorButton = NSButton(title: NSLocalizedString("Choose…", comment: "Settings button: pick an editor application"), target: nil, action: nil)
     private let resetEditorButton = NSButton(title: NSLocalizedString("Use TextEdit", comment: "Settings button: reset the editor to TextEdit"), target: nil, action: nil)
@@ -39,7 +40,7 @@ public final class SettingsWindowController: NSWindowController {
 
     public init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 635),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 665),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -206,10 +207,31 @@ public final class SettingsWindowController: NSWindowController {
         languageRow.orientation = .horizontal
         languageRow.spacing = 8
 
+        // Where View as Text shows files.
+        viewerPopUp.removeAllItems()
+        for placement in ViewerPlacement.allCases {
+            viewerPopUp.addItem(withTitle: placement.title)
+            viewerPopUp.lastItem?.representedObject = placement.rawValue
+        }
+        viewerPopUp.selectItem(at: ViewerPlacement.allCases.firstIndex(of: ViewerPlacement.current()) ?? 0)
+        viewerPopUp.target = self
+        viewerPopUp.action = #selector(viewerPlacementChanged(_:))
+        viewerPopUp.toolTip = NSLocalizedString(
+            "Where View as Text shows a file: in its own window, or in a preview area at the bottom of the active pane that follows the selection",
+            comment: "Settings tooltip"
+        )
+        let viewerRow = NSStackView(views: [
+            NSTextField(labelWithString: NSLocalizedString("View as Text:", comment: "Settings label")),
+            viewerPopUp
+        ])
+        viewerRow.orientation = .horizontal
+        viewerRow.spacing = 8
+
         let generalHeader = header(NSLocalizedString("General", comment: "Settings section header"))
         let generalStack = NSStackView(views: [
             languageRow,
             editorRow,
+            viewerRow,
             showHiddenButton,
             foldersFirstButton,
             shortcutsButton,
@@ -344,6 +366,12 @@ public final class SettingsWindowController: NSWindowController {
         guard let choice = sender.selectedItem?.representedObject as? String else { return }
         AppLanguage.setCurrent(choice)
         languageNote.isHidden = false
+    }
+
+    @objc private func viewerPlacementChanged(_ sender: NSPopUpButton) {
+        guard let raw = sender.selectedItem?.representedObject as? String,
+              let placement = ViewerPlacement(rawValue: raw) else { return }
+        ViewerPlacement.setCurrent(placement)
     }
 
     @objc private func themeChanged(_ sender: NSPopUpButton) {
