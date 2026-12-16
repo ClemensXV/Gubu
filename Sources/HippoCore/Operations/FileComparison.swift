@@ -123,6 +123,25 @@ public enum FileComparison {
         return rows
     }
 
+    /// The part of a changed line that actually differs, found by trimming
+    /// the common prefix and suffix (the approach of git's diff-highlight,
+    /// which diff-so-fancy uses). Returns character offsets into each line;
+    /// an empty range means that side only lost or gained text.
+    public static func changedSpans(old: String, new: String) -> (old: Range<Int>, new: Range<Int>) {
+        let oldChars = Array(old)
+        let newChars = Array(new)
+        var prefix = 0
+        while prefix < oldChars.count, prefix < newChars.count, oldChars[prefix] == newChars[prefix] {
+            prefix += 1
+        }
+        var suffix = 0
+        while suffix < oldChars.count - prefix, suffix < newChars.count - prefix,
+              oldChars[oldChars.count - 1 - suffix] == newChars[newChars.count - 1 - suffix] {
+            suffix += 1
+        }
+        return (prefix..<(oldChars.count - suffix), prefix..<(newChars.count - suffix))
+    }
+
     public static func summarize(_ rows: [Row]) -> Summary {
         var summary = Summary()
         for row in rows {

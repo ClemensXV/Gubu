@@ -1494,6 +1494,12 @@ do {
     check(removed.map(\.kind) == [.same, .removed, .removed, .same], "deleted lines are shown as removed")
     check(FileComparison.summarize(removed).removed == 2, "the summary counts removed lines")
 
+    let spans = FileComparison.changedSpans(old: "let size = 12", new: "let size = 14")
+    check(spans.old == 12..<13 && spans.new == 12..<13, "only the differing characters are highlighted")
+    let grown = FileComparison.changedSpans(old: "abc", new: "abXc")
+    check(grown.old.isEmpty && grown.new == 2..<3, "an insertion inside a line highlights only the new text")
+    let repeated = FileComparison.changedSpans(old: "aa", new: "aaa")
+    check(repeated.new.count == 1 && repeated.old.isEmpty, "prefix and suffix never overlap")
     let empty = FileComparison.rows(left: [], right: ["x"])
     check(empty.map(\.kind) == [.added], "comparing against an empty file adds every line")
     check(FileComparison.lines(of: "a\r\nb\n") == ["a", "b"], "lines split on any line ending")

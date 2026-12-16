@@ -3,8 +3,9 @@ import HippoCore
 
 /// Side-by-side, line-by-line comparison of two files.
 ///
-/// Rows are aligned so both sides scroll together; changed lines are tinted
-/// yellow, lines only on the left red and lines only on the right green.
+/// Rows are aligned so both sides scroll together. As in diff-so-fancy, the
+/// old side of a difference is tinted red and the new side green, and inside
+/// a changed line the characters that actually differ are marked stronger.
 @MainActor
 public final class FileCompareWindowController: NSWindowController {
     private let tableView = NSTableView()
@@ -231,6 +232,9 @@ extension FileCompareWindowController: NSTableViewDataSource, NSTableViewDelegat
     public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let view = DiffRowView()
         view.kind = row < rows.count ? rows[row].kind : .same
+        // The right half starts at the right line-number column.
+        let rightColumn = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier("rightNumber"))
+        view.splitX = rightColumn >= 0 ? tableView.rect(ofColumn: rightColumn).minX - 2 : tableView.bounds.midX
         return view
     }
 
@@ -258,13 +262,36 @@ extension FileCompareWindowController: NSTableViewDataSource, NSTableViewDelegat
             field.alignment = .right
             field.textColor = .tertiaryLabelColor
         case "leftText":
-            field.stringValue = Self.visible(entry.leftText)
             field.textColor = .labelColor
+            field.attributedStringValue = Self.text(entry.leftText, other: entry.rightText, isOld: true, kind: entry.kind)
         default:
-            field.stringValue = Self.visible(entry.rightText)
             field.textColor = .labelColor
+            field.attributedStringValue = Self.text(entry.rightText, other: entry.leftText, isOld: false, kind: entry.kind)
         }
         return field
+    }
+
+    /// One side of a row; in changed rows the differing characters get a
+    /// stronger red (old) or green (new) background.
+    private static func text(_ line: String?, other: String?, isOld: Bool, kind: FileComparison.RowKind) -> NSAttributedString {
+        let raw = line ?? ""
+        let attributed = NSMutableAttributedString(
+            string: visible(raw),
+            attributes: [.font: font, .foregroundColor: NSColor.labelColor]
+        )
+        guard kind == .changed, let other else { return attributed }
+        let spans = isOld
+            ? FileComparison.changedSpans(old: raw, new: other).old
+            : FileComparison.changedSpans(old: other, new: raw).new
+        guard !spans.isEmpty else { return attributed }
+
+        // Offsets are in characters of the raw line; tabs widen to 4 spaces.
+        let characters = Array(raw)
+        let start = characters[..<spans.lowerBound].reduce(0) { $0 + ($1 == "\t" ? 4 : $1.utf16.count) }
+        let length = characters[spans].reduce(0) { $0 + ($1 == "\t" ? 4 : $1.utf16.count) }
+        let color = isOld ? NSColor.systemRed : NSColor.systemGreen
+        attributed.addAttribute(.backgroundColor, value: color.withAlphaComponent(0.45), range: NSRange(location: start, length: length))
+        return attributed
     }
 
     /// Tabs are expanded so columns line up in the label.
@@ -276,20 +303,32 @@ extension FileCompareWindowController: NSTableViewDataSource, NSTableViewDelegat
 /// Tints a row by its diff kind.
 private final class DiffRowView: NSTableRowView {
     var kind: FileComparison.RowKind = .same
+    /// Where the right file's half of the row begins.
+    var splitX: CGFloat = 0
 
     override func drawBackground(in dirtyRect: NSRect) {
-        let color: NSColor?
+        super.drawBackground(in: dirtyRect)
+        let red = NSColor.systemRed.withAlphaComponent(0.14)
+        let green = NSColor.systemGreen.withAlphaComponent(0.14)
+        var left = bounds
+        left.size.width = splitX
+        var right = bounds
+        right.origin.x = splitX
+        right.size.width = bounds.width - splitX
         switch kind {
-        case .same: color = nil
-        case .changed: color = NSColor.systemYellow.withAlphaComponent(0.22)
-        case .removed: color = NSColor.systemRed.withAlphaComponent(0.18)
-        case .added: color = NSColor.systemGreen.withAlphaComponent(0.18)
-        }
-        if let color {
-            color.setFill()
-            bounds.fill()
-        } else {
-            super.drawBackground(in: dirtyRect)
+        case .same:
+            break
+        case .changed:
+            red.setFill()
+            left.fill()
+            green.setFill()
+            right.fill()
+        case .removed:
+            red.setFill()
+            left.fill()
+        case .added:
+            green.setFill()
+            right.fill()
         }
     }
 }
