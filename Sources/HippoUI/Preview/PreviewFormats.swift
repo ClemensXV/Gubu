@@ -90,3 +90,82 @@ final class CSVTableSource: NSObject, NSTableViewDataSource, NSTableViewDelegate
         return trimmed.allSatisfy { $0.isNumber || "+-.,%€$ ".contains($0) } && trimmed.contains(where: \.isNumber)
     }
 }
+
+/// Zoom for the preview: ⌥ and the scroll wheel (as in the 3D preview) or a
+/// pinch on the trackpad. Unzoomed, the content fills the view; zoomed, it
+/// scrolls.
+@MainActor
+final class ZoomScrollView: NSScrollView {
+    static let maxZoom: CGFloat = 16
+
+    init(content: NSView) {
+        super.init(frame: .zero)
+        drawsBackground = false
+        hasVerticalScroller = true
+        hasHorizontalScroller = true
+        autohidesScrollers = true
+        allowsMagnification = true
+        minMagnification = 1
+        maxMagnification = Self.maxZoom
+        content.translatesAutoresizingMaskIntoConstraints = true
+        documentView = content
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var isHidden: Bool {
+        didSet { if isHidden { resetZoom() } }
+    }
+
+    /// Back to fitting the view.
+    func resetZoom() {
+        magnification = 1
+        fitContent()
+    }
+
+    override func tile() {
+        super.tile()
+        fitContent()
+    }
+
+    /// Unzoomed, the content is exactly as large as the visible area.
+    private func fitContent() {
+        guard let content = documentView, magnification <= 1.0001 else { return }
+        let size = contentView.bounds.size
+        if content.frame.size != size { content.frame = NSRect(origin: .zero, size: size) }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard event.modifierFlags.contains(.option) else {
+            // Unzoomed there is nothing to scroll: let the pane scroll on.
+            if magnification <= 1.0001 { nextResponder?.scrollWheel(with: event) } else { super.scrollWheel(with: event) }
+            return
+        }
+        Self.zoom(by: event) { factor in
+            let point = contentView.convert(event.locationInWindow, from: nil)
+            setMagnification(min(max(magnification * factor, 1), Self.maxZoom), centeredAt: point)
+        }
+    }
+
+    /// Turns a scroll event into a zoom factor: up zooms in.
+    static func zoom(by event: NSEvent, apply: (CGFloat) -> Void) {
+        let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.01 : event.scrollingDeltaY * 0.1
+        guard delta != 0 else { return }
+        apply(exp(delta))
+    }
+}
+
+/// A PDF view that also zooms with ⌥ and the scroll wheel (pinching works
+/// on its own).
+final class ZoomPDFView: PDFView {
+    override func scrollWheel(with event: NSEvent) {
+        guard event.modifierFlags.contains(.option) else { super.scrollWheel(with: event); return }
+        ZoomScrollView.zoom(by: event) { factor in
+            autoScales = false
+            scaleFactor = min(max(scaleFactor * factor, minScaleFactor), maxScaleFactor)
+        }
+    }
+
+    /// Back to fitting the width.
+    func resetZoom() { autoScales = true }
+}

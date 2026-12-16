@@ -25,12 +25,14 @@ public final class TextPreviewView: NSView {
     private let modeControl = NSSegmentedControl()
     /// Shows pictures, scaled down to fit the preview.
     private let imageView = NSImageView()
+    private lazy var imageZoom = ZoomScrollView(content: imageView)
     /// Shows 3D models (STL, OBJ, PLY, USDZ), turnable with the mouse.
     private let modelView = SCNView()
     /// Plays audio and video files macOS can play itself.
     private let playerView = AVPlayerView()
+    private lazy var playerZoom = ZoomScrollView(content: playerView)
     /// Shows PDF documents, scrollable, fitted to the width.
-    private let pdfView = PDFView()
+    private let pdfView = ZoomPDFView()
     /// Shows CSV files as a table.
     private let tableScroll = NSScrollView()
     private let tableView = NSTableView()
@@ -270,13 +272,14 @@ public final class TextPreviewView: NSView {
         imageView.isEditable = false
         imageView.animates = true
         imageView.isHidden = true
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(imageView)
+        imageZoom.isHidden = true
+        imageZoom.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(imageZoom)
         constraints += [
-            imageView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
-            imageView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            imageView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            imageView.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: isCompact ? -3 : -6)
+            imageZoom.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
+            imageZoom.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            imageZoom.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            imageZoom.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: isCompact ? -3 : -6)
         ]
         modelView.allowsCameraControl = true
         modelView.autoenablesDefaultLighting = true
@@ -309,7 +312,8 @@ public final class TextPreviewView: NSView {
         playerView.controlsStyle = .inline
         playerView.showsFullScreenToggleButton = true
         playerView.isHidden = true
-        for extra in [pdfView, tableScroll, playerView] as [NSView] {
+        playerZoom.isHidden = true
+        for extra in [pdfView, tableScroll, playerZoom] as [NSView] {
             extra.translatesAutoresizingMaskIntoConstraints = false
             addSubview(extra)
             constraints += [
@@ -438,6 +442,7 @@ public final class TextPreviewView: NSView {
             imageView.image = NSImage(cgImage: preview.image, size: .zero)
         }
         imageView.isHidden = false
+        imageZoom.isHidden = false
         var parts = ["\(preview.pixelWidth) × \(preview.pixelHeight)"]
         if let type = preview.typeName { parts.append(type) }
         if let bytes { parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) }
@@ -450,11 +455,14 @@ public final class TextPreviewView: NSView {
         playerView.player?.pause()
         playerView.player = nil
         playerView.isHidden = true
+        playerZoom.isHidden = true
         pdfView.isHidden = true
         pdfView.document = nil
+        pdfView.resetZoom()
         tableScroll.isHidden = true
         formatted = nil
         imageView.isHidden = true
+        imageZoom.isHidden = true
         imageView.image = nil
         modelView.isHidden = true
         modelView.scene = nil
@@ -562,6 +570,7 @@ public final class TextPreviewView: NSView {
         imageView.imageScaling = .scaleProportionallyUpOrDown
         imageView.image = image
         imageView.isHidden = false
+        imageZoom.isHidden = false
         var parts = ["\(Int(image.size.width.rounded())) × \(Int(image.size.height.rounded()))", "SVG"]
         if let bytes { parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) }
         statusLabel.stringValue = parts.joined(separator: " · ")
@@ -583,6 +592,7 @@ public final class TextPreviewView: NSView {
         let asset = AVURLAsset(url: url)
         playerView.player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
         playerView.isHidden = false
+        playerZoom.isHidden = false
         statusLabel.stringValue = bytes.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? ""
         Task { [weak self] in
             let duration = (try? await asset.load(.duration))?.seconds ?? 0
