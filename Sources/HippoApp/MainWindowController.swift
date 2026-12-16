@@ -24,6 +24,7 @@ public final class MainWindowController: NSWindowController {
     private var remoteConnectionController: RemoteConnectionWindowController?
     private var folderCompareController: FolderCompareWindowController?
     private var fileCompareController: FileCompareWindowController?
+    private var textViewers: [TextViewerWindowController] = []
     private let bookmarkStore = RemoteBookmarkStore()
     private let themeStore = ThemeStore.shared
     private let listTextSizeStore = ListTextSizeStore.shared
@@ -642,6 +643,30 @@ public final class MainWindowController: NSWindowController {
             fileCompareController = FileCompareWindowController()
         }
         fileCompareController?.present(left: files.left, right: files.right)
+    }
+
+    // MARK: - Text viewer
+
+    /// Local files selected in the active pane, for View File.
+    private var filesToView: [URL] {
+        guard !activePane.model.isRemote, !activePane.model.isArchive else { return [] }
+        return activePane.selectedItems.filter { !$0.isDirectory }.map(\.url)
+    }
+
+    @objc func viewFile(_ sender: Any?) {
+        let files = filesToView
+        guard !files.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        for url in files.prefix(10) {
+            let viewer = TextViewerWindowController()
+            viewer.onClose = { [weak self] closed in
+                self?.textViewers.removeAll { $0 === closed }
+            }
+            textViewers.append(viewer)
+            viewer.present(url)
+        }
     }
 
     // MARK: - Archives
@@ -1282,7 +1307,10 @@ public final class MainWindowController: NSWindowController {
     // path field, search, rename, other windows) would never see ⌘X/⌘C/⌘V.
     // When text is being edited, hand the command to the text view instead.
     private var editingTextView: NSTextView? {
-        NSApp.keyWindow?.firstResponder as? NSTextView
+        guard let text = NSApp.keyWindow?.firstResponder as? NSTextView else { return nil }
+        // A field editor left behind by a field that is gone doesn't count.
+        if text.isFieldEditor, (text.delegate as? NSView)?.window == nil { return nil }
+        return text
     }
 
     @objc public func cut(_ sender: Any?) {
@@ -1384,7 +1412,11 @@ extension MainWindowController: NSMenuItemValidation {
         case #selector(redo(_:)):
             menuItem.title = history.redoTitle
             return history.canRedo
-        case #selector(cut(_:)), #selector(copy(_:)), #selector(paste(_:)) where editingTextView != nil:
+        // `where` binds only to the last pattern of a case, so each clipboard
+        // action gets its own guarded case.
+        case #selector(cut(_:)) where editingTextView != nil,
+             #selector(copy(_:)) where editingTextView != nil,
+             #selector(paste(_:)) where editingTextView != nil:
             return editingTextView?.validateUserInterfaceItem(menuItem) ?? false
         case #selector(cut(_:)), #selector(copy(_:)):
             return !activePane.model.isRemote
@@ -1422,6 +1454,8 @@ extension MainWindowController: NSMenuItemValidation {
             return activePane.model.isRemote
                 && !otherPane.model.isRemote
                 && !activePane.selectedItems.isEmpty
+        case #selector(viewFile(_:)):
+            return !filesToView.isEmpty
         case #selector(compareFiles(_:)):
             return filesToCompare != nil
         case #selector(compareFolders(_:)):
