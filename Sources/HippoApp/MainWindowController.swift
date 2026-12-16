@@ -455,6 +455,9 @@ public final class MainWindowController: NSWindowController {
             controller.onEditShortcuts = { [weak self] in
                 self?.showShortcuts(nil)
             }
+            controller.onImportFinderFavorites = { [weak self] in
+                self?.importFinderFavorites()
+            }
             controller.onThemeChanged = { [weak self] theme in
                 self?.applyTheme(theme)
             }
@@ -470,6 +473,55 @@ public final class MainWindowController: NSWindowController {
             version: version,
             theme: currentTheme
         )
+    }
+
+    /// One-time import of the Finder sidebar's Favorites into Hippo's sidebar.
+    private func importFinderFavorites() {
+        let urls: [URL]
+        do {
+            urls = try FinderFavorites.load()
+        } catch FinderFavorites.ImportError.permissionDenied {
+            let alert = NSAlert()
+            alert.messageText = NSLocalizedString("Hippo needs Full Disk Access", comment: "Finder favorites import alert title")
+            alert.informativeText = NSLocalizedString(
+                "macOS keeps the Finder favorites in a protected folder. Turn on Hippo under System Settings → Privacy & Security → Full Disk Access, restart Hippo, then try again.",
+                comment: "Finder favorites import alert message"
+            )
+            alert.addButton(withTitle: NSLocalizedString("Open System Settings", comment: "Alert button"))
+            alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+            if alert.runModal() == .alertFirstButtonReturn,
+               let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                NSWorkspace.shared.open(url)
+            }
+            return
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = NSLocalizedString("Finder favorites could not be read", comment: "Finder favorites import alert title")
+            alert.informativeText = NSLocalizedString(
+                "The list was not found or its format has changed in this version of macOS.",
+                comment: "Finder favorites import alert message"
+            )
+            alert.runModal()
+            return
+        }
+
+        let store = FavoritesStore()
+        let result = FinderFavorites.merge(urls, into: store.load())
+        if result.added > 0 {
+            store.save(result.favorites)
+            sidebarViewController.reloadFavorites()
+        }
+        let alert = NSAlert()
+        if result.added == 0 {
+            alert.messageText = NSLocalizedString("Nothing to import", comment: "Finder favorites import result title")
+            alert.informativeText = NSLocalizedString("All folders from the Finder favorites are already in Hippo's sidebar.", comment: "Finder favorites import result")
+        } else {
+            alert.messageText = NSLocalizedString("Finder favorites imported", comment: "Finder favorites import result title")
+            alert.informativeText = result.added == 1
+                ? NSLocalizedString("1 folder was added to the sidebar.", comment: "Finder favorites import result")
+                : String(format: NSLocalizedString("%ld folders were added to the sidebar.", comment: "Finder favorites import result"), result.added)
+        }
+        alert.runModal()
     }
 
     private func confirmResetFolderViews() {

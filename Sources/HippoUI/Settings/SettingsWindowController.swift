@@ -14,6 +14,7 @@ public final class SettingsWindowController: NSWindowController {
     public var onLimitsChanged: ((Int) -> Void)?
     public var onResetFolderViews: (() -> Void)?
     public var onEditShortcuts: (() -> Void)?
+    public var onImportFinderFavorites: (() -> Void)?
     public var onThemeChanged: ((Theme) -> Void)?
 
     private let showHiddenButton = NSButton(
@@ -38,7 +39,7 @@ public final class SettingsWindowController: NSWindowController {
 
     public init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 605),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 635),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -96,6 +97,18 @@ public final class SettingsWindowController: NSWindowController {
         shortcutsButton.bezelStyle = .inline
         shortcutsButton.controlSize = .small
         shortcutsButton.toolTip = NSLocalizedString("Customize the keyboard shortcuts for menu commands", comment: "Settings tooltip")
+
+        let importFavoritesButton = NSButton(
+            title: NSLocalizedString("Import Finder Favorites…", comment: "Settings button"),
+            target: self,
+            action: #selector(importFinderFavorites(_:))
+        )
+        importFavoritesButton.bezelStyle = .inline
+        importFavoritesButton.controlSize = .small
+        importFavoritesButton.toolTip = NSLocalizedString(
+            "Add the folders from the Finder sidebar's Favorites to Hippo's sidebar. Needs Full Disk Access.",
+            comment: "Settings tooltip"
+        )
 
         let resetButton = NSButton(
             title: NSLocalizedString("Reset All Folder Views…", comment: "Settings button"),
@@ -200,6 +213,7 @@ public final class SettingsWindowController: NSWindowController {
             showHiddenButton,
             foldersFirstButton,
             shortcutsButton,
+            importFavoritesButton,
             resetButton
         ])
         generalStack.orientation = .vertical
@@ -353,6 +367,10 @@ public final class SettingsWindowController: NSWindowController {
 
     @objc private func clearActivity(_ sender: Any?) {
         ActivityLog.shared.clear()
+    }
+
+    @objc private func importFinderFavorites(_ sender: Any?) {
+        onImportFinderFavorites?()
     }
 
     @objc private func editShortcuts(_ sender: Any?) {

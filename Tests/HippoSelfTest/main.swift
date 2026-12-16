@@ -1443,6 +1443,39 @@ check(ListTextSize.clamped(99) == ListTextSize.maximum, "list text size has an u
 check(ListTextSize.bigger(than: ListTextSize.maximum) == ListTextSize.maximum, "bigger stops at the maximum")
 check(ListTextSize.smaller(than: 13) == 12, "smaller steps down by one point")
 
+// MARK: - Finder favorites import
+
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-finder-fav-\(UUID().uuidString)", isDirectory: true)
+    let projects = root.appendingPathComponent("Projects", isDirectory: true)
+    try? FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+    let file = root.appendingPathComponent("note.txt")
+    FileManager.default.createFile(atPath: file.path, contents: Data())
+    let folderBookmark = (try? projects.bookmarkData()) ?? Data()
+    let fileBookmark = (try? file.bookmarkData()) ?? Data()
+    let archive: NSDictionary = [
+        "items": [
+            ["Bookmark": folderBookmark] as NSDictionary,
+            ["Bookmark": fileBookmark] as NSDictionary,
+            ["Bookmark": Data([1, 2, 3])] as NSDictionary,
+            ["Name": "no bookmark"] as NSDictionary
+        ] as NSArray
+    ]
+    let data = (try? NSKeyedArchiver.archivedData(withRootObject: archive, requiringSecureCoding: false)) ?? Data()
+    let urls = (try? FinderFavorites.folderURLs(fromArchive: data)) ?? []
+    check(urls.map(\.lastPathComponent) == ["Projects"], "finder favorites keep only existing folders")
+    check((try? FinderFavorites.folderURLs(fromArchive: Data("junk".utf8))) == nil, "a non-archive is rejected")
+
+    let merged = FinderFavorites.merge(urls, into: Favorite.defaults)
+    check(merged.added == 1, "an unknown folder is imported")
+    check(merged.favorites.first?.children?.last?.path == projects.standardizedFileURL.path, "imported folders go into Favorites")
+    let again = FinderFavorites.merge(urls, into: merged.favorites)
+    check(again.added == 0, "importing twice adds nothing")
+    let home = FinderFavorites.merge([FileManager.default.homeDirectoryForCurrentUser], into: Favorite.defaults)
+    check(home.added == 0, "folders already in the sidebar are skipped")
+    try? FileManager.default.removeItem(at: root)
+}
+
 // MARK: - Summary
 
 print("")

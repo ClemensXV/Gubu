@@ -536,3 +536,14 @@
 "Actual Size" = "Originalgröße";
 "Bigger Text" = "Text vergrößern";
 "Smaller Text" = "Text verkleinern";
+"%ld folders were added to the sidebar." = "%ld Ordner wurden zur Seitenleiste hinzugefügt.";
+"1 folder was added to the sidebar." = "1 Ordner wurde zur Seitenleiste hinzugefügt.";
+"Add the folders from the Finder sidebar's Favorites to Hippo's sidebar. Needs Full Disk Access." = "Fügt die Ordner aus den Finder-Favoriten zur Seitenleiste von Hippo hinzu. Erfordert vollen Festplattenzugriff.";
+"All folders from the Finder favorites are already in Hippo's sidebar." = "Alle Ordner aus den Finder-Favoriten sind bereits in der Seitenleiste von Hippo.";
+"Finder favorites could not be read" = "Die Finder-Favoriten konnten nicht gelesen werden";
+"Finder favorites imported" = "Finder-Favoriten importiert";
+"Hippo needs Full Disk Access" = "Hippo benötigt vollen Festplattenzugriff";
+"Import Finder Favorites…" = "Finder-Favoriten importieren …";
+"macOS keeps the Finder favorites in a protected folder. Turn on Hippo under System Settings → Privacy & Security → Full Disk Access, restart Hippo, then try again." = "macOS speichert die Finder-Favoriten in einem geschützten Ordner. Hippo unter Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff aktivieren, Hippo neu starten und den Import erneut ausführen.";
+"Nothing to import" = "Nichts zu importieren";
+"The list was not found or its format has changed in this version of macOS." = "Die Liste wurde nicht gefunden oder ihr Format hat sich in dieser macOS-Version geändert.";
