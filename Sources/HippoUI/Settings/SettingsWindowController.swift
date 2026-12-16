@@ -169,7 +169,11 @@ public final class SettingsWindowController: NSWindowController {
         foldersFirstButton.toolTip = NSLocalizedString("List folders above files, regardless of the sort column", comment: "Settings tooltip")
 
         let editorRow = NSStackView(views: [
-            NSTextField(labelWithString: NSLocalizedString("Edit files with:", comment: "Settings label before the editor name")),
+            {
+                let label = NSTextField(labelWithString: NSLocalizedString("Edit files with:", comment: "Settings label before the editor name"))
+                label.toolTip = NSLocalizedString("The app that opens a file when you choose File › Edit (⌘E) or Edit in the right-click menu", comment: "Settings tooltip")
+                return label
+            }(),
             editorLabel,
             chooseEditorButton,
             resetEditorButton
@@ -214,6 +218,11 @@ public final class SettingsWindowController: NSWindowController {
             viewerPopUp.addItem(withTitle: placement.title)
             viewerPopUp.lastItem?.representedObject = placement.rawValue
         }
+        for item in viewerPopUp.itemArray {
+            item.toolTip = (item.representedObject as? String) == ViewerPlacement.window.rawValue
+                ? NSLocalizedString("Open the file in a separate text viewer window", comment: "Settings tooltip")
+                : NSLocalizedString("Show the file in the preview area under the active pane, which follows the selection", comment: "Settings tooltip")
+        }
         viewerPopUp.selectItem(at: ViewerPlacement.allCases.firstIndex(of: ViewerPlacement.current()) ?? 0)
         viewerPopUp.target = self
         viewerPopUp.action = #selector(viewerPlacementChanged(_:))
@@ -222,7 +231,7 @@ public final class SettingsWindowController: NSWindowController {
             comment: "Settings tooltip"
         )
         let viewerRow = NSStackView(views: [
-            NSTextField(labelWithString: NSLocalizedString("View as Text:", comment: "Settings label")),
+            NSTextField(labelWithString: NSLocalizedString("View as Text (⌥⌘Y) opens files:", comment: "Settings label")),
             viewerPopUp
         ])
         viewerRow.orientation = .horizontal
@@ -233,6 +242,11 @@ public final class SettingsWindowController: NSWindowController {
             comparePopUp.addItem(withTitle: placement.title)
             comparePopUp.lastItem?.representedObject = placement.rawValue
         }
+        for item in comparePopUp.itemArray {
+            item.toolTip = (item.representedObject as? String) == ComparePlacement.window.rawValue
+                ? NSLocalizedString("Compare the two files in a separate window", comment: "Settings tooltip")
+                : NSLocalizedString("Show one file in each pane's preview area, side by side, with the differences marked", comment: "Settings tooltip")
+        }
         comparePopUp.selectItem(at: ComparePlacement.allCases.firstIndex(of: ComparePlacement.current()) ?? 0)
         comparePopUp.target = self
         comparePopUp.action = #selector(comparePlacementChanged(_:))
@@ -241,7 +255,7 @@ public final class SettingsWindowController: NSWindowController {
             comment: "Settings tooltip"
         )
         let compareRow = NSStackView(views: [
-            NSTextField(labelWithString: NSLocalizedString("Compare Files:", comment: "Settings label")),
+            NSTextField(labelWithString: NSLocalizedString("Compare Files (⌥⇧⌘C) shows files:", comment: "Settings label")),
             comparePopUp
         ])
         compareRow.orientation = .horizontal
@@ -325,6 +339,13 @@ public final class SettingsWindowController: NSWindowController {
         root.alignment = .leading
         root.spacing = 10
         root.translatesAutoresizingMaskIntoConstraints = false
+        appearanceHeader.toolTip = NSLocalizedString("How Hippo looks: colors, language and text", comment: "Settings tooltip")
+        generalHeader.toolTip = NSLocalizedString("How Hippo behaves with files, viewers and comparisons", comment: "Settings tooltip")
+        activityHeader.toolTip = NSLocalizedString("The log of copies, moves and other operations, and how much of it Undo remembers", comment: "Settings tooltip")
+        aboutHeader.toolTip = NSLocalizedString("Version and license", comment: "Settings tooltip")
+        versionLabel.toolTip = NSLocalizedString("The installed version of Hippo", comment: "Settings tooltip")
+        license.toolTip = NSLocalizedString("Hippo is free software under the MIT License; third-party licenses are in THIRD_PARTY_NOTICES.md inside the app", comment: "Settings tooltip")
+        Self.shareTooltips(in: root)
         content.addSubview(root)
 
         NSLayoutConstraint.activate([
@@ -334,6 +355,18 @@ public final class SettingsWindowController: NSWindowController {
             root.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -16),
             license.widthAnchor.constraint(equalToConstant: 470)
         ])
+    }
+
+    /// Every label in a row gets the tooltip of the control it describes,
+    /// so hovering the text explains the setting as well as the control.
+    private static func shareTooltips(in view: NSView) {
+        if let stack = view as? NSStackView, stack.orientation == .horizontal {
+            let tip = stack.arrangedSubviews.first { !($0 is NSTextField && !($0 is NSSearchField) && ($0 as? NSTextField)?.isEditable == false) && $0.toolTip != nil }?.toolTip
+            for case let label as NSTextField in stack.arrangedSubviews where !label.isEditable && label.toolTip == nil {
+                label.toolTip = tip
+            }
+        }
+        view.subviews.forEach { shareTooltips(in: $0) }
     }
 
     private func header(_ title: String) -> NSTextField {

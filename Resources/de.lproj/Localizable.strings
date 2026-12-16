@@ -693,3 +693,16 @@
 "Empty Trash" = "Papierkorb entleeren";
 "Are you sure you want to permanently erase the items in the Trash?" = "Möchtest du die Objekte im Papierkorb wirklich endgültig löschen?";
 "You can't undo this action." = "Dieser Vorgang kann nicht widerrufen werden.";
+"View as Text (⌥⌘Y) opens files:" = "„Als Text anzeigen“ (⌥⌘Y) öffnet Dateien:";
+"Compare Files (⌥⇧⌘C) shows files:" = "„Dateien vergleichen“ (⌥⇧⌘C) zeigt Dateien:";
+"Open the file in a separate text viewer window" = "Die Datei in einem eigenen Textfenster öffnen";
+"Show the file in the preview area under the active pane, which follows the selection" = "Die Datei im Vorschaubereich unter dem aktiven Bereich zeigen, der der Auswahl folgt";
+"Compare the two files in a separate window" = "Die beiden Dateien in einem eigenen Fenster vergleichen";
+"Show one file in each pane's preview area, side by side, with the differences marked" = "Je eine Datei im Vorschaubereich beider Seiten zeigen, nebeneinander, mit markierten Unterschieden";
+"How Hippo looks: colors, language and text" = "Wie Hippo aussieht: Farben, Sprache und Text";
+"How Hippo behaves with files, viewers and comparisons" = "Wie Hippo mit Dateien, Anzeige und Vergleichen umgeht";
+"The log of copies, moves and other operations, and how much of it Undo remembers" = "Das Protokoll der Kopier-, Verschiebe- und anderen Vorgänge, und wie viel davon „Widerrufen“ behält";
+"Version and license" = "Version und Lizenz";
+"The installed version of Hippo" = "Die installierte Version von Hippo";
+"Hippo is free software under the MIT License; third-party licenses are in THIRD_PARTY_NOTICES.md inside the app" = "Hippo ist freie Software unter der MIT-Lizenz; die Lizenzen fremder Software stehen in THIRD_PARTY_NOTICES.md in der App";
+"The app that opens a file when you choose File › Edit (⌘E) or Edit in the right-click menu" = "Die App, die eine Datei öffnet, wenn du Ablage › Bearbeiten (⌘E) oder Bearbeiten im Rechtsklick-Menü wählst";
