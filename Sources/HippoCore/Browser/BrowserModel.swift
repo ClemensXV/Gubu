@@ -68,7 +68,17 @@ public final class BrowserModel {
         self.provider = provider
         self.settingsStore = settingsStore
         self.directory = directory
-        self.settings = settingsStore?.settings(for: directory.path) ?? settings
+        var initial = settingsStore?.settings(for: directory.path) ?? settings
+        // Hidden files are one switch for the whole app, not per folder.
+        if let global = Self.globalShowHidden { initial.showHidden = global }
+        self.settings = initial
+    }
+
+    /// App-wide "show hidden files" switch; nil until it was first set.
+    public static let showHiddenKey = "Hippo.showHidden"
+    public static var globalShowHidden: Bool? {
+        get { UserDefaults.standard.object(forKey: showHiddenKey) as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: showHiddenKey) }
     }
 
     // MARK: - Derived state
@@ -239,7 +249,9 @@ public final class BrowserModel {
 
     /// Applies the settings remembered for the current folder, if any.
     private func applyStoredSettings() {
-        guard let stored = settingsStore?.settings(for: directory.path) else { return }
+        guard var stored = settingsStore?.settings(for: directory.path) else { return }
+        // Folders remember sorting and view, but hidden files stay as they are.
+        stored.showHidden = settings.showHidden
         suppressReload = true
         isApplyingStoredSettings = true
         settings = stored

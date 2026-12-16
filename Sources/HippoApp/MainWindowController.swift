@@ -446,7 +446,7 @@ public final class MainWindowController: NSWindowController {
         if settingsWindowController == nil {
             let controller = SettingsWindowController()
             controller.onShowHiddenChanged = { [weak self] value in
-                self?.allPanes.forEach { $0.model.settings.showHidden = value }
+                self?.setShowHiddenEverywhere(value)
             }
             controller.onFoldersFirstChanged = { [weak self] value in
                 self?.allPanes.forEach { pane in
@@ -1347,8 +1347,26 @@ public final class MainWindowController: NSWindowController {
 
     @objc public func batchRenameSelection(_ sender: Any?) { activePane.performBatchRename() }
 
+    /// One switch for both sides and every tab.
     @objc public func toggleHiddenFiles(_ sender: Any?) {
-        activePane.model.settings.showHidden.toggle()
+        setShowHiddenEverywhere(!activePane.model.settings.showHidden)
+    }
+
+    private func setShowHiddenEverywhere(_ value: Bool) {
+        BrowserModel.globalShowHidden = value
+        allPanes.forEach { $0.model.settings.showHidden = value }
+        if let item = window?.toolbar?.items.first(where: { $0.itemIdentifier.rawValue == "hidden" }) {
+            styleHiddenFilesItem(item)
+        }
+    }
+
+    /// Open eye while hidden files are shown, crossed-out eye while they're hidden.
+    private func styleHiddenFilesItem(_ item: NSToolbarItem) {
+        let showing = activePane.model.settings.showHidden
+        item.image = NSImage(systemSymbolName: showing ? "eye" : "eye.slash", accessibilityDescription: item.label)
+        item.toolTip = showing
+            ? NSLocalizedString("Hidden files are shown. Click to hide them in both panes.", comment: "Toolbar item tooltip")
+            : NSLocalizedString("Hidden files are hidden. Click to show them in both panes.", comment: "Toolbar item tooltip")
     }
 
     @objc public func toggleSinglePane(_ sender: Any?) {
@@ -1544,6 +1562,9 @@ extension MainWindowController: NSMenuItemValidation {
             return activePane.model.isRemote
                 && !otherPane.model.isRemote
                 && !activePane.selectedItems.isEmpty
+        case #selector(toggleHiddenFiles(_:)):
+            menuItem.state = activePane.model.settings.showHidden ? .on : .off
+            return true
         case #selector(viewFile(_:)):
             return ViewerPlacement.current() == .pane || !filesToView.isEmpty
         case #selector(togglePreviewArea(_:)):
@@ -1660,9 +1681,8 @@ extension MainWindowController: NSToolbarDelegate {
         case "hidden":
             item.label = NSLocalizedString("Hidden Files", comment: "Toolbar item label")
             item.paletteLabel = item.label
-            item.toolTip = NSLocalizedString("Show or hide hidden files", comment: "Toolbar item tooltip")
-            item.image = NSImage(systemSymbolName: "eye.slash", accessibilityDescription: item.label)
             item.action = #selector(toggleHiddenFiles(_:))
+            styleHiddenFilesItem(item)
         default:
             return nil
         }

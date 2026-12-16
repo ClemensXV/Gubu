@@ -604,3 +604,5 @@
 "Back to Preview" = "Zurück zur Vorschau";
 "End the comparison and show the normal preview again" = "Vergleich beenden und wieder die normale Vorschau zeigen";
 "%1$d changed · %2$d only left · %3$d only right" = "%1$d geändert · %2$d nur links · %3$d nur rechts";
+"Hidden files are shown. Click to hide them in both panes." = "Versteckte Dateien werden angezeigt. Klicken, um sie in beiden Bereichen auszublenden.";
+"Hidden files are hidden. Click to show them in both panes." = "Versteckte Dateien sind ausgeblendet. Klicken, um sie in beiden Bereichen anzuzeigen.";
