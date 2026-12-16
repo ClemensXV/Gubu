@@ -27,6 +27,9 @@ public final class TextPreviewView: NSView {
     private let plainScroll = NSScrollView()
     private let plainText = PreviewTextView(usingTextLayoutManager: false)
     private let lineNumbers: LineNumberRulerView
+    private var headerLeading: NSLayoutConstraint?
+    private var statusLeading: NSLayoutConstraint?
+    private var baseInset: CGFloat = 12
     private let richScroll = NSScrollView()
     private let richText = NSTextView(usingTextLayoutManager: false)
 
@@ -197,14 +200,19 @@ public final class TextPreviewView: NSView {
         addSubview(header)
         addSubview(statusLabel)
 
-        let inset: CGFloat = isCompact ? 8 : 14
+        let inset: CGFloat = isCompact ? 12 : 16
+        baseInset = inset
+        let headerLeading = header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset)
+        let statusLeading = statusLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset)
+        self.headerLeading = headerLeading
+        self.statusLeading = statusLeading
         var constraints: [NSLayoutConstraint] = [
             header.topAnchor.constraint(equalTo: topAnchor, constant: isCompact ? 4 : 8),
-            header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
+            headerLeading,
             header.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             header.heightAnchor.constraint(greaterThanOrEqualToConstant: 20),
 
-            statusLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
+            statusLeading,
             statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -inset),
             statusLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: isCompact ? -4 : -7)
         ]
@@ -378,11 +386,30 @@ public final class TextPreviewView: NSView {
             .foregroundColor: NSColor.textColor
         ]))
         set(richText, document.isMarkdown ? MarkdownRenderer.render(document.text) : NSAttributedString())
-        lineNumbers.needsDisplay = true
+        lineNumbers.needsDisplay = true; needsLayout = true
         updateVisibility()
     }
 
+    /// Title and status line start where the text starts: after the line
+    /// numbers when they are shown.
+    public override func layout() {
+        super.layout()
+        var leading = baseInset
+        if !plainScroll.isHidden, plainScroll.rulersVisible {
+            leading = max(leading, lineNumbers.ruleThickness + plainText.textContainerInset.width
+                + (plainText.textContainer?.lineFragmentPadding ?? 0))
+        }
+        guard headerLeading?.constant != leading || statusLeading?.constant != leading else { return }
+        // Constraints changed inside a layout pass would wait for the next
+        // one, so apply them right after this pass.
+        DispatchQueue.main.async { [weak self] in
+            self?.headerLeading?.constant = leading
+            self?.statusLeading?.constant = leading
+        }
+    }
+
     private func updateVisibility() {
+        needsLayout = true
         let plain = mode == .text
         plainScroll.isHidden = !plain
         richScroll.isHidden = plain
@@ -393,8 +420,10 @@ public final class TextPreviewView: NSView {
     private func set(_ textView: NSTextView, _ text: NSAttributedString) {
         textView.textStorage?.setAttributedString(text)
         guard let scroll = textView.enclosingScrollView else { return }
-        scroll.contentView.scroll(to: .zero)
-        scroll.reflectScrolledClipView(scroll.contentView)
+        // Scroll to the start of the text. The clip view runs underneath the
+        // line numbers, so its own origin (0, 0) would hide the first
+        // characters of every line behind them.
+        textView.scroll(.zero)
     }
 
     private func applyWrap() {
@@ -413,7 +442,7 @@ public final class TextPreviewView: NSView {
             container.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
             plainText.sizeToFit()
         }
-        lineNumbers.needsDisplay = true
+        lineNumbers.needsDisplay = true; needsLayout = true
     }
 
     static func status(for document: TextPreview.Document) -> String {
@@ -516,7 +545,7 @@ public final class TextPreviewView: NSView {
         plainText.lineTints = tints
         lineNumbers.customNumbers = numbers
         set(plainText, text)
-        lineNumbers.needsDisplay = true
+        lineNumbers.needsDisplay = true; needsLayout = true
         plainText.needsDisplay = true
 
         let summary = side.summary
