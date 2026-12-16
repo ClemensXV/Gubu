@@ -1278,15 +1278,25 @@ public final class MainWindowController: NSWindowController {
 
     // MARK: - Clipboard
 
+    // The Edit menu targets this controller directly, so text fields (the
+    // path field, search, rename, other windows) would never see ⌘X/⌘C/⌘V.
+    // When text is being edited, hand the command to the text view instead.
+    private var editingTextView: NSTextView? {
+        NSApp.keyWindow?.firstResponder as? NSTextView
+    }
+
     @objc public func cut(_ sender: Any?) {
+        if let text = editingTextView { text.cut(sender); return }
         activePane.cut(sender)
     }
 
     @objc public func copy(_ sender: Any?) {
+        if let text = editingTextView { text.copy(sender); return }
         activePane.copy(sender)
     }
 
     @objc public func paste(_ sender: Any?) {
+        if let text = editingTextView { text.paste(sender); return }
         activePane.paste(sender)
     }
 
@@ -1374,6 +1384,8 @@ extension MainWindowController: NSMenuItemValidation {
         case #selector(redo(_:)):
             menuItem.title = history.redoTitle
             return history.canRedo
+        case #selector(cut(_:)), #selector(copy(_:)), #selector(paste(_:)) where editingTextView != nil:
+            return editingTextView?.validateUserInterfaceItem(menuItem) ?? false
         case #selector(cut(_:)), #selector(copy(_:)):
             return !activePane.model.isRemote
                 && !activePane.model.isArchive
