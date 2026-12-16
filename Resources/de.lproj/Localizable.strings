@@ -655,3 +655,4 @@
 "Add" = "Hinzufügen";
 "Show all items tagged “%@”" = "Alle Objekte mit dem Tag „%@“ zeigen";
 "No items are tagged “%@”." = "Keine Objekte haben das Tag „%@“.";
+"%@ file" = "%@-Datei";

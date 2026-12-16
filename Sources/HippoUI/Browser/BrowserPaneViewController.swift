@@ -223,7 +223,24 @@ public final class BrowserPaneViewController: NSViewController {
     private func fitColumnsToPane() {
         let available = scrollView.contentView.bounds.width
         guard available > 0, let name = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier("name")) else { return }
-        let overflow = tableView.frame.width - available
+        // In search results, give Name a usable width back from Path, which
+        // shortens the middle of long paths anyway.
+        if let path = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier("path")), !path.isHidden {
+            let wanted: CGFloat = 220
+            if name.width < wanted, path.width > 160 {
+                let moved = min(wanted - name.width, path.width - 160)
+                path.width -= moved
+                name.width += moved
+            }
+        }
+        var overflow = tableView.frame.width - available
+        guard overflow > 1 else { return }
+        // The Path column gives way first, then Name.
+        if let path = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier("path")), !path.isHidden {
+            let newWidth = max(140, path.width - overflow)
+            overflow -= path.width - newWidth
+            path.width = newWidth
+        }
         guard overflow > 1 else { return }
         name.width = max(name.minWidth, max(120, name.width - overflow))
     }
@@ -518,6 +535,16 @@ public final class BrowserPaneViewController: NSViewController {
         menu.insertItem(extractItem, at: 8)
         menu.insertItem(TagsMenu.makeItem(), at: 9)
         return menu
+    }
+
+    /// Formatted names wrap unless told otherwise; keep them on one line and
+    /// shorten the middle, so the end (extension, tags, Git badge) stays visible.
+    static func singleLine(_ text: NSAttributedString) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: text)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingMiddle
+        result.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: result.length))
+        return result
     }
 
     /// Finder-style colored dots for a file's tags (overlapping a little,
@@ -2824,7 +2851,7 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
                         attributes: [.font: nameFont, .foregroundColor: nameColor]
                     )
                     text.append(Self.tagDots(item.tags, size: listSmallSize))
-                    textField.attributedStringValue = text
+                    textField.attributedStringValue = Self.singleLine(text)
                     cell.toolTip = item.name + " — " + item.tags.map(\.name).joined(separator: ", ")
                 } else if let (status, badge) = gitBadge {
                     let text = NSMutableAttributedString(
@@ -2842,7 +2869,7 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
                             .foregroundColor: gitBadgeColor(for: status)
                         ]
                     ))
-                    textField.attributedStringValue = text
+                    textField.attributedStringValue = Self.singleLine(text)
                     cell.toolTip = "\(item.name) — \(status.summary)"
                 } else {
                     textField.stringValue = item.name
@@ -2893,6 +2920,10 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
         let textField = NSTextField(labelWithString: "")
         textField.translatesAutoresizingMaskIntoConstraints = false
         textField.lineBreakMode = .byTruncatingMiddle
+        textField.usesSingleLineMode = true
+        textField.maximumNumberOfLines = 1
+        textField.cell?.wraps = false
+        textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textField.font = .systemFont(ofSize: NSFont.systemFontSize)
         cell.addSubview(textField)
         cell.textField = textField

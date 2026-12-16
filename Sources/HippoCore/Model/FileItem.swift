@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// Immutable snapshot of a filesystem entry.
 ///
@@ -70,7 +71,16 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         }
         if isSymlink { return NSLocalizedString("Alias", comment: "File kind") }
         guard let id = contentTypeIdentifier else { return NSLocalizedString("Document", comment: "File kind") }
-        return FileItem.kindLabels[id] ?? id
+        if let label = FileItem.kindLabels[id] { return label }
+        // Anything else: the system's name for the type ("STL 3D model"),
+        // or "STL file" for types the system only knows as dynamic ids.
+        if let type = UTType(id), !id.hasPrefix("dyn."), let description = type.localizedDescription, !description.isEmpty {
+            return description
+        }
+        let ext = url.pathExtension
+        return ext.isEmpty
+            ? NSLocalizedString("Document", comment: "File kind")
+            : String(format: NSLocalizedString("%@ file", comment: "File kind for an unknown type; %@ is the extension in capitals"), ext.uppercased())
     }
 
     private static let kindLabels: [String: String] = [
