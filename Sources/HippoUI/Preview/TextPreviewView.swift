@@ -229,6 +229,9 @@ public final class TextPreviewView: NSView {
         statusLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.lineBreakMode = .byTruncatingTail
+        // Long text (the treemap shows names on hover) truncates instead of
+        // widening the preview, the panes and the window.
+        statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
 
         for (scroll, text) in [(plainScroll, plainText), (richScroll, richText)] {

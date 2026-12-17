@@ -29,6 +29,8 @@ final class TreemapView: NSView {
     var onClick: ((SizeTree) -> Void)?
     /// The item last clicked, outlined in the accent color.
     private var clicked: SizeTree?
+    /// A single click waiting to see whether it becomes a double-click.
+    private var pendingClick: DispatchWorkItem?
 
     override var isFlipped: Bool { true }
 
@@ -88,6 +90,8 @@ final class TreemapView: NSView {
         tiles = []
         hovered = nil
         clicked = nil
+        pendingClick?.cancel()
+        pendingClick = nil
         if let current { add(current.children, in: bounds.insetBy(dx: 1, dy: 1), depth: 0, hue: nil) }
         needsDisplay = true
     }
@@ -215,14 +219,26 @@ final class TreemapView: NSView {
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if event.clickCount == 1 {
-            // One click: show that item in the other pane.
-            if let found = tile(at: point) {
-                clicked = found.node
-                needsDisplay = true
-                onClick?(found.node)
+            // One click shows that item in the other pane, but only once it
+            // is clear no second click follows: a double-click must not do it too.
+            pendingClick?.cancel()
+            pendingClick = nil
+            guard let found = tile(at: point) else { return }
+            clicked = found.node
+            needsDisplay = true
+            let node = found.node
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.pendingClick = nil
+                self.onClick?(node)
             }
+            pendingClick = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)
             return
         }
+        // Second click of a double-click: drop the pending single click.
+        pendingClick?.cancel()
+        pendingClick = nil
         guard event.clickCount == 2 else { return }
         // A double-click zooms one level in: into the outermost folder under the mouse.
         let candidates = tiles.filter { $0.rect.contains(point) && $0.node.isDirectory && !$0.node.children.isEmpty }
