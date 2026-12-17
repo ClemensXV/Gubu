@@ -2348,6 +2348,18 @@ public final class BrowserPaneViewController: NSViewController {
         for (url, policy) in answers {
             policies[url] = policy
         }
+        // Merging folders: ask once what happens to files found on both sides.
+        var mergeFiles: MergeFilePolicy = .keepNewer
+        let merged = answers.filter { $0.value == .merge }.map(\.key)
+        if !merged.isEmpty {
+            let shared = merged.flatMap {
+                FileTransfer.mergeFileConflicts(source: $0, target: destination.appendingPathComponent($0.lastPathComponent))
+            }
+            if !shared.isEmpty {
+                guard let choice = askMergeFilePolicy(shared) else { return }
+                mergeFiles = choice
+            }
+        }
 
         let operationKind: FileOperationRecord.Kind = kind == .copy ? .copy : .move
         let activityTitle = FileOperationRecord(
@@ -2378,6 +2390,7 @@ public final class BrowserPaneViewController: NSViewController {
                 kind: kind,
                 policy: .replace,
                 policies: policies,
+                mergeFiles: mergeFiles,
                 isCancelled: { token.isCancelled },
                 progress: { value in
                     Task { @MainActor [weak self] in
@@ -2487,34 +2500,59 @@ public final class BrowserPaneViewController: NSViewController {
             alert.informativeText = conflicts.count == 1
                 ? NSLocalizedString("Choose how to handle the existing item.", comment: "Conflict alert text")
                 : String(format: NSLocalizedString("Conflict %1$ld of %2$ld.", comment: "Conflict alert text"), index + 1, conflicts.count)
+            // Two folders can also be merged; that is then the first choice.
+            let canMerge = FileTransfer.canMerge(source, into: destination)
+            if canMerge {
+                alert.informativeText += " " + NSLocalizedString("Merge puts the contents of both folders together, at every depth.", comment: "Conflict alert text for folders")
+                alert.addButton(withTitle: NSLocalizedString("Merge", comment: "Conflict alert button"))
+            }
             alert.addButton(withTitle: NSLocalizedString("Keep Both", comment: "Conflict alert button"))
             alert.addButton(withTitle: NSLocalizedString("Replace", comment: "Conflict alert button"))
             alert.addButton(withTitle: NSLocalizedString("Skip", comment: "Conflict alert button"))
             alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+            let choices: [TransferConflictPolicy] = (canMerge ? [.merge] : []) + [.keepBoth, .replace, .skip]
 
             if conflicts.count > 1 {
                 alert.showsSuppressionButton = true
                 alert.suppressionButton?.title = NSLocalizedString("Apply to all remaining conflicts", comment: "Conflict alert checkbox")
             }
 
-            let response = alert.runModal()
-            let policy: TransferConflictPolicy
-            switch response {
-            case .alertFirstButtonReturn: policy = .keepBoth
-            case .alertSecondButtonReturn: policy = .replace
-            case .alertThirdButtonReturn: policy = .skip
-            default: return nil
-            }
+            let response = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            guard response >= 0, response < choices.count else { return nil }
+            let policy = choices[response]
 
             if alert.suppressionButton?.state == .on {
+                // Merge only fits folder pairs; other items fall back to Replace.
                 for remaining in conflicts[index...] {
-                    answers[remaining] = policy
+                    answers[remaining] = policy == .merge && !FileTransfer.canMerge(remaining, into: destination) ? .replace : policy
                 }
                 return answers
             }
             answers[source] = policy
         }
         return answers
+    }
+
+    /// Asked once per merge: what to do with files that exist in both folders.
+    private func askMergeFilePolicy(_ shared: [URL]) -> MergeFilePolicy? {
+        let alert = NSAlert()
+        alert.messageText = shared.count == 1
+            ? String(format: NSLocalizedString("“%@” exists in both folders.", comment: "Merge alert title; file name"), shared[0].lastPathComponent)
+            : String(format: NSLocalizedString("%ld files exist in both folders.", comment: "Merge alert title; count"), shared.count)
+        let names = shared.prefix(5).map { "• " + $0.lastPathComponent }.joined(separator: "\n")
+        alert.informativeText = names + (shared.count > 5 ? "\n…" : "") + "\n\n"
+            + NSLocalizedString("Keep Newer keeps whichever version was changed last.", comment: "Merge alert text")
+        let choices: [(String, MergeFilePolicy)] = [
+            (NSLocalizedString("Keep Newer", comment: "Merge alert button"), .keepNewer),
+            (NSLocalizedString("Replace All", comment: "Merge alert button"), .replace),
+            (NSLocalizedString("Keep Both", comment: "Conflict alert button"), .keepBoth),
+            (NSLocalizedString("Skip", comment: "Conflict alert button"), .skip)
+        ]
+        for (title, _) in choices { alert.addButton(withTitle: title) }
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        let response = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        guard response >= 0, response < choices.count else { return nil }
+        return choices[response].1
     }
 
     // MARK: - Clipboard

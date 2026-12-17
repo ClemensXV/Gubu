@@ -815,3 +815,10 @@
 "Some downloads could not be removed" = "Einige Downloads konnten nicht entfernt werden";
 "Download the selected iCloud or OneDrive items to this Mac" = "Die ausgewählten iCloud- oder OneDrive-Objekte auf diesen Mac laden";
 "Free space on this Mac: the items stay in the cloud and download again when opened" = "Speicherplatz auf diesem Mac freigeben: Die Objekte bleiben in der Cloud und werden beim Öffnen wieder geladen";
+"Merge" = "Zusammenführen";
+"Merge puts the contents of both folders together, at every depth." = "Zusammenführen legt den Inhalt beider Ordner zusammen, in jeder Tiefe.";
+"“%@” exists in both folders." = "„%@“ gibt es in beiden Ordnern.";
+"%ld files exist in both folders." = "%ld Dateien gibt es in beiden Ordnern.";
+"Keep Newer keeps whichever version was changed last." = "„Neuere behalten“ behält jeweils die zuletzt geänderte Version.";
+"Keep Newer" = "Neuere behalten";
+"Replace All" = "Alle ersetzen";

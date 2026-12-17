@@ -57,6 +57,18 @@ public struct TransferExecutor: Sendable {
             session.report(force: true)
         }
 
+        // After a merging move, the source folders are empty shells: remove
+        // them, deepest first. Anything left inside (skipped files) keeps
+        // its folder.
+        if kind == .move, !session.outcome.cancelled {
+            for folder in plan.mergedFolders.sorted(by: { $0.path.count > $1.path.count }) {
+                let manager = FileManager.default
+                let left = (try? manager.contentsOfDirectory(atPath: folder.path)) ?? []
+                if left.allSatisfy({ $0 == ".DS_Store" }) {
+                    try? manager.removeItem(at: folder)
+                }
+            }
+        }
         session.outcome.skipped = plan.skipped
         session.outcome.cancelled = session.outcome.cancelled || isCancelled()
         session.report(force: true, finished: true)

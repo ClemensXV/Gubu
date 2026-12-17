@@ -11,6 +11,18 @@ public enum TransferConflictPolicy: Sendable {
     case replace
     case skip
     case keepBoth
+    /// Folders only: put the contents together, at every depth. Files found
+    /// on both sides follow the batch's `MergeFilePolicy`.
+    case merge
+}
+
+/// What a merge does with a file that exists in both folders.
+public enum MergeFilePolicy: Sendable {
+    /// The more recently modified one stays (Finder's merge).
+    case keepNewer
+    case replace
+    case keepBoth
+    case skip
 }
 
 /// Result of a batch transfer.
@@ -46,10 +58,14 @@ public struct FileTransfer: Sendable {
         kind: TransferKind,
         policy: TransferConflictPolicy,
         policies: [URL: TransferConflictPolicy] = [:],
+        mergeFiles: MergeFilePolicy = .keepNewer,
         isCancelled: @escaping @Sendable () -> Bool = { false },
         progress: @escaping @Sendable (TransferProgress) -> Void = { _ in }
     ) async -> TransferOutcome {
-        let plan = plan(sources, to: destination, kind: kind, policy: policy, policies: policies)
+        let plan = TransferPlanner().plan(
+            sources: sources, to: destination, kind: kind,
+            policy: policy, policies: policies, mergeFiles: mergeFiles
+        )
         return await Task.detached(priority: .userInitiated) {
             TransferExecutor().execute(plan, kind: kind, isCancelled: isCancelled, progress: progress)
         }.value
@@ -92,6 +108,34 @@ public struct FileTransfer: Sendable {
     }
 
     /// Returns the subset of `sources` whose name already exists in `destination`.
+    /// Files that exist at the same place in both folders, at any depth:
+    /// the ones a merge has to decide about.
+    public static func mergeFileConflicts(source: URL, target: URL) -> [URL] {
+        let manager = FileManager.default
+        var result: [URL] = []
+        let children = (try? manager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)) ?? []
+        for child in children where child.lastPathComponent != ".DS_Store" {
+            let other = target.appendingPathComponent(child.lastPathComponent)
+            var sourceIsDir: ObjCBool = false, targetIsDir: ObjCBool = false
+            manager.fileExists(atPath: child.path, isDirectory: &sourceIsDir)
+            guard manager.fileExists(atPath: other.path, isDirectory: &targetIsDir) else { continue }
+            if sourceIsDir.boolValue, targetIsDir.boolValue {
+                result += mergeFileConflicts(source: child, target: other)
+            } else {
+                result.append(child)
+            }
+        }
+        return result
+    }
+
+    /// True when both are folders, so they can be merged.
+    public static func canMerge(_ source: URL, into destination: URL) -> Bool {
+        var a: ObjCBool = false, b: ObjCBool = false
+        let target = destination.appendingPathComponent(source.lastPathComponent)
+        return FileManager.default.fileExists(atPath: source.path, isDirectory: &a) && a.boolValue
+            && FileManager.default.fileExists(atPath: target.path, isDirectory: &b) && b.boolValue
+    }
+
     public static func conflicts(for sources: [URL], in destination: URL) -> [URL] {
         sources.filter { source in
             FileManager.default.fileExists(

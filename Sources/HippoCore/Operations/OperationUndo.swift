@@ -57,6 +57,9 @@ public struct OperationUndo: Sendable {
         if FileManager.default.fileExists(atPath: target.path) {
             throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: target.path])
         }
+        // A merging move removes the emptied source folders; undoing it
+        // puts the items back, so their folders come back first.
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: source, to: target)
     }
 

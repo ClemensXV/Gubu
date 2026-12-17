@@ -2011,6 +2011,44 @@ do {
     check(!CloudFiles.isCloudOnly(URL(fileURLWithPath: "/tmp")), "a local folder is not cloud-only")
 }
 
+// MARK: - Merging folders
+
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-merge-\(UUID().uuidString)")
+    let fm = FileManager.default
+    func write(_ path: String, _ text: String, age: TimeInterval = 0) {
+        let url = root.appendingPathComponent(path)
+        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? text.write(to: url, atomically: true, encoding: .utf8)
+        try? fm.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: url.path)
+    }
+    func read(_ path: String) -> String? { try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) }
+    defer { try? fm.removeItem(at: root) }
+    // Source "A" and target "dst/A" share a file four levels down.
+    write("src/A/only-src.txt", "s")
+    write("src/A/b/c/d/deep.txt", "new", age: 0)
+    write("src/A/b/c/d/new-here.txt", "n")
+    write("dst/A/only-dst.txt", "d")
+    write("dst/A/b/c/d/deep.txt", "old", age: 3600)
+    let source = root.appendingPathComponent("src/A"), dst = root.appendingPathComponent("dst")
+    let conflicts = FileTransfer.mergeFileConflicts(source: source, target: dst.appendingPathComponent("A"))
+    check(conflicts.map(\.lastPathComponent) == ["deep.txt"], "a merge finds the files that exist on both sides, at any depth")
+    let plan = TransferPlanner().plan(sources: [source], to: dst, kind: .copy, policy: .merge, mergeFiles: .keepNewer)
+    check(plan.conflicts == [source] && plan.mergedFolders.count == 4, "a merge goes into every shared folder")
+    let outcome = await FileTransfer().transfer([source], to: dst, kind: .copy, policy: .merge, mergeFiles: .keepNewer)
+    check(outcome.failures.isEmpty, "a merging copy succeeds")
+    check(read("dst/A/only-dst.txt") == "d" && read("dst/A/only-src.txt") == "s", "a merge keeps what only one side has")
+    check(read("dst/A/b/c/d/deep.txt") == "new" && read("dst/A/b/c/d/new-here.txt") == "n", "a merge keeps the newer file deep inside")
+    write("src/A/b/c/d/deep.txt", "older", age: 7200)
+    _ = await FileTransfer().transfer([source], to: dst, kind: .copy, policy: .merge, mergeFiles: .keepNewer)
+    check(read("dst/A/b/c/d/deep.txt") == "new", "keep newer does not overwrite with an older file")
+    _ = await FileTransfer().transfer([source], to: dst, kind: .copy, policy: .merge, mergeFiles: .keepBoth)
+    check(read("dst/A/b/c/d/deep copy.txt") == "older", "a merge can keep both versions of a file")
+    let moved = await FileTransfer().transfer([source], to: dst, kind: .move, policy: .merge, mergeFiles: .replace)
+    check(moved.failures.isEmpty && !fm.fileExists(atPath: source.path), "a merging move leaves no empty source folders")
+    check(read("dst/A/b/c/d/deep.txt") == "older", "a merging move can replace files")
+}
+
 // MARK: - Summary
 
 print("")

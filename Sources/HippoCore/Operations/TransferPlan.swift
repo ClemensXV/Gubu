@@ -37,6 +37,9 @@ public struct TransferPlan: Sendable {
     public var skipped: [URL] = []
     public var conflicts: [URL] = []
     public var totalBytes: Int64 = 0
+    /// Source folders whose contents were merged item by item. After a move
+    /// they are removed once empty.
+    public var mergedFolders: [URL] = []
 
     public init() {}
 
@@ -53,48 +56,83 @@ public struct TransferPlanner: Sendable {
         to destination: URL,
         kind: TransferKind,
         policy: TransferConflictPolicy,
-        policies: [URL: TransferConflictPolicy] = [:]
+        policies: [URL: TransferConflictPolicy] = [:],
+        mergeFiles: MergeFilePolicy = .keepNewer
     ) -> TransferPlan {
         var plan = TransferPlan()
-        let manager = FileManager.default
-
         for source in sources {
-            var target = destination.appendingPathComponent(source.lastPathComponent)
-            let exists = manager.fileExists(atPath: target.path)
-            let effective = policies[source] ?? policy
+            add(source, to: destination, policy: policies[source] ?? policy, mergeFiles: mergeFiles, into: &plan, topLevel: true)
+        }
+        return plan
+    }
 
-            if exists {
-                plan.conflicts.append(source)
-                switch effective {
-                case .skip:
-                    plan.skipped.append(source)
-                    continue
-                case .keepBoth:
-                    target = FileTransfer.uniqueDestination(for: target)
-                case .replace:
-                    break
+    private func add(
+        _ source: URL,
+        to destination: URL,
+        policy effective: TransferConflictPolicy,
+        mergeFiles: MergeFilePolicy,
+        into plan: inout TransferPlan,
+        topLevel: Bool
+    ) {
+        let manager = FileManager.default
+        var target = destination.appendingPathComponent(source.lastPathComponent)
+        let exists = manager.fileExists(atPath: target.path)
+
+        if exists {
+            if topLevel { plan.conflicts.append(source) }
+            var policy = effective
+            if policy == .merge {
+                if FileTransfer.canMerge(source, into: destination) {
+                    // Both are folders: go inside and treat every child on its own.
+                    plan.mergedFolders.append(source)
+                    let children = (try? manager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)) ?? []
+                    for child in children where child.lastPathComponent != ".DS_Store" {
+                        add(child, to: target, policy: .merge, mergeFiles: mergeFiles, into: &plan, topLevel: false)
+                    }
+                    return
+                }
+                // A file on one side: the merge's file rule decides.
+                switch mergeFiles {
+                case .replace: policy = .replace
+                case .keepBoth: policy = .keepBoth
+                case .skip: policy = .skip
+                case .keepNewer: policy = Self.isNewer(source, than: target) ? .replace : .skip
                 }
             }
-
-            let isLink = (try? source.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink ?? false
-            var isDirectory: ObjCBool = false
-            manager.fileExists(atPath: source.path, isDirectory: &isDirectory)
-            let size = Self.byteSize(of: source, isSymbolicLink: isLink)
-
-            plan.entries.append(
-                PlannedTransfer(
-                    source: source,
-                    target: target,
-                    isDirectory: isDirectory.boolValue && !isLink,
-                    isSymbolicLink: isLink,
-                    size: size,
-                    hadConflict: exists
-                )
-            )
-            plan.totalBytes += size
+            switch policy {
+            case .skip:
+                plan.skipped.append(source)
+                return
+            case .keepBoth:
+                target = FileTransfer.uniqueDestination(for: target)
+            case .replace, .merge:
+                break
+            }
         }
 
-        return plan
+        let isLink = (try? source.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink ?? false
+        var isDirectory: ObjCBool = false
+        manager.fileExists(atPath: source.path, isDirectory: &isDirectory)
+        let size = Self.byteSize(of: source, isSymbolicLink: isLink)
+
+        plan.entries.append(
+            PlannedTransfer(
+                source: source,
+                target: target,
+                isDirectory: isDirectory.boolValue && !isLink,
+                isSymbolicLink: isLink,
+                size: size,
+                hadConflict: exists
+            )
+        )
+        plan.totalBytes += size
+    }
+
+    private static func isNewer(_ source: URL, than target: URL) -> Bool {
+        let key: Set<URLResourceKey> = [.contentModificationDateKey]
+        let a = (try? source.resourceValues(forKeys: key))?.contentModificationDate ?? .distantPast
+        let b = (try? target.resourceValues(forKeys: key))?.contentModificationDate ?? .distantPast
+        return a > b
     }
 
     private static func byteSize(of url: URL, isSymbolicLink: Bool) -> Int64 {
