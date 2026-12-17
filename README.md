@@ -164,9 +164,11 @@ into the pane's current folder. A folder can't be dropped into itself.
 - Terminals next to the preview: Add Terminal in the toolbar (right-click to
   pick the left or right side), the terminal symbol in the preview header,
   the + in the bottom tab row, or ⌃\`. Each opens your login shell in the
-  pane's folder as a tab beside "Preview"; switch between them, close any of
-  them, and drag a terminal to the other side's bottom area. It keeps
-  running there.
+  pane's folder as a tab to the right of "Preview", which always stays first.
+  The status-bar button (⇧⌘P) opens and closes the whole bottom area;
+  terminals keep running while it is closed. Close a terminal with its X,
+  drag it to the other side's bottom area, or drop files and folders on it
+  to type in their paths.
 - Text files with line numbers, wrap on/off, and a word/line/character count.
   Markdown is rendered.
 - Images (JPEG, PNG, HEIC, GIF, TIFF, WebP, RAW, …) scaled to fit, with

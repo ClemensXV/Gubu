@@ -935,3 +935,5 @@
 "Add Terminal on the Right" = "Terminal rechts hinzufügen";
 "Add a terminal below the active pane. Right-click to choose the side." = "Ein Terminal unter dem aktiven Pane hinzufügen. Rechtsklick, um die Seite zu wählen.";
 "Open a terminal in the active folder, as a tab at the bottom of the active pane" = "Ein Terminal im aktiven Ordner öffnen, als Tab unten im aktiven Pane";
+"Close Bottom Area" = "Unteren Bereich schließen";
+"Hide the bottom area. Terminals keep running." = "Den unteren Bereich ausblenden. Terminals laufen weiter.";

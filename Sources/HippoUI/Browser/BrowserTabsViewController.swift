@@ -31,8 +31,9 @@ public final class BrowserTabsViewController: NSViewController {
     /// bar, index in that bar, position in this bar.
     public var onDropTerminal: ((String, Int, Int) -> Void)?
     public var bottomBarIdentifier: String { bottomBar.barIdentifier }
-    /// The bottom area shows the preview, a terminal, or both as tabs.
-    public var isBottomAreaVisible: Bool { isPreviewVisible || !terminals.isEmpty }
+    /// The bottom area is open: Preview, always the first tab, and the
+    /// terminals to its right. Terminals keep running while it is closed.
+    public var isBottomAreaVisible: Bool { isPreviewVisible }
     /// Asks the window to open the previewed file in a viewer window.
     public var onOpenPreviewInWindow: ((URL) -> Void)?
     /// While comparing: open the comparison window, end the comparison on
@@ -188,8 +189,8 @@ public final class BrowserTabsViewController: NSViewController {
         ))
         preview.addHeaderButton(preview.makeHeaderButton(
             symbol: "xmark",
-            label: NSLocalizedString("Close Preview", comment: "Preview area button"),
-            tip: NSLocalizedString("Hide the preview area", comment: "Preview area tooltip"),
+            label: NSLocalizedString("Close Bottom Area", comment: "Preview area button"),
+            tip: NSLocalizedString("Hide the bottom area. Terminals keep running.", comment: "Preview area tooltip"),
             target: self,
             action: #selector(closePreview(_:))
         ))
@@ -565,11 +566,19 @@ public final class BrowserTabsViewController: NSViewController {
         let wasVisible = isBottomAreaVisible
         isPreviewVisible = visible
         panes.forEach { $0.setPreviewButtonState(visible) }
-        // Asking for the preview shows it, also over a terminal tab.
-        if visible { selectedTerminal = nil }
         refreshBottomArea(wasVisible: wasVisible)
         savePreviewState()
         if visible { updatePreview(force: true) }
+        if visible, let terminal = selectedTerminal { view.window?.makeFirstResponder(terminal.view) }
+    }
+
+    /// Opens the bottom area with the Preview tab in front.
+    public func showPreviewTab() {
+        setPreviewVisible(true)
+        guard selectedTerminal != nil else { return }
+        selectedTerminal = nil
+        refreshBottomArea(wasVisible: true)
+        updatePreview(force: true)
     }
 
     private func setUpBottomArea() {
@@ -586,6 +595,7 @@ public final class BrowserTabsViewController: NSViewController {
         preview.isHidden = true
         bottomBar.isHidden = true
         bottomBar.alwaysShowsCloseButtons = true
+        bottomBar.firstTabIsPinned = true
         bottomBar.acceptsFileDrops = false
         bottomBar.tabHint = NSLocalizedString("Drag a terminal to the other side's bottom area to move it there", comment: "Bottom area tab tooltip")
         bottomBar.setNewButtonToolTip(NSLocalizedString("Add a terminal", comment: "Bottom area + tooltip"))
@@ -605,18 +615,15 @@ public final class BrowserTabsViewController: NSViewController {
         guard isViewLoaded else { return }
         defer { onPreviewLayoutChanged?() }
         if let selected = selectedTerminal, !terminals.contains(where: { $0 === selected }) { selectedTerminal = nil }
-        if selectedTerminal == nil, !isPreviewVisible { selectedTerminal = terminals.first }
         let visible = isBottomAreaVisible
         if !visible, wasVisible, bottomArea.frame.height >= 80 { previewHeight = bottomArea.frame.height }
         bottomArea.isHidden = !visible
-        let showsBar = !terminals.isEmpty
-        bottomBar.isHidden = !showsBar
+        bottomBar.isHidden = false
         bottomArea.needsLayout = true
-        preview.isHidden = !(isPreviewVisible && selectedTerminal == nil)
+        preview.isHidden = selectedTerminal != nil
         for terminal in terminals { terminal.view.isHidden = terminal !== selectedTerminal }
-        var titles = isPreviewVisible ? [NSLocalizedString("Preview", comment: "Bottom area tab")] : []
-        titles += terminals.map(\.title)
-        let offset = isPreviewVisible ? 1 : 0
+        let titles = [NSLocalizedString("Preview", comment: "Bottom area tab")] + terminals.map(\.title)
+        let offset = 1
         let selectedIndex = selectedTerminal.flatMap { selected in terminals.firstIndex { $0 === selected } }
         bottomBar.update(titles: titles, activeIndex: selectedIndex.map { $0 + offset } ?? 0)
         bottomBar.setActive(activePane.isActivePane)
@@ -656,11 +663,15 @@ public final class BrowserTabsViewController: NSViewController {
             guard let self else { return }
             self.refreshBottomArea(wasVisible: self.isBottomAreaVisible)
         }
-        let offset = isPreviewVisible ? 1 : 0
+        let offset = 1
         let index = barPosition.map { min(max($0 - offset, 0), terminals.count) } ?? terminals.count
         terminals.insert(session, at: index)
         selectedTerminal = session
-        refreshBottomArea(wasVisible: wasVisible)
+        if isPreviewVisible {
+            refreshBottomArea(wasVisible: wasVisible)
+        } else {
+            setPreviewVisible(true)
+        }
         onActivate?()
         DispatchQueue.main.async { [weak self, weak session] in
             guard let session else { return }
@@ -671,7 +682,7 @@ public final class BrowserTabsViewController: NSViewController {
     /// Takes the terminal at a position of the bottom tab row out of this
     /// side, still running, to move it to the other side.
     public func detachTerminal(atBarIndex index: Int) -> TerminalSession? {
-        let offset = isPreviewVisible ? 1 : 0
+        let offset = 1
         guard index >= offset, terminals.indices.contains(index - offset) else { return nil }
         let session = terminals[index - offset]
         removeTerminal(session, terminate: false)
@@ -687,17 +698,16 @@ public final class BrowserTabsViewController: NSViewController {
         session.view.removeFromSuperview()
         terminals.remove(at: index)
         if selectedTerminal === session {
-            // The neighbour takes its place, or the preview.
-            selectedTerminal = terminals.isEmpty ? nil : terminals[min(index, terminals.count - 1)]
-            if isPreviewVisible, index == 0 { selectedTerminal = nil }
+            // The tab to its left takes its place: a terminal or the preview.
+            selectedTerminal = index > 0 ? terminals[index - 1] : nil
         }
         refreshBottomArea(wasVisible: wasVisible)
         if selectedTerminal == nil { updatePreview(force: true) }
     }
 
     private func selectBottomTab(_ index: Int) {
-        let offset = isPreviewVisible ? 1 : 0
-        if isPreviewVisible, index == 0 {
+        let offset = 1
+        if index == 0 {
             selectedTerminal = nil
             refreshBottomArea(wasVisible: isBottomAreaVisible)
             updatePreview(force: true)
@@ -711,18 +721,14 @@ public final class BrowserTabsViewController: NSViewController {
     }
 
     private func closeBottomTab(_ index: Int) {
-        if isPreviewVisible, index == 0 {
-            setPreviewVisible(false)
-            return
-        }
-        let offset = isPreviewVisible ? 1 : 0
+        let offset = 1
         guard terminals.indices.contains(index - offset) else { return }
         removeTerminal(terminals[index - offset], terminate: true)
     }
 
     /// Reorders terminals; the preview stays first.
     private func moveBottomTab(from: Int, to: Int) {
-        let offset = isPreviewVisible ? 1 : 0
+        let offset = 1
         guard from >= offset, terminals.indices.contains(from - offset) else { return }
         let session = terminals.remove(at: from - offset)
         var destination = (to > from ? to - 1 : to) - offset
@@ -817,7 +823,7 @@ public final class BrowserTabsViewController: NSViewController {
     public var isComparing: Bool { preview.comparison != nil }
 
     public func showComparison(_ side: TextPreviewView.ComparisonSide) {
-        setPreviewVisible(true)
+        showPreviewTab()
         preview.showComparison(side)
     }
 

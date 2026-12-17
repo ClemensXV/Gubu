@@ -855,7 +855,7 @@ public final class MainWindowController: NSWindowController {
 
     @objc func viewFile(_ sender: Any?) {
         if ViewerPlacement.current() == .pane {
-            activeTabs.setPreviewVisible(true)
+            activeTabs.showPreviewTab()
             return
         }
         let files = filesToView

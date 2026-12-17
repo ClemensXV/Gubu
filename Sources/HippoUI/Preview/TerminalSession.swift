@@ -18,7 +18,7 @@ public final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
     public init(directory: URL) {
         self.directory = directory
         self.title = Self.folderTitle(directory)
-        view = LocalProcessTerminalView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        view = DroppableTerminalView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
         super.init()
         view.processDelegate = self
         view.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -50,8 +50,12 @@ public final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
 
     /// Types a `cd` to the folder into the shell.
     public func changeDirectory(to url: URL) {
-        let quoted = "'" + url.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        view.send(txt: "cd \(quoted)\r")
+        view.send(txt: "cd \(Self.shellQuoted(url.path))\r")
+    }
+
+    /// A path in single quotes, safe to type into the shell.
+    nonisolated static func shellQuoted(_ path: String) -> String {
+        "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// Ends the shell when its tab is closed.
@@ -99,5 +103,42 @@ public final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
         MainActor.assumeIsolated {
             onExit?(self)
         }
+    }
+}
+
+
+/// Files and folders dropped on a terminal are typed in as quoted paths,
+/// separated by spaces, as in Terminal.
+final class DroppableTerminalView: LocalProcessTerminalView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        registerForDraggedTypes([.fileURL])
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        registerForDraggedTypes([.fileURL])
+    }
+
+    private func droppedURLs(_ info: NSDraggingInfo) -> [URL] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        return info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        droppedURLs(sender).isEmpty ? [] : .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        droppedURLs(sender).isEmpty ? [] : .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = droppedURLs(sender)
+        guard !urls.isEmpty else { return false }
+        let text = urls.map { TerminalSession.shellQuoted($0.path) }.joined(separator: " ") + " "
+        send(txt: text)
+        window?.makeFirstResponder(self)
+        return true
     }
 }

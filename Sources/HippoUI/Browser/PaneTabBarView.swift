@@ -213,6 +213,8 @@ public final class PaneTabBarView: NSView {
     /// Every tab has a close button, also a single one (the bottom area's
     /// tabs: closing the last one closes the area).
     public var alwaysShowsCloseButtons = false
+    /// The first tab is fixed: no close button (the bottom area's Preview).
+    public var firstTabIsPinned = false
     /// Files dropped on tabs or the + are handled (the folder tab bars).
     public var acceptsFileDrops = true
     /// The tab tooltip's second line.
@@ -324,7 +326,7 @@ public final class PaneTabBarView: NSView {
             let tab = TabItemView(
                 index: index,
                 title: title,
-                showsCloseButton: showsClose,
+                showsCloseButton: showsClose && !(firstTabIsPinned && index == 0),
                 showsSeparator: index > 0
             )
             tab.barIdentifier = barIdentifier
