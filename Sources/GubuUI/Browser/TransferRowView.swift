@@ -138,7 +138,7 @@ final class TransferRowView: NSView {
             ? NSLocalizedString("One after another", comment: "Transfer mode")
             : NSLocalizedString("All at once", comment: "Transfer mode")
         modeButton.image = NSImage(
-            systemSymbolName: sequential ? "list.number" : "arrow.triangle.branch",
+            systemSymbolName: sequential ? "list.number" : "line.3.horizontal",
             accessibilityDescription: title
         )
         modeButton.toolTip = sequential
