@@ -2178,6 +2178,53 @@ do {
     check(read(a) == "A" && read(b) == "B" && read(folder.appendingPathComponent("x.txt")) == "X", "taking back a copy leaves the originals alone")
 }
 
+// MARK: - Cancelling inside a folder
+
+do {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("gubu-partial-\(UUID().uuidString)")
+    let src = root.appendingPathComponent("src"), dst = root.appendingPathComponent("dst")
+    let folder = src.appendingPathComponent("Photos")
+    try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    try? fm.createDirectory(at: dst, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    for name in ["1.txt", "2.txt", "3.txt"] {
+        try? name.write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+    final class Counter: @unchecked Sendable {
+        private let lock = NSLock(); private var n = 0; let limit: Int
+        init(limit: Int) { self.limit = limit }
+        func tick() -> Bool { lock.lock(); defer { lock.unlock() }; n += 1; return n > limit }
+        var count: Int { lock.lock(); defer { lock.unlock() }; return n }
+    }
+    let plan = TransferPlanner().plan(sources: [folder], to: dst, kind: .copy, policy: .replace)
+    let probe = Counter(limit: .max)
+    let probeOutcome = TransferExecutor().execute(plan, kind: .copy, isCancelled: { probe.tick() })
+    try? fm.removeItem(at: dst.appendingPathComponent("Photos"))
+    check(probeOutcome.partial == nil && probeOutcome.pairs.count == 1, "a finished folder copy has no unfinished part")
+
+    // Cancel at the very last check: two files are done, the third was being written.
+    let cancel = Counter(limit: probe.count - 3)
+    let outcome = TransferExecutor().execute(plan, kind: .copy, isCancelled: { cancel.tick() })
+    check(outcome.cancelled && outcome.pairs.isEmpty, "a folder copy cancelled inside reports no finished item")
+    if let partial = outcome.partial {
+        let inside = ((try? fm.contentsOfDirectory(atPath: partial.staged.path)) ?? []).sorted()
+        check(partial.filesTotal == 3 && partial.filesCopied == inside.count && inside.count >= 1 && inside.count < 3,
+              "the unfinished folder holds only the finished files")
+        let texts = inside.compactMap { try? String(contentsOf: partial.staged.appendingPathComponent($0), encoding: .utf8) }
+        check(texts == inside, "files kept from a cancelled folder are complete")
+        check(!fm.fileExists(atPath: dst.appendingPathComponent("Photos").path), "an unfinished folder is not visible under its real name")
+        let kept = try? FileTransfer.keepPartial(partial, named: "Photos (incomplete)")
+        check(kept?.lastPathComponent == "Photos (incomplete)" && fm.fileExists(atPath: kept?.path ?? "/nonexistent"), "keeping an unfinished folder names it as incomplete")
+    } else {
+        check(false, "a folder copy cancelled inside keeps its finished files")
+    }
+    let again = TransferExecutor().execute(plan, kind: .copy, isCancelled: { Counter(limit: 0).tick() })
+    check(again.partial == nil, "cancelling before any file is done leaves no unfinished folder")
+    let leftovers = ((try? fm.contentsOfDirectory(atPath: dst.path)) ?? []).filter { $0.hasPrefix(".") }
+    check(leftovers.isEmpty, "no hidden temporary folder stays behind")
+}
+
 // MARK: - Transfer speed
 
 do {

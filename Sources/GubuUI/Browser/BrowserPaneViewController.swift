@@ -2535,9 +2535,13 @@ public final class BrowserPaneViewController: NSViewController {
             // A cancelled move: put it all back, or keep what has moved.
             // The item that was moving when Esc came stays where it was.
             var undone = false
-            if kind == .move, outcome.cancelled, let last = outcome.pairs.last {
-                if askUndoCancelledMove(outcome, of: pending.count, last: last) {
-                    let failures = await Task.detached { FileTransfer.undoMove(outcome) }.value
+            var keptPartial: URL?
+            if kind == .move, outcome.cancelled, outcome.hasFinishedWork {
+                if askUndoCancelledMove(outcome, of: pending.count) {
+                    let failures = await Task.detached { () -> [(url: URL, reason: String)] in
+                        if let partial = outcome.partial { FileTransfer.discardPartial(partial) }
+                        return FileTransfer.undoMove(outcome)
+                    }.value
                     undone = true
                     if let failure = failures.first {
                         presentMessage(
@@ -2548,9 +2552,12 @@ public final class BrowserPaneViewController: NSViewController {
                 }
             }
             // A cancelled copy: keep what was copied, or take it back.
-            if kind == .copy, outcome.cancelled, !outcome.pairs.isEmpty {
+            if kind == .copy, outcome.cancelled, outcome.hasFinishedWork {
                 if askUndoCancelledCopy(outcome, of: pending.count, into: destinationName) {
-                    let failures = await Task.detached { FileTransfer.undoCopy(outcome) }.value
+                    let failures = await Task.detached { () -> [(url: URL, reason: String)] in
+                        if let partial = outcome.partial { FileTransfer.discardPartial(partial) }
+                        return FileTransfer.undoCopy(outcome)
+                    }.value
                     undone = true
                     if let failure = failures.first {
                         presentMessage(
@@ -2560,8 +2567,29 @@ public final class BrowserPaneViewController: NSViewController {
                     }
                 }
             }
-            if !outcome.pairs.isEmpty, !undone {
-                let pairs = outcome.pairs.map { FileOperationRecord.Pair(source: $0.source, target: $0.target) }
+            // Kept: the half-done folder becomes visible as "… (incomplete)".
+            if let partial = outcome.partial, !undone {
+                let name = String(
+                    format: NSLocalizedString("%@ (incomplete)", comment: "Name of a folder whose copy was cancelled halfway; %@ is the folder name"),
+                    partial.target.lastPathComponent
+                )
+                do {
+                    keptPartial = try FileTransfer.keepPartial(partial, named: name)
+                } catch {
+                    FileTransfer.discardPartial(partial)
+                    presentMessage(
+                        title: NSLocalizedString("The unfinished folder could not be kept", comment: "Alert title"),
+                        message: error.localizedDescription
+                    )
+                }
+            }
+            if !outcome.pairs.isEmpty || keptPartial != nil, !undone {
+                var pairs = outcome.pairs.map { FileOperationRecord.Pair(source: $0.source, target: $0.target) }
+                // Undoing a copy also takes back the unfinished folder; a move
+                // left its source in place, so there is nothing to move back.
+                if kind == .copy, let kept = keptPartial, let partial = outcome.partial {
+                    pairs.append(.init(source: partial.source, target: kept))
+                }
                 onOperation?(FileOperationRecord(kind: operationKind, pairs: pairs))
             }
 
@@ -2670,20 +2698,36 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     /// After Esc during a move: true to undo the part that already moved.
-    private func askUndoCancelledMove(_ outcome: TransferOutcome, of total: Int, last: (source: URL, target: URL)) -> Bool {
+    private func askUndoCancelledMove(_ outcome: TransferOutcome, of total: Int) -> Bool {
         let alert = NSAlert()
         alert.messageText = NSLocalizedString("Moving was cancelled", comment: "Alert title")
-        let lastName = last.source.lastPathComponent
-        let lastFolder = last.target.deletingLastPathComponent().lastPathComponent
-        var text = String(
-            format: NSLocalizedString("%1$ld of %2$ld items were moved. The last one was “%3$@”, now in “%4$@”.", comment: "Cancelled move; counts, file name, folder name"),
-            outcome.pairs.count, total, lastName, lastFolder
-        )
+        var text: String
+        if let last = outcome.pairs.last {
+            text = String(
+                format: NSLocalizedString("%1$ld of %2$ld items were moved. The last one was “%3$@”, now in “%4$@”.", comment: "Cancelled move; counts, file name, folder name"),
+                outcome.pairs.count, total, last.source.lastPathComponent, last.target.deletingLastPathComponent().lastPathComponent
+            )
+        } else {
+            text = String(format: NSLocalizedString("0 of %ld items were moved.", comment: "Cancelled move; total count"), total)
+        }
+        if let partial = outcome.partial {
+            text += " " + partialText(partial)
+        }
         text += "\n\n" + NSLocalizedString("The item that was moving when you cancelled is still in its old place. Undo puts everything back as it was, including files that were replaced.", comment: "Cancelled move explanation")
         alert.informativeText = text
         alert.addButton(withTitle: NSLocalizedString("Undo the Move", comment: "Cancelled move button"))
         alert.addButton(withTitle: NSLocalizedString("Keep What Was Moved", comment: "Cancelled move button"))
         return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// "“Photos” is half done (812 of 1,200 files); kept, it is named “Photos (incomplete)”."
+    private func partialText(_ partial: PartialTransfer) -> String {
+        let name = partial.target.lastPathComponent
+        return String(
+            format: NSLocalizedString("“%1$@” was half done (%2$ld of %3$ld files). If you keep it, it is named “%4$@”.", comment: "Cancelled transfer; folder name, files done, files total, new name"),
+            name, partial.filesCopied, partial.filesTotal,
+            String(format: NSLocalizedString("%@ (incomplete)", comment: "Name of a folder whose copy was cancelled halfway; %@ is the folder name"), name)
+        )
     }
 
     /// After a cancelled copy: keep the items already copied, or move them to
@@ -2695,7 +2739,10 @@ public final class BrowserPaneViewController: NSViewController {
             format: NSLocalizedString("%1$ld of %2$ld items were already copied to “%3$@”.", comment: "Cancelled copy; counts and folder name"),
             outcome.pairs.count, total, folder
         )
-        text += "\n\n" + NSLocalizedString("The item that was copying when you cancelled was not left behind. Move to Trash takes back the copied items and brings back files they replaced.", comment: "Cancelled copy explanation")
+        if let partial = outcome.partial {
+            text += " " + partialText(partial)
+        }
+        text += "\n\n" + NSLocalizedString("Move to Trash takes back everything copied and brings back files it replaced.", comment: "Cancelled copy explanation")
         alert.informativeText = text
         alert.addButton(withTitle: NSLocalizedString("Keep What Was Copied", comment: "Cancelled copy button"))
         alert.addButton(withTitle: NSLocalizedString("Move to Trash", comment: "Cancelled copy button"))

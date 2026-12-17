@@ -939,7 +939,7 @@
 /* Cancelled copy */
 "Copying was cancelled" = "Kopieren abgebrochen";
 "%1$ld of %2$ld items were already copied to “%3$@”." = "%1$ld von %2$ld Objekten waren schon nach „%3$@“ kopiert.";
-"The item that was copying when you cancelled was not left behind. Move to Trash takes back the copied items and brings back files they replaced." = "Das Objekt, das beim Abbrechen gerade kopiert wurde, bleibt nicht halb liegen. „In den Papierkorb“ nimmt die kopierten Objekte zurück und holt Dateien wieder, die sie ersetzt hatten.";
+"Move to Trash takes back everything copied and brings back files it replaced." = "„In den Papierkorb“ nimmt alles Kopierte zurück und holt Dateien wieder, die dabei ersetzt wurden.";
 "Keep What Was Copied" = "Kopiertes behalten";
 "Not everything could be moved to the Trash" = "Nicht alles konnte in den Papierkorb gelegt werden";
 
@@ -953,3 +953,7 @@
 "Off: every copy or move starts at once. On: they wait in one queue for both panes and run one at a time." = "Aus: Jeder Kopier- oder Verschiebevorgang startet sofort. An: Sie warten in einer gemeinsamen Schlange für beide Seiten und laufen einzeln nacheinander.";
 "Copy and Move One After Another" = "Kopieren und Verschieben nacheinander";
 "%1$@ “%2$@”" = "%1$@ „%2$@“";
+"%@ (incomplete)" = "%@ (unvollständig)";
+"0 of %ld items were moved." = "0 von %ld Objekten wurden verschoben.";
+"“%1$@” was half done (%2$ld of %3$ld files). If you keep it, it is named “%4$@”." = "„%1$@“ war halb fertig (%2$ld von %3$ld Dateien). Wenn du es behältst, heißt es „%4$@“.";
+"The unfinished folder could not be kept" = "Der unfertige Ordner konnte nicht behalten werden";

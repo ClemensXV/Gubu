@@ -39,12 +39,31 @@ public struct TransferOutcome: Sendable {
     public var cancelled = false
     public var copiedBytes: Int64 = 0
     public var totalBytes: Int64 = 0
+    /// A folder that was being copied when the user cancelled: the files
+    /// finished so far, still under the hidden temporary name. The UI asks
+    /// whether to keep it (`keepPartial`) or throw it away (`discardPartial`).
+    public var partial: PartialTransfer?
 
     public init() {}
+
+    /// True when a cancel left anything finished behind: whole items or
+    /// finished files of a folder in progress.
+    public var hasFinishedWork: Bool {
+        !pairs.isEmpty || partial != nil
+    }
 
     public var isEmpty: Bool {
         transferred.isEmpty && skipped.isEmpty && failures.isEmpty
     }
+}
+
+/// A folder copy cut short by a cancel. Only complete files are inside.
+public struct PartialTransfer: Sendable {
+    public var source: URL
+    public var staged: URL
+    public var target: URL
+    public var filesCopied: Int
+    public var filesTotal: Int
 }
 
 /// Performs copy and move batches with a single conflict policy.
@@ -163,6 +182,22 @@ public struct FileTransfer: Sendable {
             }
         }
         return failures
+    }
+
+    /// Keeps the finished part of a cancelled folder copy, visible under
+    /// `name` (e.g. "Photos (incomplete)") next to the target, never over an
+    /// existing item. Returns where it went.
+    public static func keepPartial(_ partial: PartialTransfer, named name: String) throws -> URL {
+        let wanted = partial.target.deletingLastPathComponent().appendingPathComponent(name)
+        let destination = uniqueDestination(for: wanted)
+        try FileManager.default.moveItem(at: partial.staged, to: destination)
+        return destination
+    }
+
+    /// Throws away the finished part of a cancelled folder copy. The source
+    /// is untouched, so nothing is lost.
+    public static func discardPartial(_ partial: PartialTransfer) {
+        try? FileManager.default.removeItem(at: partial.staged)
     }
 
     /// Files that exist at the same place in both folders, at any depth:

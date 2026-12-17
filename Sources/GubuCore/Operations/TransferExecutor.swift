@@ -137,10 +137,28 @@ public struct TransferExecutor: Sendable {
         let manager = FileManager.default
         let staged = stagingURL(for: entry.target)
         try? manager.removeItem(at: staged)
+        session.filesInEntry = 0
 
         do {
             try copyTree(entry.source, staged, session: session)
             try commit(staged, to: entry.target, session: session)
+        } catch TransferError.cancelled {
+            // A folder cut short keeps its finished files, so the user can
+            // choose to keep them. A single file has nothing finished.
+            var isFolder: ObjCBool = false
+            if session.filesInEntry > 0,
+               manager.fileExists(atPath: staged.path, isDirectory: &isFolder), isFolder.boolValue {
+                session.outcome.partial = PartialTransfer(
+                    source: entry.source,
+                    staged: staged,
+                    target: entry.target,
+                    filesCopied: session.filesInEntry,
+                    filesTotal: Self.fileCount(in: entry.source)
+                )
+            } else {
+                try? manager.removeItem(at: staged)
+            }
+            throw TransferError.cancelled
         } catch {
             try? manager.removeItem(at: staged)
             throw error
@@ -232,8 +250,15 @@ public struct TransferExecutor: Sendable {
         }
 
         if values.isRegularFile == true {
-            try copyFile(source, destination, session: session)
+            do {
+                try copyFile(source, destination, session: session)
+            } catch {
+                // Never leave a half-written file inside a kept folder.
+                try? manager.removeItem(at: destination)
+                throw error
+            }
             Self.copyMetadata(from: source, to: destination)
+            session.filesInEntry += 1
         } else {
             // FIFOs, sockets and devices: let copyfile decide what is possible.
             guard copyfile(source.path, destination.path, nil, copyfile_flags_t(COPYFILE_ALL)) == 0 else {
@@ -268,6 +293,16 @@ public struct TransferExecutor: Sendable {
 
     // MARK: - Helpers
 
+    /// Files (not folders) inside a folder, at any depth.
+    static func fileCount(in folder: URL) -> Int {
+        let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey])
+        var count = 0
+        while let url = enumerator?.nextObject() as? URL {
+            if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true { count += 1 }
+        }
+        return count
+    }
+
     /// Hidden sibling name used while an item is being written.
     private func stagingURL(for target: URL) -> URL {
         let directory = target.deletingLastPathComponent()
@@ -289,6 +324,8 @@ public struct TransferExecutor: Sendable {
         var itemsCompleted = 0
         var bytesCompleted: Int64 = 0
         var currentName = ""
+        /// Files finished inside the entry being copied right now.
+        var filesInEntry = 0
         private var lastReport = Date.distantPast
         private var lastReportedBytes: Int64 = 0
 
