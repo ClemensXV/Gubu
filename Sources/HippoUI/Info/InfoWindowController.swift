@@ -24,6 +24,17 @@ public final class InfoWindowController: NSWindowController {
     ]
     private var valueFields: [NSTextField] = []
 
+    // Checksum, computed only when asked: hashing a large file takes time.
+    private let checksumPopup = NSPopUpButton()
+    private let checksumButton = NSButton()
+    private let checksumSpinner = NSProgressIndicator()
+    private let checksumField = NSTextField(labelWithString: "")
+    private let checksumCopy = NSButton()
+    private let checksumMatch = NSTextField(labelWithString: "")
+    private var checksumRows: [NSGridRow] = []
+    private var checksumTask: Task<Void, Never>?
+    private var checksumURL: URL?
+
     public init() {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 330),
@@ -32,6 +43,7 @@ public final class InfoWindowController: NSWindowController {
             defer: false
         )
         window.title = NSLocalizedString("Info", comment: "Get Info window title")
+        window.setContentSize(NSSize(width: 460, height: 400))
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         TestWindowPlacement.place(window)
@@ -96,6 +108,7 @@ public final class InfoWindowController: NSWindowController {
             name.alignment = .right
             grid.addRow(with: [name, valueFields[index]])
         }
+        configureChecksum()
         grid.rowSpacing = 6
         grid.columnSpacing = 10
         grid.column(at: 0).xPlacement = .trailing
@@ -117,6 +130,145 @@ public final class InfoWindowController: NSWindowController {
         ])
     }
 
+    // MARK: - Checksum
+
+    private func configureChecksum() {
+        checksumPopup.addItems(withTitles: ChecksumAlgorithm.allCases.map(\.rawValue))
+        checksumPopup.selectItem(withTitle: UserDefaults.standard.string(forKey: "Hippo.checksum.algorithm") ?? ChecksumAlgorithm.sha256.rawValue)
+        checksumPopup.controlSize = .small
+        checksumPopup.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        checksumPopup.target = self
+        checksumPopup.action = #selector(algorithmChanged(_:))
+        checksumPopup.toolTip = NSLocalizedString("The kind of checksum. Download pages usually name the one they list.", comment: "Get Info checksum popup tooltip")
+
+        checksumButton.title = NSLocalizedString("Calculate", comment: "Get Info checksum button")
+        checksumButton.bezelStyle = .rounded
+        checksumButton.controlSize = .small
+        checksumButton.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        checksumButton.target = self
+        checksumButton.action = #selector(calculateChecksum(_:))
+        checksumButton.toolTip = NSLocalizedString("Read the whole file and calculate its checksum. If the clipboard holds a checksum, Hippo says whether it matches.", comment: "Get Info checksum button tooltip")
+
+        checksumSpinner.style = .spinning
+        checksumSpinner.controlSize = .small
+        checksumSpinner.isDisplayedWhenStopped = false
+
+        let controls = NSStackView(views: [checksumPopup, checksumButton, checksumSpinner])
+        controls.orientation = .horizontal
+        controls.spacing = 6
+
+        checksumField.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        checksumField.isSelectable = true
+        checksumField.lineBreakMode = .byCharWrapping
+        checksumField.maximumNumberOfLines = 4
+        checksumField.preferredMaxLayoutWidth = 300
+        checksumField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        checksumCopy.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: NSLocalizedString("Copy Checksum", comment: "Get Info button"))
+        checksumCopy.isBordered = false
+        checksumCopy.target = self
+        checksumCopy.action = #selector(copyChecksum(_:))
+        checksumCopy.toolTip = NSLocalizedString("Copy Checksum", comment: "Get Info button")
+        checksumCopy.isHidden = true
+
+        let result = NSStackView(views: [checksumField, checksumCopy])
+        result.orientation = .horizontal
+        result.alignment = .top
+        result.spacing = 4
+
+        checksumMatch.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+
+        let name = NSTextField(labelWithString: NSLocalizedString("Checksum", comment: "Get Info label"))
+        name.textColor = .secondaryLabelColor
+        name.alignment = .right
+        checksumRows = [
+            grid.addRow(with: [name, controls]),
+            grid.addRow(with: [NSGridCell.emptyContentView, result]),
+            grid.addRow(with: [NSGridCell.emptyContentView, checksumMatch])
+        ]
+    }
+
+    private var algorithm: ChecksumAlgorithm {
+        ChecksumAlgorithm(rawValue: checksumPopup.titleOfSelectedItem ?? "") ?? .sha256
+    }
+
+    private func resetChecksum(for url: URL?) {
+        checksumTask?.cancel()
+        checksumTask = nil
+        checksumURL = url
+        checksumSpinner.stopAnimation(nil)
+        checksumButton.isEnabled = url != nil
+        checksumButton.title = NSLocalizedString("Calculate", comment: "Get Info checksum button")
+        checksumField.stringValue = ""
+        checksumCopy.isHidden = true
+        checksumMatch.stringValue = ""
+        // Only single files have a checksum.
+        for (index, row) in checksumRows.enumerated() {
+            row.isHidden = url == nil || (index > 0 && checksumField.stringValue.isEmpty)
+        }
+    }
+
+    @objc private func algorithmChanged(_ sender: Any?) {
+        UserDefaults.standard.set(algorithm.rawValue, forKey: "Hippo.checksum.algorithm")
+        resetChecksum(for: checksumURL)
+    }
+
+    @objc private func calculateChecksum(_ sender: Any?) {
+        guard let url = checksumURL else { return }
+        if checksumTask != nil {
+            // The button reads Stop while calculating.
+            resetChecksum(for: url)
+            return
+        }
+        let algorithm = self.algorithm
+        checksumSpinner.startAnimation(nil)
+        checksumButton.title = NSLocalizedString("Stop", comment: "Get Info checksum button while calculating")
+        checksumTask = Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try Checksum.compute(algorithm, of: url) }
+            }.value
+            guard let self, !Task.isCancelled, self.checksumURL == url else { return }
+            self.checksumTask = nil
+            self.checksumSpinner.stopAnimation(nil)
+            self.checksumButton.title = NSLocalizedString("Calculate", comment: "Get Info checksum button")
+            switch result {
+            case .success(let digest):
+                self.show(digest: digest, algorithm: algorithm)
+            case .failure(let error):
+                self.checksumField.stringValue = error.localizedDescription
+                self.checksumRows[1].isHidden = false
+            }
+        }
+    }
+
+    private func show(digest: String, algorithm: ChecksumAlgorithm) {
+        checksumField.stringValue = digest
+        checksumCopy.isHidden = false
+        checksumRows[1].isHidden = false
+        // A checksum copied from a download page is compared right away.
+        let clipboard = NSPasteboard.general.string(forType: .string) ?? ""
+        let candidate = clipboard.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
+        let looksLikeChecksum = candidate.count == algorithm.hexLength && candidate.allSatisfy(\.isHexDigit)
+        if Checksum.matches(clipboard, digest: digest) {
+            checksumMatch.stringValue = NSLocalizedString("✓ Matches the checksum on the clipboard", comment: "Get Info checksum result")
+            checksumMatch.textColor = .systemGreen
+            checksumRows[2].isHidden = false
+        } else if looksLikeChecksum {
+            checksumMatch.stringValue = NSLocalizedString("✗ Does not match the checksum on the clipboard", comment: "Get Info checksum result")
+            checksumMatch.textColor = .systemRed
+            checksumRows[2].isHidden = false
+        } else {
+            checksumRows[2].isHidden = true
+        }
+    }
+
+    @objc private func copyChecksum(_ sender: Any?) {
+        guard !checksumField.stringValue.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(checksumField.stringValue, forType: .string)
+    }
+
     // MARK: - Content
 
     private func update(_ urls: [URL], first: URL) {
@@ -134,6 +286,10 @@ public final class InfoWindowController: NSWindowController {
         pathField.stringValue = single
             ? first.path
             : commonParent(of: urls) ?? NSLocalizedString("Multiple locations", comment: "Get Info: items from different folders")
+
+        var isDirectory: ObjCBool = false
+        let isFile = single && FileManager.default.fileExists(atPath: first.path, isDirectory: &isDirectory) && !isDirectory.boolValue
+        resetChecksum(for: isFile ? first : nil)
 
         let details = describe(urls, first: first)
         for (field, value) in zip(valueFields, details) {

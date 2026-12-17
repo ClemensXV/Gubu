@@ -796,3 +796,12 @@
 "Also select folders whose names match" = "Auch Ordner mit passendem Namen auswählen";
 "Select files by name, such as *.jpg. In the file list, + opens this too." = "Dateien nach Namen auswählen, etwa *.jpg. In der Dateiliste öffnet auch + diesen Dialog.";
 "Take files out of the selection by name. In the file list, − opens this too." = "Dateien nach Namen aus der Auswahl nehmen. In der Dateiliste öffnet auch − diesen Dialog.";
+
+/* Checksums */
+"Checksum" = "Prüfsumme";
+"Calculate" = "Berechnen";
+"Copy Checksum" = "Prüfsumme kopieren";
+"The kind of checksum. Download pages usually name the one they list." = "Die Art der Prüfsumme. Download-Seiten nennen meist, welche sie angeben.";
+"Read the whole file and calculate its checksum. If the clipboard holds a checksum, Hippo says whether it matches." = "Liest die ganze Datei und berechnet ihre Prüfsumme. Liegt eine Prüfsumme in der Zwischenablage, sagt Hippo, ob sie passt.";
+"✓ Matches the checksum on the clipboard" = "✓ Stimmt mit der Prüfsumme in der Zwischenablage überein";
+"✗ Does not match the checksum on the clipboard" = "✗ Stimmt nicht mit der Prüfsumme in der Zwischenablage überein";

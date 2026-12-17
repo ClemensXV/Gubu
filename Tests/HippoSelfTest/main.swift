@@ -1987,6 +1987,21 @@ do {
     check(SelectionPattern("file?.txt").matches("file1.txt") && !SelectionPattern("file?.txt").matches("file10.txt"), "? stands for one character")
 }
 
+// MARK: - Checksums
+
+do {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-sum-\(UUID().uuidString).txt")
+    try? Data("abc".utf8).write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    check((try? Checksum.compute(.md5, of: file)) == "900150983cd24fb0d6963f7d28e17f72", "MD5 of abc")
+    check((try? Checksum.compute(.sha1, of: file)) == "a9993e364706816aba3e25717850c26c9cd0d89d", "SHA-1 of abc")
+    check((try? Checksum.compute(.sha256, of: file)) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 of abc")
+    check((try? Checksum.compute(.sha512, of: file))?.count == 128, "SHA-512 has 128 hex digits")
+    check(Checksum.matches("  BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD  file.txt\n", digest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"), "a pasted shasum line matches ignoring case")
+    check(!Checksum.matches("", digest: "abc"), "an empty clipboard does not match")
+    check((try? Checksum.compute(.md5, of: URL(fileURLWithPath: "/no/such/file"))) == nil, "a missing file throws")
+}
+
 // MARK: - Summary
 
 print("")
