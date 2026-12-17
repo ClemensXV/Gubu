@@ -875,6 +875,12 @@ public final class MainWindowController: NSWindowController {
         viewer.present(url)
     }
 
+    /// File › Copy and Move One After Another: one shared queue for all
+    /// transfers, or all at once.
+    @objc func toggleTransferQueue(_ sender: Any?) {
+        TransferQueue.shared.isSequential.toggle()
+    }
+
     /// A terminal as a tab in the bottom area of the active side.
     @objc func addTerminal(_ sender: Any?) {
         if isSinglePane, activePaneIndex == 1 { toggleSinglePane(nil) }
@@ -2219,6 +2225,9 @@ extension MainWindowController: NSMenuItemValidation {
 
     public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
+        case #selector(toggleTransferQueue(_:)):
+            menuItem.state = TransferQueue.shared.isSequential ? .on : .off
+            return true
         case #selector(makeListTextBigger(_:)):
             return listTextSizeStore.current < ListTextSize.maximum
         case #selector(makeListTextSmaller(_:)):
