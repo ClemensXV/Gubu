@@ -56,6 +56,8 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 - [x] 100k-file performance target (list ~1.5 s, cached views)
 - [x] Permission error dialogs (Full Disk Access shortcut)
 - [x] Release build, icon, versioning (0.1.0)
+- [x] Universal app for Apple silicon and Intel (`make-app.sh --universal`), macOS 14 or newer
+- [ ] First public release on GitHub (0.2.0)
 - [ ] (later) Developer ID signing + notarization
 
 ## Post-MVP — Remote and advanced ⬜
@@ -74,6 +76,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 - [ ] S3 / Backblaze B2
 - [x] Cloud drives via installed desktop sync folders (iCloud, Dropbox, Drive, OneDrive, Box)
   - [ ] Native OAuth providers for machines without the desktop clients
+- [x] Merge folders on copy and move (any depth, Keep Newer for files on both sides)
 - [x] Folder compare and sync (update left/right, both ways, mirror; replaced files and extras go to the Trash)
 - [x] Archive browsing (zip, tar.*, 7z, rar, iso, cpio, xar, pkg, cab, lha; read-only tabs)
 - [x] Git status and actions (badges, stage/unstage, discard, commit)

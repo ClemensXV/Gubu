@@ -121,6 +121,10 @@ into the pane's current folder. A folder can't be dropped into itself.
 - Transfers are planned first (targets, conflicts, total size), then run with
   progress and can be cancelled with Esc. Conflicts ask per item with
   “apply to all”.
+- A folder dropped onto a folder of the same name can be **merged**: the
+  contents go together at every depth, and files that exist on both sides are
+  asked about once (Keep Newer, Replace All, Keep Both, Skip). After a merging
+  move the emptied source folders are removed, and ⌘Z puts everything back.
 - Files are written under a staging name and renamed into place, so a
   cancelled transfer never leaves half a file. Metadata is kept with
   `copyfile(3)`.
@@ -216,11 +220,25 @@ into the pane's current folder. A folder can't be dropped into itself.
 
 ## Install and build
 
-Requirements: macOS 14 or newer and a Swift 6.3 toolchain. The Command Line
-Tools are enough; Xcode is not needed.
+### Download
+
+Hippo runs on **macOS 14 Sonoma or newer**, on Apple silicon and Intel Macs
+(one universal app). Download `Hippo.zip` from the
+[Releases](../../releases) page, unzip it and move Hippo to Applications.
+
+Hippo is not notarized by Apple (that needs a paid developer account), so
+macOS blocks the first start: open Hippo once, then go to System Settings ›
+Privacy & Security, scroll down and click **Open Anyway**. On macOS 14 a
+right-click on Hippo › Open does the same. After that it starts normally.
+
+### Build it yourself
+
+Requirements: a Swift 6.3 toolchain. The Command Line Tools are enough; Xcode
+is not needed.
 
 ```sh
-./Scripts/make-app.sh release      # builds build/Hippo.app
+./Scripts/make-app.sh release      # builds build/Hippo.app for this Mac
+./Scripts/make-app.sh release --universal   # one app for Apple silicon and Intel
 ditto build/Hippo.app /Applications/Hippo.app
 open /Applications/Hippo.app
 ```
@@ -252,7 +270,7 @@ After changing the logo, run `./Scripts/make-icon.sh`.
 swift run -c release HippoSelfTest
 ```
 
-A dependency-free runner with 443 checks, from sorting and transfers to
+A dependency-free runner with 452 checks, from sorting and transfers to
 archives, folder sync, Finder tags and the drag-and-drop rules.
 
 ## Keyboard shortcuts
