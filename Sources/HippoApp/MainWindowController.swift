@@ -1554,11 +1554,15 @@ public final class MainWindowController: NSWindowController {
         }
     }
 
-    /// A treemap item clicked on one side: show it on the other.
-    /// The tab on each side that treemap clicks use, so the tab that was
-    /// open there stays as it was.
-    private weak var leftTreemapTab: BrowserPaneViewController?
-    private weak var rightTreemapTab: BrowserPaneViewController?
+    /// The tab a treemap's clicks use on the other side, and the folder it
+    /// was left showing. Each map (by the folder it was made for) has its
+    /// own tab; once you navigate in that tab yourself it is yours, and the
+    /// map's next click opens a new one.
+    private struct TreemapTabLink {
+        weak var pane: BrowserPaneViewController?
+        var directory: URL
+    }
+    private var treemapTabs: [String: TreemapTabLink] = [:]
 
     @objc private func handleRevealInOtherPane(_ notification: Notification) {
         guard let sender = notification.object as? BrowserPaneViewController,
@@ -1566,16 +1570,21 @@ public final class MainWindowController: NSWindowController {
         let toRight = sender === leftTabs.activePane
         let tabs = toRight ? rightTabs : leftTabs
         let openFolder = notification.userInfo?["openFolder"] as? Bool == true
+        let mapRoot = (notification.userInfo?["mapRoot"] as? URL) ?? url
+        let forceNew = notification.userInfo?["newTab"] as? Bool == true
+        let key = (toRight ? "R:" : "L:") + mapRoot.standardizedFileURL.path
+        treemapTabs = treemapTabs.filter { $0.value.pane != nil }
         let target: BrowserPaneViewController
-        if let existing = toRight ? rightTreemapTab : leftTreemapTab,
-           let index = tabs.panes.firstIndex(where: { $0 === existing }) {
+        if !forceNew,
+           let link = treemapTabs[key], let existing = link.pane,
+           let index = tabs.panes.firstIndex(where: { $0 === existing }),
+           existing.model.directory.standardizedFileURL == link.directory.standardizedFileURL {
             if index != tabs.activeIndex { tabs.selectTab(index) }
             target = existing
         } else {
-            // First click: a tab of its own, reused by the clicks after it.
+            // A tab of its own for this map, reused by its next clicks.
             tabs.newTab(at: openFolder ? url : url.deletingLastPathComponent())
             target = tabs.activePane
-            if toRight { rightTreemapTab = target } else { leftTreemapTab = target }
         }
         if openFolder {
             if target.model.directory.standardizedFileURL != url.standardizedFileURL {
@@ -1584,6 +1593,7 @@ public final class MainWindowController: NSWindowController {
         } else {
             target.reveal(url)
         }
+        treemapTabs[key] = TreemapTabLink(pane: target, directory: target.model.directory)
         // Keep working in the treemap.
         sender.activate()
     }

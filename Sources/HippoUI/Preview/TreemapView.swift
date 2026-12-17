@@ -25,8 +25,8 @@ final class TreemapView: NSView {
     var onHover: ((SizeTree?) -> Void)?
     /// The shown folder changed (zoom in or out).
     var onZoom: ((SizeTree) -> Void)?
-    /// A single click on an item.
-    var onClick: ((SizeTree) -> Void)?
+    /// A single click on an item; true when Command was held.
+    var onClick: ((SizeTree, Bool) -> Void)?
     /// The item last clicked, outlined in the accent color.
     private var clicked: SizeTree?
     /// A single click waiting to see whether it becomes a double-click.
@@ -265,10 +265,11 @@ final class TreemapView: NSView {
             clicked = found.node
             needsDisplay = true
             let node = found.node
+            let command = event.modifierFlags.contains(.command)
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 self.pendingClick = nil
-                self.onClick?(node)
+                self.onClick?(node, command)
             }
             pendingClick = work
             DispatchQueue.main.asyncAfter(deadline: .now() + NSEvent.doubleClickInterval, execute: work)

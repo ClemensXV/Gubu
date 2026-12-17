@@ -76,7 +76,16 @@ public final class TextPreviewView: NSView {
     private var treemapCancel: FolderSizer.CancelFlag?
     /// A treemap item was clicked: show it in the other pane. The flag is
     /// true for "N smaller items", whose URL is their folder.
-    public var onRevealItem: ((URL, Bool) -> Void)?
+    /// An item clicked in the treemap.
+    public struct TreemapClick {
+        public let url: URL
+        public let isFolder: Bool
+        /// The folder the map was made for: each map has its own tab.
+        public let mapRoot: URL
+        /// Command-click: always a new tab.
+        public let newTab: Bool
+    }
+    public var onRevealItem: ((TreemapClick) -> Void)?
     /// The treemap zoomed into a folder (or back out): the pane follows.
     public var onTreemapFolder: ((URL) -> Void)?
     private var treemapScanning: URL?
@@ -334,7 +343,13 @@ public final class TextPreviewView: NSView {
         treemap.isHidden = true
         treemap.translatesAutoresizingMaskIntoConstraints = false
         treemap.onHover = { [weak self] node in self?.showTreemapStatus(hovering: node) }
-        treemap.onClick = { [weak self] node in self?.onRevealItem?(node.url, node.isMerged) }
+        treemap.onClick = { [weak self] node, newTab in
+            guard let self else { return }
+            self.onRevealItem?(.init(
+                url: node.url, isFolder: node.isMerged,
+                mapRoot: self.treemap.root?.url ?? node.url, newTab: newTab
+            ))
+        }
         treemap.onZoom = { [weak self] node in
             guard let self else { return }
             self.treemapUpButton.isHidden = !self.treemap.canZoomOut

@@ -64,8 +64,10 @@ files in a folder, and feels at home on macOS.
 - **Treemap.** Select a folder and click the large Show Treemap area in the preview (or
   right-click › Show Treemap): every file and folder becomes a rectangle sized
   by the space it takes. Hover for name, size and share; click an item to
-  open its folder in a tab of its own in the other pane, reused by later
-  clicks, with it selected (after a short pause,
+  open its folder in the other pane with it selected. Each map has a tab of
+  its own there, reused by its later clicks; once you navigate in that tab
+  yourself it is yours, and the next click opens a new one. ⌘-click always
+  opens a new tab. (The click waits a short pause,
   so a double-click does not do it too); double-click a folder
   to zoom in. Zooming in or out selects that folder in the pane too, and
   selecting a folder that is in the map zooms the map there. The folder is only scanned on request, then kept until Reload.

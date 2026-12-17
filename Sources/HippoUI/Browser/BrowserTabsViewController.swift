@@ -133,11 +133,14 @@ public final class BrowserTabsViewController: NSViewController {
             // Zooming the map selects that folder in this side's pane.
             self?.activePane.reveal(url)
         }
-        preview.onRevealItem = { [weak self] url, isFolder in
+        preview.onRevealItem = { [weak self] click in
             guard let self else { return }
             NotificationCenter.default.post(
                 name: .hippoRevealInOtherPane, object: self.activePane,
-                userInfo: ["url": url, "openFolder": isFolder]
+                userInfo: [
+                    "url": click.url, "openFolder": click.isFolder,
+                    "mapRoot": click.mapRoot, "newTab": click.newTab
+                ]
             )
         }
         preview.onComparisonScroll = { [weak self] offset in self?.onComparisonScroll?(offset) }
