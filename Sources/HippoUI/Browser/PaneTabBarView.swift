@@ -210,6 +210,15 @@ public final class PaneTabBarView: NSView {
     private let newButton = NSButton()
     private let accentBar = NSView()
     private var isActive = false
+    /// Every tab has a close button, also a single one (the bottom area's
+    /// tabs: closing the last one closes the area).
+    public var alwaysShowsCloseButtons = false
+    /// Files dropped on tabs or the + are handled (the folder tab bars).
+    public var acceptsFileDrops = true
+    /// The tab tooltip's second line.
+    public var tabHint = NSLocalizedString("Drag to the other side to move this tab there", comment: "Tab tooltip")
+    /// The + button's tooltip.
+    public func setNewButtonToolTip(_ tip: String) { newButton.toolTip = tip }
 
     public override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -293,7 +302,7 @@ public final class PaneTabBarView: NSView {
     }
 
     public func update(titles: [String], activeIndex: Int) {
-        let hint = NSLocalizedString("Drag to the other side to move this tab there", comment: "Tab tooltip")
+        let hint = tabHint
         // Same number of tabs: update them in place. Rebuilding would take
         // the mouse away from a tab that is clicked and then dragged.
         let existing = stack.arrangedSubviews.compactMap { $0 as? TabItemView }
@@ -310,7 +319,7 @@ public final class PaneTabBarView: NSView {
             view.removeFromSuperview()
         }
 
-        let showsClose = titles.count > 1
+        let showsClose = titles.count > 1 || alwaysShowsCloseButtons
         for (index, title) in titles.enumerated() {
             let tab = TabItemView(
                 index: index,
@@ -319,7 +328,7 @@ public final class PaneTabBarView: NSView {
                 showsSeparator: index > 0
             )
             tab.barIdentifier = barIdentifier
-            tab.toolTip = title + "\n" + NSLocalizedString("Drag to the other side to move this tab there", comment: "Tab tooltip")
+            tab.toolTip = title + "\n" + tabHint
             tab.onSelect = { [weak self] index in self?.onSelect?(index) }
             tab.onClose = { [weak self] index in self?.onClose?(index) }
             tab.onMenu = { [weak self] index in self?.onTabMenu?(index) }
@@ -478,6 +487,7 @@ public final class PaneTabBarView: NSView {
 
     private func updateDropFeedback(_ info: NSDraggingInfo) -> NSDragOperation {
         guard let (bar, index) = draggedTab(info) else {
+            guard acceptsFileDrops else { return [] }
             // A drag from outside Hippo widens the + once it reaches the bar.
             if !draggedFileURLs(info).isEmpty { setNewTabDropTargetShown(true) }
             if isOverNewButton(info), !draggedFileURLs(info).isEmpty {
@@ -537,6 +547,7 @@ public final class PaneTabBarView: NSView {
         dropHighlight.isHidden = true
         insertionLine.isHidden = true
         guard let (bar, index) = draggedTab(sender) else {
+            guard acceptsFileDrops else { return false }
             if overNewButton {
                 setOverNewButton(false)
                 let urls = draggedFileURLs(sender)

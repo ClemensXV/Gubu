@@ -13,7 +13,10 @@ let package = Package(
     dependencies: [
         // Syntax colors in the preview (MIT; bundles highlight.js, BSD-3-Clause).
         // Pinned to a reviewed commit; see THIRD_PARTY_NOTICES.md.
-        .package(url: "https://github.com/raspu/Highlightr.git", revision: "da9bb2e4604da001f1d1a1adaa55f6a38509b405")
+        .package(url: "https://github.com/raspu/Highlightr.git", revision: "da9bb2e4604da001f1d1a1adaa55f6a38509b405"),
+        // The terminal that can take the preview's place (MIT), v1.99.6.
+        // Pinned to a reviewed commit; see THIRD_PARTY_NOTICES.md.
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", revision: "2ac12e98beadedc67cd56e622285a38f369075b8")
     ],
     targets: [
         .target(
@@ -23,7 +26,11 @@ let package = Package(
         ),
         .target(
             name: "HippoUI",
-            dependencies: ["HippoCore", .product(name: "Highlightr", package: "Highlightr")],
+            dependencies: [
+                "HippoCore",
+                .product(name: "Highlightr", package: "Highlightr"),
+                .product(name: "SwiftTerm", package: "SwiftTerm")
+            ],
             path: "Sources/HippoUI"
         ),
         .target(

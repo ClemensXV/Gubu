@@ -161,6 +161,12 @@ into the pane's current folder. A folder can't be dropped into itself.
 - A preview area at the bottom of each pane, switched per side from the
   status bar (⇧⌘P). Drag the handle between the panes to resize both
   previews at once.
+- Terminals next to the preview: Add Terminal in the toolbar (right-click to
+  pick the left or right side), the terminal symbol in the preview header,
+  the + in the bottom tab row, or ⌃\`. Each opens your login shell in the
+  pane's folder as a tab beside "Preview"; switch between them, close any of
+  them, and drag a terminal to the other side's bottom area. It keeps
+  running there.
 - Text files with line numbers, wrap on/off, and a word/line/character count.
   Markdown is rendered.
 - Images (JPEG, PNG, HEIC, GIF, TIFF, WebP, RAW, …) scaled to fit, with
@@ -344,7 +350,7 @@ can be changed in Settings ▸ Keyboard Shortcuts.
 | Refresh | ⌘R |
 | Quick Look / View as Text | Space or ⌘Y / ⌥⌘Y |
 | Get Info | ⌘I |
-| Show Preview Area | ⇧⌘P |
+| Show Preview Area / Add Terminal | ⇧⌘P / ⌃\` |
 | Compare Files / Compare Folders | ⌥⇧⌘C / ⇧⌘C |
 | Calculate Folder Size | ⇧⌘S |
 | Open Archive / Extract to Other Pane | ⌥⌘O / ⌥⌘E |

@@ -927,3 +927,11 @@
 "One pane is shown. Click to show both panes again (⌘\\)." = "Ein Pane wird angezeigt. Klicken, um wieder beide zu zeigen (⌘\\).";
 "Two panes are shown. Click to hide the right one (⌘\\); it keeps its folder and tabs." = "Zwei Panes werden angezeigt. Klicken, um das rechte auszublenden (⌘\\); es behält Ordner und Tabs.";
 "Open in New Tab in Other Pane" = "In neuem Tab im anderen Pane öffnen";
+"Add Terminal" = "Terminal hinzufügen";
+"Open a terminal in this folder, as a tab next to the preview" = "Ein Terminal in diesem Ordner öffnen, als Tab neben der Vorschau";
+"Drag a terminal to the other side's bottom area to move it there" = "Ein Terminal auf den unteren Bereich der anderen Seite ziehen, um es dorthin zu verschieben";
+"Add a terminal" = "Ein Terminal hinzufügen";
+"Add Terminal on the Left" = "Terminal links hinzufügen";
+"Add Terminal on the Right" = "Terminal rechts hinzufügen";
+"Add a terminal below the active pane. Right-click to choose the side." = "Ein Terminal unter dem aktiven Pane hinzufügen. Rechtsklick, um die Seite zu wählen.";
+"Open a terminal in the active folder, as a tab at the bottom of the active pane" = "Ein Terminal im aktiven Ordner öffnen, als Tab unten im aktiven Pane";

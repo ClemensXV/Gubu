@@ -19,6 +19,20 @@ public final class BrowserTabsViewController: NSViewController {
     private let split = NSSplitView()
     fileprivate let preview = TextPreviewView(compact: true)
     fileprivate var previewHeight: CGFloat = 260
+    /// Below the pane: the preview and any terminals, with a row of tabs
+    /// (Preview, Terminal…) while there is a terminal.
+    fileprivate let bottomArea = BottomAreaView()
+    private let bottomBar = PaneTabBarView()
+    private let bottomContent = BottomContentView()
+    public private(set) var terminals: [TerminalSession] = []
+    /// The terminal shown in the bottom area; nil shows the preview.
+    private var selectedTerminal: TerminalSession?
+    /// A terminal tab from the other side's bottom area was dropped here:
+    /// bar, index in that bar, position in this bar.
+    public var onDropTerminal: ((String, Int, Int) -> Void)?
+    public var bottomBarIdentifier: String { bottomBar.barIdentifier }
+    /// The bottom area shows the preview, a terminal, or both as tabs.
+    public var isBottomAreaVisible: Bool { isPreviewVisible || !terminals.isEmpty }
     /// Asks the window to open the previewed file in a viewer window.
     public var onOpenPreviewInWindow: ((URL) -> Void)?
     /// While comparing: open the comparison window, end the comparison on
@@ -136,10 +150,11 @@ public final class BrowserTabsViewController: NSViewController {
         // Classic frame-based subviews: with arranged subviews the pane's own
         // constraints override the divider position and squash the preview.
         container.translatesAutoresizingMaskIntoConstraints = true
-        preview.translatesAutoresizingMaskIntoConstraints = true
+        bottomArea.translatesAutoresizingMaskIntoConstraints = true
         split.addSubview(container)
-        split.addSubview(preview)
-        preview.isHidden = true
+        split.addSubview(bottomArea)
+        bottomArea.isHidden = true
+        setUpBottomArea()
         preview.onExitComparison = { [weak self] in self?.onExitComparison?() }
         preview.onTreemapFolder = { [weak self] url in
             // Zooming the map selects that folder in this side's pane.
@@ -163,6 +178,13 @@ public final class BrowserTabsViewController: NSViewController {
             tip: NSLocalizedString("Open this file in its own viewer window", comment: "Preview area tooltip"),
             target: self,
             action: #selector(openPreviewInWindow(_:))
+        ))
+        preview.addHeaderButton(preview.makeHeaderButton(
+            symbol: "terminal",
+            label: NSLocalizedString("Add Terminal", comment: "Preview area button"),
+            tip: NSLocalizedString("Open a terminal in this folder, as a tab next to the preview", comment: "Preview area tooltip"),
+            target: self,
+            action: #selector(addTerminalFromPreview(_:))
         ))
         preview.addHeaderButton(preview.makeHeaderButton(
             symbol: "xmark",
@@ -319,6 +341,7 @@ public final class BrowserTabsViewController: NSViewController {
         currentTheme = theme
         panes.forEach { $0.applyTheme(theme) }
         preview.applyBackground(theme.previewBackgroundColor)
+        bottomBar.refreshAccent()
         tabBar.refreshAccent()
         dividerHighlight.layer?.backgroundColor = NSColor.hippoAccent.cgColor
         panes.forEach { $0.setPreviewButtonState(isPreviewVisible) }
@@ -334,7 +357,10 @@ public final class BrowserTabsViewController: NSViewController {
         pane.applyTheme(currentTheme)
         pane.applyListTextSize(currentListTextSize)
         pane.onActivate = { [weak self] in self?.onActivate?() }
-        pane.onActiveStateChanged = { [weak self] active in self?.tabBar.setActive(active) }
+        pane.onActiveStateChanged = { [weak self] active in
+            self?.tabBar.setActive(active)
+            self?.bottomBar.setActive(active)
+        }
         pane.onOperation = { [weak self] record in self?.onOperation?(record) }
         pane.onOpenSearchResultFolder = { [weak self] url in self?.newTab(at: url) }
         pane.setPreviewButtonState(isPreviewVisible)
@@ -536,23 +562,177 @@ public final class BrowserTabsViewController: NSViewController {
 
     public func setPreviewVisible(_ visible: Bool) {
         guard visible != isPreviewVisible, isViewLoaded else { return }
-        if !visible, preview.frame.height >= 80 { previewHeight = preview.frame.height }
+        let wasVisible = isBottomAreaVisible
         isPreviewVisible = visible
         panes.forEach { $0.setPreviewButtonState(visible) }
+        // Asking for the preview shows it, also over a terminal tab.
+        if visible { selectedTerminal = nil }
+        refreshBottomArea(wasVisible: wasVisible)
         savePreviewState()
+        if visible { updatePreview(force: true) }
+    }
+
+    private func setUpBottomArea() {
+        // Frames, not constraints, as for the split view's other subviews:
+        // the views inside must not push the divider around.
+        bottomArea.bar = bottomBar
+        bottomArea.content = bottomContent
+        bottomArea.addSubview(bottomBar)
+        bottomArea.addSubview(bottomContent)
+        for view in [bottomBar, bottomContent, preview] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = true
+        }
+        bottomContent.addSubview(preview)
+        preview.isHidden = true
+        bottomBar.isHidden = true
+        bottomBar.alwaysShowsCloseButtons = true
+        bottomBar.acceptsFileDrops = false
+        bottomBar.tabHint = NSLocalizedString("Drag a terminal to the other side's bottom area to move it there", comment: "Bottom area tab tooltip")
+        bottomBar.setNewButtonToolTip(NSLocalizedString("Add a terminal", comment: "Bottom area + tooltip"))
+        bottomBar.onNew = { [weak self] in self?.addTerminal() }
+        bottomBar.onSelect = { [weak self] index in self?.selectBottomTab(index) }
+        bottomBar.onClose = { [weak self] index in self?.closeBottomTab(index) }
+        bottomBar.onMoveTab = { [weak self] from, to in self?.moveBottomTab(from: from, to: to) }
+        bottomBar.onDropTabCopying = { [weak self] bar, index, target, _ in
+            guard let self, bar != self.bottomBar.barIdentifier else { return }
+            self.onDropTerminal?(bar, index, target)
+        }
+    }
+
+    /// Shows what the bottom area holds: the preview and terminal tabs, the
+    /// selected one in front, and the area itself while it holds anything.
+    private func refreshBottomArea(wasVisible: Bool) {
+        guard isViewLoaded else { return }
         defer { onPreviewLayoutChanged?() }
-        preview.isHidden = !visible
+        if let selected = selectedTerminal, !terminals.contains(where: { $0 === selected }) { selectedTerminal = nil }
+        if selectedTerminal == nil, !isPreviewVisible { selectedTerminal = terminals.first }
+        let visible = isBottomAreaVisible
+        if !visible, wasVisible, bottomArea.frame.height >= 80 { previewHeight = bottomArea.frame.height }
+        bottomArea.isHidden = !visible
+        let showsBar = !terminals.isEmpty
+        bottomBar.isHidden = !showsBar
+        bottomArea.needsLayout = true
+        preview.isHidden = !(isPreviewVisible && selectedTerminal == nil)
+        for terminal in terminals { terminal.view.isHidden = terminal !== selectedTerminal }
+        var titles = isPreviewVisible ? [NSLocalizedString("Preview", comment: "Bottom area tab")] : []
+        titles += terminals.map(\.title)
+        let offset = isPreviewVisible ? 1 : 0
+        let selectedIndex = selectedTerminal.flatMap { selected in terminals.firstIndex { $0 === selected } }
+        bottomBar.update(titles: titles, activeIndex: selectedIndex.map { $0 + offset } ?? 0)
+        bottomBar.setActive(activePane.isActivePane)
+        guard visible != wasVisible else { return }
         split.adjustSubviews()
         if visible {
-            updatePreview(force: true)
             placeDivider()
             // The split view lays out again after unhiding; place once more then.
             DispatchQueue.main.async { [weak self] in self?.placeDivider() }
         }
     }
 
+    // MARK: - Terminals
+
+    /// A new terminal in the active tab's folder, as a tab in the bottom area.
+    public func addTerminal() {
+        _ = view
+        let model = activeModel
+        let local = !model.isRemote && !model.isArchive && !model.isSearchResults
+        attachTerminal(TerminalSession(directory: local ? model.directory : lastBrowserDirectory))
+    }
+
+    @objc private func addTerminalFromPreview(_ sender: Any?) {
+        addTerminal()
+    }
+
+    /// Adds a terminal (new, or moved from the other side) at a position of
+    /// the bottom tab row, selects it and gives it the keyboard.
+    public func attachTerminal(_ session: TerminalSession, at barPosition: Int? = nil) {
+        _ = view
+        let wasVisible = isBottomAreaVisible
+        session.view.translatesAutoresizingMaskIntoConstraints = true
+        bottomContent.addSubview(session.view)
+        bottomContent.needsLayout = true
+        session.onExit = { [weak self] session in self?.removeTerminal(session, terminate: false) }
+        session.onTitleChange = { [weak self] _ in
+            guard let self else { return }
+            self.refreshBottomArea(wasVisible: self.isBottomAreaVisible)
+        }
+        let offset = isPreviewVisible ? 1 : 0
+        let index = barPosition.map { min(max($0 - offset, 0), terminals.count) } ?? terminals.count
+        terminals.insert(session, at: index)
+        selectedTerminal = session
+        refreshBottomArea(wasVisible: wasVisible)
+        onActivate?()
+        DispatchQueue.main.async { [weak self, weak session] in
+            guard let session else { return }
+            self?.view.window?.makeFirstResponder(session.view)
+        }
+    }
+
+    /// Takes the terminal at a position of the bottom tab row out of this
+    /// side, still running, to move it to the other side.
+    public func detachTerminal(atBarIndex index: Int) -> TerminalSession? {
+        let offset = isPreviewVisible ? 1 : 0
+        guard index >= offset, terminals.indices.contains(index - offset) else { return nil }
+        let session = terminals[index - offset]
+        removeTerminal(session, terminate: false)
+        return session
+    }
+
+    private func removeTerminal(_ session: TerminalSession, terminate: Bool) {
+        guard let index = terminals.firstIndex(where: { $0 === session }) else { return }
+        let wasVisible = isBottomAreaVisible
+        if terminate { session.terminate() }
+        session.onExit = nil
+        session.onTitleChange = nil
+        session.view.removeFromSuperview()
+        terminals.remove(at: index)
+        if selectedTerminal === session {
+            // The neighbour takes its place, or the preview.
+            selectedTerminal = terminals.isEmpty ? nil : terminals[min(index, terminals.count - 1)]
+            if isPreviewVisible, index == 0 { selectedTerminal = nil }
+        }
+        refreshBottomArea(wasVisible: wasVisible)
+        if selectedTerminal == nil { updatePreview(force: true) }
+    }
+
+    private func selectBottomTab(_ index: Int) {
+        let offset = isPreviewVisible ? 1 : 0
+        if isPreviewVisible, index == 0 {
+            selectedTerminal = nil
+            refreshBottomArea(wasVisible: isBottomAreaVisible)
+            updatePreview(force: true)
+            return
+        }
+        guard terminals.indices.contains(index - offset) else { return }
+        let session = terminals[index - offset]
+        selectedTerminal = session
+        refreshBottomArea(wasVisible: isBottomAreaVisible)
+        view.window?.makeFirstResponder(session.view)
+    }
+
+    private func closeBottomTab(_ index: Int) {
+        if isPreviewVisible, index == 0 {
+            setPreviewVisible(false)
+            return
+        }
+        let offset = isPreviewVisible ? 1 : 0
+        guard terminals.indices.contains(index - offset) else { return }
+        removeTerminal(terminals[index - offset], terminate: true)
+    }
+
+    /// Reorders terminals; the preview stays first.
+    private func moveBottomTab(from: Int, to: Int) {
+        let offset = isPreviewVisible ? 1 : 0
+        guard from >= offset, terminals.indices.contains(from - offset) else { return }
+        let session = terminals.remove(at: from - offset)
+        var destination = (to > from ? to - 1 : to) - offset
+        destination = min(max(destination, 0), terminals.count)
+        terminals.insert(session, at: destination)
+        refreshBottomArea(wasVisible: isBottomAreaVisible)
+    }
+
     private func placeDivider() {
-        guard isPreviewVisible else { return }
+        guard isBottomAreaVisible else { return }
         split.layoutSubtreeIfNeeded()
         let total = split.bounds.height
         let height = min(max(previewHeight, 120), max(total - 120, 120))
@@ -579,7 +759,7 @@ public final class BrowserTabsViewController: NSViewController {
 
     /// Divider rectangle in this controller's view, or nil without a preview.
     private var dividerRectInView: NSRect? {
-        guard isPreviewVisible, !preview.isHidden else { return nil }
+        guard isBottomAreaVisible, !bottomArea.isHidden else { return nil }
         let rect = NSRect(x: 0, y: container.frame.maxY, width: split.bounds.width, height: split.dividerThickness)
         return view.convert(rect, from: split)
     }
@@ -606,7 +786,7 @@ public final class BrowserTabsViewController: NSViewController {
 
     /// Moves the preview divider so it sits at the given window y.
     public func movePreviewDivider(toWindowY y: CGFloat) {
-        guard isPreviewVisible else { return }
+        guard isBottomAreaVisible else { return }
         let point = split.convert(NSPoint(x: 0, y: y), from: nil)
         let minTop: CGFloat = 80
         let maxTop = split.bounds.height - 80 - split.dividerThickness
@@ -667,7 +847,7 @@ public final class BrowserTabsViewController: NSViewController {
 
     private func updatePreview(force: Bool = false) {
         // A comparison stays until it is ended with the back button.
-        guard isPreviewVisible, preview.comparison == nil else { return }
+        guard isPreviewVisible, selectedTerminal == nil, preview.comparison == nil else { return }
         let target = previewTarget
         guard force || target != preview.url else { return }
         preview.show(target)
@@ -710,6 +890,7 @@ public final class BrowserTabsViewController: NSViewController {
 
         tabBar.update(titles: panes.map { tabTitle(for: $0) }, activeIndex: activeIndex)
         tabBar.setActive(pane.isActivePane)
+        bottomBar.setActive(pane.isActivePane)
         pane.activate()
         updatePreview()
         onActivate?()
@@ -732,8 +913,33 @@ extension BrowserTabsViewController: NSSplitViewDelegate {
     public func splitViewDidResizeSubviews(_ notification: Notification) {
         layoutJunction()
         onPreviewLayoutChanged?()
-        guard isPreviewVisible, !preview.isHidden, preview.frame.height >= 80 else { return }
-        previewHeight = preview.frame.height
+        guard isBottomAreaVisible, !bottomArea.isHidden, bottomArea.frame.height >= 80 else { return }
+        previewHeight = bottomArea.frame.height
         savePreviewState()
+    }
+}
+
+
+/// The split view's lower subview: a row of tabs (while there is a terminal)
+/// over the preview or a terminal. Laid out by frames.
+final class BottomAreaView: NSView {
+    weak var bar: NSView?
+    weak var content: BottomContentView?
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        let barHeight: CGFloat = (bar?.isHidden ?? true) ? 0 : 30
+        bar?.frame = NSRect(x: 0, y: 0, width: bounds.width, height: barHeight)
+        content?.frame = NSRect(x: 0, y: barHeight, width: bounds.width, height: max(bounds.height - barHeight, 0))
+    }
+}
+
+/// Holds the preview and the terminals, each filling it.
+final class BottomContentView: NSView {
+    override func layout() {
+        super.layout()
+        for view in subviews { view.frame = bounds }
     }
 }

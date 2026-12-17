@@ -170,6 +170,13 @@ public final class MainWindowController: NSWindowController {
                 guard let source, let target, let model = source.copyOfTab(index) else { return }
                 target.attachTab(model)
             }
+            // A terminal tab dragged to the other side's bottom area moves
+            // there, still running.
+            target.onDropTerminal = { [weak source, weak target] bar, index, position in
+                guard let source, let target, bar == source.bottomBarIdentifier,
+                      let session = source.detachTerminal(atBarIndex: index) else { return }
+                target.attachTerminal(session, at: position)
+            }
             target.onDropTab = { [weak source, weak target] bar, index, position, copying in
                 guard let source, let target, bar == source.tabBarIdentifier else { return }
                 // Option-drag copies the tab; a plain drag moves it.
@@ -342,6 +349,8 @@ public final class MainWindowController: NSWindowController {
         guard keyCode == 48,
               eventWindow === window || eventWindow == nil,
               let window else { return false }
+        // In a terminal Tab completes; it does not switch panes.
+        if TerminalSession.ownsFocus(window.firstResponder) { return false }
         // Caps Lock, Fn and stray flags from synthetic events do not matter;
         // only shortcuts with Command, Control or Option keep their meaning.
         let reserved: NSEvent.ModifierFlags = [.command, .control, .option]
@@ -830,7 +839,7 @@ public final class MainWindowController: NSWindowController {
     }
 
     private func updateJunctionVisibility() {
-        let both = leftTabs.isPreviewVisible && rightTabs.isPreviewVisible
+        let both = leftTabs.isBottomAreaVisible && rightTabs.isBottomAreaVisible
             && !leftTabs.view.isHidden && !rightTabs.view.isHidden
         leftTabs.setJunctionVisible(both)
         rightTabs.setJunctionVisible(both)
@@ -864,6 +873,34 @@ public final class MainWindowController: NSWindowController {
         }
         textViewers.append(viewer)
         viewer.present(url)
+    }
+
+    /// A terminal as a tab in the bottom area of the active side.
+    @objc func addTerminal(_ sender: Any?) {
+        if isSinglePane, activePaneIndex == 1 { toggleSinglePane(nil) }
+        activeTabs.addTerminal()
+    }
+
+    /// From the Add Terminal button's right-click menu: left or right.
+    @objc func addTerminalOnSide(_ sender: NSMenuItem) {
+        let right = sender.tag == 1
+        if right, isSinglePane { toggleSinglePane(nil) }
+        activatePane(right ? 1 : 0)
+        (right ? rightTabs : leftTabs).addTerminal()
+    }
+
+    fileprivate func addTerminalMenu() -> NSMenu {
+        let menu = NSMenu()
+        for (title, tag) in [
+            (NSLocalizedString("Add Terminal on the Left", comment: "Add Terminal button menu"), 0),
+            (NSLocalizedString("Add Terminal on the Right", comment: "Add Terminal button menu"), 1)
+        ] {
+            let item = NSMenuItem(title: title, action: #selector(addTerminalOnSide(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = tag
+            menu.addItem(item)
+        }
+        return menu
     }
 
     /// Shows or hides the preview area at the bottom of the active pane.
@@ -2365,7 +2402,7 @@ extension MainWindowController: NSMenuItemValidation {
 extension MainWindowController: NSToolbarDelegate {
     private static let identifiers: [NSToolbarItem.Identifier] = [
         .init("back"), .init("forward"), .init("up"), .flexibleSpace,
-        .init("singlePane"), .init("newFolder"), .init("trash"), .init("hidden")
+        .init("singlePane"), .init("addTerminal"), .init("newFolder"), .init("trash"), .init("hidden")
     ]
 
     public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -2416,6 +2453,20 @@ extension MainWindowController: NSToolbarDelegate {
             item.toolTip = NSLocalizedString("Go to the enclosing folder", comment: "Toolbar item tooltip")
             item.image = NSImage(systemSymbolName: "arrow.up", accessibilityDescription: item.label)
             item.action = #selector(goUp(_:))
+        case "addTerminal":
+            item.label = NSLocalizedString("Add Terminal", comment: "Toolbar item label")
+            item.paletteLabel = item.label
+            let button = NSButton(
+                image: NSImage(systemSymbolName: "terminal", accessibilityDescription: item.label)!,
+                target: self,
+                action: #selector(addTerminal(_:))
+            )
+            button.bezelStyle = .toolbar
+            button.toolTip = NSLocalizedString("Add a terminal below the active pane. Right-click to choose the side.", comment: "Toolbar item tooltip")
+            // Right-click: choose left or right.
+            button.menu = addTerminalMenu()
+            item.view = button
+            return item
         case "singlePane":
             item.label = NSLocalizedString("Single Pane", comment: "Toolbar item label")
             item.paletteLabel = item.label
