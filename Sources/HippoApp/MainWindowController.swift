@@ -1555,15 +1555,37 @@ public final class MainWindowController: NSWindowController {
     }
 
     /// A treemap item clicked on one side: show it on the other.
+    /// The tab on each side that treemap clicks use, so the tab that was
+    /// open there stays as it was.
+    private weak var leftTreemapTab: BrowserPaneViewController?
+    private weak var rightTreemapTab: BrowserPaneViewController?
+
     @objc private func handleRevealInOtherPane(_ notification: Notification) {
         guard let sender = notification.object as? BrowserPaneViewController,
               let url = notification.userInfo?["url"] as? URL else { return }
-        let target = (sender === leftTabs.activePane ? rightTabs : leftTabs).activePane
-        if notification.userInfo?["openFolder"] as? Bool == true {
-            target.model.navigate(to: url)
+        let toRight = sender === leftTabs.activePane
+        let tabs = toRight ? rightTabs : leftTabs
+        let openFolder = notification.userInfo?["openFolder"] as? Bool == true
+        let target: BrowserPaneViewController
+        if let existing = toRight ? rightTreemapTab : leftTreemapTab,
+           let index = tabs.panes.firstIndex(where: { $0 === existing }) {
+            if index != tabs.activeIndex { tabs.selectTab(index) }
+            target = existing
+        } else {
+            // First click: a tab of its own, reused by the clicks after it.
+            tabs.newTab(at: openFolder ? url : url.deletingLastPathComponent())
+            target = tabs.activePane
+            if toRight { rightTreemapTab = target } else { leftTreemapTab = target }
+        }
+        if openFolder {
+            if target.model.directory.standardizedFileURL != url.standardizedFileURL {
+                target.model.navigate(to: url)
+            }
         } else {
             target.reveal(url)
         }
+        // Keep working in the treemap.
+        sender.activate()
     }
 
     @objc private func handleOpenInOtherPane(_ notification: Notification) {

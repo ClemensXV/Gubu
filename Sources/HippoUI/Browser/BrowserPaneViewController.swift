@@ -888,11 +888,14 @@ public final class BrowserPaneViewController: NSViewController {
     /// Opens the folder that holds `url` and selects it, without taking focus.
     public func reveal(_ url: URL) {
         let parent = url.deletingLastPathComponent()
+        // Remembered for when the listing arrives (a new tab is still loading).
+        rememberedSelections[parent.standardizedFileURL] = [url]
+        rememberedSelections[parent] = [url]
         if parent.standardizedFileURL == model.directory.standardizedFileURL {
             applySelection([url], scroll: true)
+            // applySelection is quiet; the preview should follow.
+            onSelectionChanged?()
         } else {
-            rememberedSelections[parent.standardizedFileURL] = [url]
-            rememberedSelections[parent] = [url]
             model.navigate(to: parent)
         }
     }
