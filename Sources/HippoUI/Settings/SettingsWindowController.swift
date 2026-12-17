@@ -32,6 +32,11 @@ public final class SettingsWindowController: NSWindowController {
         action: nil
     )
     private let themePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let showTrashButton = NSButton(
+        checkboxWithTitle: NSLocalizedString("Show the Trash in the sidebar", comment: "Settings checkbox"),
+        target: nil,
+        action: nil
+    )
     private let editThemeButton = NSButton(title: NSLocalizedString("Edit…", comment: "Settings button: edit the custom theme"), target: nil, action: nil)
     private var themeEditor: ThemeEditorWindowController?
     private let languagePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -50,7 +55,7 @@ public final class SettingsWindowController: NSWindowController {
 
     public init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 695),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 745),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -118,6 +123,29 @@ public final class SettingsWindowController: NSWindowController {
             "Add the folders from the Finder sidebar's Favorites to Hippo's sidebar. Needs Full Disk Access.",
             comment: "Settings tooltip"
         )
+
+        showTrashButton.target = self
+        showTrashButton.action = #selector(showTrashChanged(_:))
+        showTrashButton.state = SidebarViewController.showsTrash ? .on : .off
+        showTrashButton.toolTip = NSLocalizedString(
+            "Adds the Trash under Locations. macOS only lets Hippo see what is in it with Full Disk Access.",
+            comment: "Settings tooltip"
+        )
+        let fullDiskButton = NSButton(
+            title: NSLocalizedString("Full Disk Access…", comment: "Settings button: open the privacy settings"),
+            target: self,
+            action: #selector(openFullDiskAccess(_:))
+        )
+        fullDiskButton.bezelStyle = .inline
+        fullDiskButton.controlSize = .small
+        fullDiskButton.toolTip = NSLocalizedString(
+            "Opens System Settings ▸ Privacy & Security ▸ Full Disk Access, where you can switch it on for Hippo",
+            comment: "Settings tooltip"
+        )
+        let trashNote = secondaryLabel(NSLocalizedString("Needs Full Disk Access.", comment: "Settings note next to the Trash option"))
+        let trashRow = NSStackView(views: [showTrashButton, trashNote, fullDiskButton])
+        trashRow.orientation = .horizontal
+        trashRow.spacing = 8
 
         let resetButton = NSButton(
             title: NSLocalizedString("Reset All Folder Views…", comment: "Settings button"),
@@ -310,6 +338,7 @@ public final class SettingsWindowController: NSWindowController {
             compareRow,
             showHiddenButton,
             foldersFirstButton,
+            trashRow,
             shortcutsButton,
             importFavoritesButton,
             resetButton
@@ -560,6 +589,16 @@ public final class SettingsWindowController: NSWindowController {
         onThemePreview?(theme)
         if let sheet = editor.window {
             window.beginSheet(sheet) { [weak self] _ in self?.themeEditor = nil }
+        }
+    }
+
+    @objc private func showTrashChanged(_ sender: NSButton) {
+        SidebarViewController.showsTrash = sender.state == .on
+    }
+
+    @objc private func openFullDiskAccess(_ sender: Any?) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(url)
         }
     }
 

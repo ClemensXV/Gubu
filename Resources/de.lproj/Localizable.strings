@@ -885,3 +885,9 @@
 "%1$@ of %2$@" = "%1$@ von %2$@";
 "%@/s" = "%@/s";
 "about %@ left" = "noch etwa %@";
+"Show the Trash in the sidebar" = "Papierkorb in der Seitenleiste zeigen";
+"Adds the Trash under Locations. macOS only lets Hippo see what is in it with Full Disk Access." = "Zeigt den Papierkorb unter Orte. Was darin liegt, lässt macOS Hippo nur mit Festplattenvollzugriff sehen.";
+"Full Disk Access…" = "Festplattenvollzugriff…";
+"Opens System Settings ▸ Privacy & Security ▸ Full Disk Access, where you can switch it on for Hippo" = "Öffnet Systemeinstellungen ▸ Datenschutz & Sicherheit ▸ Festplattenvollzugriff, wo du ihn für Hippo einschalten kannst";
+"Needs Full Disk Access." = "Braucht Festplattenvollzugriff.";
+"Trash" = "Papierkorb";

@@ -113,8 +113,10 @@ public final class SidebarViewController: NSViewController {
         networkBrowser.onChange = { [weak self] _ in self?.reloadFavorites() }
         networkBrowser.start()
         // Mounted and ejected volumes (USB disks, SMB shares) update Locations.
-        NotificationCenter.default.addObserver(forName: .hippoWorkspacesDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reloadFavorites() }
+        for name in [Notification.Name.hippoWorkspacesDidChange, .hippoSidebarOptionsDidChange] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reloadFavorites() }
+            }
         }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
@@ -169,6 +171,17 @@ public final class SidebarViewController: NSViewController {
         return favorite.path ?? favorite.name
     }
 
+    /// The Trash in Locations is off by default: macOS only lets Hippo read
+    /// it with Full Disk Access.
+    public static let showsTrashKey = "Hippo.sidebarShowsTrash"
+    public static var showsTrash: Bool {
+        get { UserDefaults.standard.bool(forKey: showsTrashKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: showsTrashKey)
+            NotificationCenter.default.post(name: .hippoSidebarOptionsDidChange, object: nil)
+        }
+    }
+
     /// Builds the Locations section from mounted volumes.
     private static func dynamicLocations() -> Favorite {
         let keys: [URLResourceKey] = [.volumeNameKey, .volumeIsLocalKey, .volumeIsBrowsableKey]
@@ -193,6 +206,11 @@ public final class SidebarViewController: NSViewController {
             if lhs.path == "/" { return true }
             if rhs.path == "/" { return false }
             return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+        // The Trash of the startup disk (~/.Trash); other volumes keep their
+        // own in .Trashes, which Hippo does not merge in.
+        if showsTrash, let trash = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false) {
+            children.append(Favorite(kind: .path, name: NSLocalizedString("Trash", comment: "Sidebar item"), path: trash.path, symbol: "trash"))
         }
 
         return Favorite(kind: .smart, name: NSLocalizedString("Locations", comment: "Sidebar section"), symbol: "externaldrive", children: children)

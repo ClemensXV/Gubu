@@ -3713,6 +3713,8 @@ extension BrowserPaneViewController: NSMenuDelegate {
 }
 
 public extension Notification.Name {
+    /// The sidebar options in Settings changed (for example the Trash entry).
+    static let hippoSidebarOptionsDidChange = Notification.Name("hippoSidebarOptionsDidChange")
     static let hippoOpenInOtherPane = Notification.Name("HippoOpenInOtherPane")
     /// Requests the Get Info panel for the URLs in `userInfo["urls"]`.
     static let hippoGetInfo = Notification.Name("hippoGetInfo")

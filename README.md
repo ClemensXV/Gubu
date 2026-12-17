@@ -67,6 +67,8 @@ files in a folder, and feels at home on macOS.
 - Live refresh through FSEvents, rounded rows, an orange accent on the active
   pane, and a gray selection in the inactive one.
 - Bigger and smaller list text with ⌘+ / ⌘− / ⌘0.
+- The Trash can show under Locations (Settings, off by default: macOS only
+  lets Hippo see into it with Full Disk Access).
 - Sidebar sections: Favorites (import them from Finder in Settings),
   Locations, Cloud Drives, Network and Tags.
 - iCloud Drive and OneDrive: files that are only in the cloud have a small
