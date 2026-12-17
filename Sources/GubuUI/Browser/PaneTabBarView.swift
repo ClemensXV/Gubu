@@ -249,6 +249,8 @@ public final class PaneTabBarView: NSView {
         newButton.imagePosition = .imageOnly
         newButton.setAccessibilityLabel(label)
         newButtonWidth.constant = 30
+        // Clear of the round divider handle just above it.
+        newButtonTrailing.constant = -PreviewJunctionHandle.clearance
     }
 
     public override init(frame frameRect: NSRect) {
@@ -310,7 +312,7 @@ public final class PaneTabBarView: NSView {
             stack.trailingAnchor.constraint(equalTo: newButton.leadingAnchor),
             stack.bottomAnchor.constraint(equalTo: accentBar.topAnchor),
 
-            newButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            newButtonTrailing,
             newButton.centerYAnchor.constraint(equalTo: stack.centerYAnchor),
             newButtonWidth,
             newButton.heightAnchor.constraint(equalToConstant: 22),
@@ -429,6 +431,7 @@ public final class PaneTabBarView: NSView {
     public var onOpenAsTabs: (([URL]) -> Void)?
     private var overNewButton = false
     private lazy var newButtonWidth = newButton.widthAnchor.constraint(equalToConstant: 20)
+    private lazy var newButtonTrailing = newButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6)
     private lazy var newButtonWideWidth = newButton.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.25)
     private var newButtonIsWide = false
 
