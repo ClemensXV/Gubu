@@ -71,8 +71,7 @@ public final class TextPreviewView: NSView {
     // Treemap of a selected folder: scanned only on request (the scan walks
     // everything below the folder), kept for the session.
     private let treemap = TreemapView()
-    private let treemapPrompt = NSStackView()
-    private let treemapButton = NSButton()
+    private let treemapPrompt = TreemapPromptView()
     private let treemapUpButton = NSButton()
     private var treemapCancel: FolderSizer.CancelFlag?
     private var treemapScanning: URL?
@@ -334,17 +333,9 @@ public final class TextPreviewView: NSView {
             self.showTreemapStatus(hovering: nil)
         }
         addSubview(treemap)
-        treemapButton.title = NSLocalizedString("Show Treemap", comment: "Preview button: folder sizes as a map")
-        treemapButton.bezelStyle = .rounded
-        treemapButton.target = self
-        treemapButton.action = #selector(treemapPressed(_:))
-        treemapButton.toolTip = NSLocalizedString("Scans the folder and everything in it, then shows which files and folders take the most space. Large folders can take a while.", comment: "Preview tooltip")
-        let promptLabel = NSTextField(labelWithString: NSLocalizedString("See how this folder's space is used.", comment: "Preview text for a folder"))
-        promptLabel.textColor = .secondaryLabelColor
-        treemapPrompt.orientation = .vertical
-        treemapPrompt.spacing = 8
-        treemapPrompt.addArrangedSubview(promptLabel)
-        treemapPrompt.addArrangedSubview(treemapButton)
+        // A big target: most of the preview is one button.
+        treemapPrompt.onClick = { [weak self] in self?.startTreemap() }
+        treemapPrompt.toolTip = NSLocalizedString("Scans the folder and everything in it, then shows which files and folders take the most space. Large folders can take a while.", comment: "Preview tooltip")
         treemapPrompt.isHidden = true
         treemapPrompt.translatesAutoresizingMaskIntoConstraints = false
         addSubview(treemapPrompt)
@@ -354,7 +345,12 @@ public final class TextPreviewView: NSView {
             treemap.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             treemap.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: isCompact ? -3 : -6),
             treemapPrompt.centerXAnchor.constraint(equalTo: treemap.centerXAnchor),
-            treemapPrompt.centerYAnchor.constraint(equalTo: treemap.centerYAnchor)
+            treemapPrompt.centerYAnchor.constraint(equalTo: treemap.centerYAnchor),
+            treemapPrompt.widthAnchor.constraint(equalTo: treemap.widthAnchor, multiplier: 0.8).withPriority(.defaultHigh),
+            treemapPrompt.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
+            treemapPrompt.heightAnchor.constraint(equalTo: treemap.heightAnchor, multiplier: 0.75).withPriority(.defaultHigh),
+            treemapPrompt.heightAnchor.constraint(lessThanOrEqualToConstant: 240),
+            treemapPrompt.heightAnchor.constraint(lessThanOrEqualTo: treemap.heightAnchor)
         ]
         constraints += [
             modelView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
@@ -569,8 +565,7 @@ public final class TextPreviewView: NSView {
         treemap.clear()
         treemap.isHidden = false
         treemapPrompt.isHidden = false
-        treemapButton.isEnabled = true
-        treemapButton.title = NSLocalizedString("Show Treemap", comment: "Preview button: folder sizes as a map")
+        treemapPrompt.isScanning = false
         statusLabel.stringValue = NSLocalizedString("Folder", comment: "File kind")
     }
 
@@ -588,8 +583,7 @@ public final class TextPreviewView: NSView {
         treemapCancel = cancel
         treemapScanning = url
         treemapPrompt.isHidden = false
-        treemapButton.isEnabled = false
-        treemapButton.title = NSLocalizedString("Scanning…", comment: "Treemap button while scanning")
+        treemapPrompt.isScanning = true
         statusLabel.stringValue = NSLocalizedString("Scanning…", comment: "Treemap button while scanning")
         Task { [weak self] in
             let tree = await Task.detached(priority: .userInitiated) {
@@ -634,10 +628,6 @@ public final class TextPreviewView: NSView {
                 NumberFormatter.localizedString(from: NSNumber(value: shown.folderCount), number: .decimal)
             )
         }
-    }
-
-    @objc private func treemapPressed(_ sender: Any?) {
-        startTreemap()
     }
 
     @objc private func treemapUpPressed(_ sender: Any?) {

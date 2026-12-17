@@ -206,3 +206,99 @@ final class TreemapView: NSView {
         if let target = candidates.first { zoom(into: target.node) }
     }
 }
+
+/// The big "Show Treemap" area shown for a folder before it is scanned:
+/// most of the preview is one clickable button.
+@MainActor
+final class TreemapPromptView: NSView {
+    var onClick: (() -> Void)?
+    /// While scanning: not clickable, says so.
+    var isScanning = false {
+        didSet {
+            title.stringValue = isScanning
+                ? NSLocalizedString("Scanning…", comment: "Treemap button while scanning")
+                : NSLocalizedString("Show Treemap", comment: "Preview button: folder sizes as a map")
+            subtitle.stringValue = isScanning
+                ? NSLocalizedString("Counting everything in this folder", comment: "Treemap prompt while scanning")
+                : NSLocalizedString("Click to see how this folder's space is used", comment: "Treemap prompt")
+            needsDisplay = true
+        }
+    }
+    private let icon = NSImageView()
+    private let title = NSTextField(labelWithString: NSLocalizedString("Show Treemap", comment: "Preview button: folder sizes as a map"))
+    private let subtitle = NSTextField(labelWithString: NSLocalizedString("Click to see how this folder's space is used", comment: "Treemap prompt"))
+    private var hovering = false { didSet { needsDisplay = true } }
+    private var pressed = false { didSet { needsDisplay = true } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        icon.image = NSImage(systemSymbolName: "square.grid.3x3.square", accessibilityDescription: nil)
+        icon.symbolConfiguration = .init(pointSize: 30, weight: .light)
+        icon.contentTintColor = .secondaryLabelColor
+        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        subtitle.font = .systemFont(ofSize: 11)
+        subtitle.textColor = .secondaryLabelColor
+        let stack = NSStackView(views: [icon, title, subtitle])
+        stack.orientation = .vertical
+        stack.spacing = 6
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(title.stringValue)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard !isScanning else { return false }
+        onClick?()
+        return true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let rect = bounds.insetBy(dx: 1, dy: 1)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
+        let accent = NSColor.hippoAccent
+        let fill: CGFloat = isScanning ? 0.04 : pressed ? 0.20 : hovering ? 0.12 : 0.06
+        accent.withAlphaComponent(fill).setFill()
+        path.fill()
+        accent.withAlphaComponent(isScanning ? 0.3 : hovering ? 0.9 : 0.5).setStroke()
+        path.lineWidth = 1.5
+        path.setLineDash([6, 4], count: 2, phase: 0)
+        path.stroke()
+        icon.contentTintColor = hovering && !isScanning ? accent : .secondaryLabelColor
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func resetCursorRects() {
+        if !isScanning { addCursorRect(bounds, cursor: .pointingHand) }
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false; pressed = false }
+    override func mouseDown(with event: NSEvent) { if !isScanning { pressed = true } }
+
+    override func mouseUp(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        let wasPressed = pressed
+        pressed = false
+        if wasPressed, inside, !isScanning { onClick?() }
+    }
+}
+
+extension NSLayoutConstraint {
+    func withPriority(_ priority: NSLayoutConstraint.Priority) -> NSLayoutConstraint {
+        self.priority = priority
+        return self
+    }
+}

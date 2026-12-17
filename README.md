@@ -59,7 +59,7 @@ files in a folder, and feels at home on macOS.
   that direction, and Go › Recent Folders lists the last 20 folders you
   opened, across tabs and launches.
 - Select by Pattern (+) and Deselect by Pattern (−): `*.jpg; IMG_2024*`.
-- **Treemap.** Select a folder and click Show Treemap in the preview (or
+- **Treemap.** Select a folder and click the large Show Treemap area in the preview (or
   right-click › Show Treemap): every file and folder becomes a rectangle sized
   by the space it takes. Hover for name, size and share, double-click a folder
   to zoom in. The folder is only scanned on request, then kept until Reload.
