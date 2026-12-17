@@ -129,6 +129,13 @@ public final class BrowserTabsViewController: NSViewController {
         split.addSubview(preview)
         preview.isHidden = true
         preview.onExitComparison = { [weak self] in self?.onExitComparison?() }
+        preview.onRevealItem = { [weak self] url, isFolder in
+            guard let self else { return }
+            NotificationCenter.default.post(
+                name: .hippoRevealInOtherPane, object: self.activePane,
+                userInfo: ["url": url, "openFolder": isFolder]
+            )
+        }
         preview.onComparisonScroll = { [weak self] offset in self?.onComparisonScroll?(offset) }
         preview.onReloadComparison = { [weak self] in self?.onReloadComparison?() }
         preview.addHeaderButton(preview.makeHeaderButton(

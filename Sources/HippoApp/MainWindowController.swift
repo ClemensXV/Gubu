@@ -209,6 +209,12 @@ public final class MainWindowController: NSWindowController {
         )
         NotificationCenter.default.addObserver(
             self,
+            selector: #selector(handleRevealInOtherPane(_:)),
+            name: .hippoRevealInOtherPane,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
             selector: #selector(handleOpenInOtherPane(_:)),
             name: .hippoOpenInOtherPane,
             object: nil
@@ -1545,6 +1551,18 @@ public final class MainWindowController: NSWindowController {
         guard let model = notification.object as? BrowserModel else { return }
         if model === activePane.model {
             updateWindowTitle()
+        }
+    }
+
+    /// A treemap item clicked on one side: show it on the other.
+    @objc private func handleRevealInOtherPane(_ notification: Notification) {
+        guard let sender = notification.object as? BrowserPaneViewController,
+              let url = notification.userInfo?["url"] as? URL else { return }
+        let target = (sender === leftTabs.activePane ? rightTabs : leftTabs).activePane
+        if notification.userInfo?["openFolder"] as? Bool == true {
+            target.model.navigate(to: url)
+        } else {
+            target.reveal(url)
         }
     }
 

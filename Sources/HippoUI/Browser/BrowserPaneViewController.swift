@@ -885,6 +885,18 @@ public final class BrowserPaneViewController: NSViewController {
 
     /// Applies one selection to both list and icon views. Remembering the URLs
     /// keeps the cursor stable across refreshes, sorting and view-mode changes.
+    /// Opens the folder that holds `url` and selects it, without taking focus.
+    public func reveal(_ url: URL) {
+        let parent = url.deletingLastPathComponent()
+        if parent.standardizedFileURL == model.directory.standardizedFileURL {
+            applySelection([url], scroll: true)
+        } else {
+            rememberedSelections[parent.standardizedFileURL] = [url]
+            rememberedSelections[parent] = [url]
+            model.navigate(to: parent)
+        }
+    }
+
     private func applySelection(_ urls: Set<URL>, scroll: Bool) {
         isRestoringSelection = true
         defer { isRestoringSelection = false }
@@ -3934,6 +3946,9 @@ public extension Notification.Name {
     static let hippoOpenInOtherPane = Notification.Name("HippoOpenInOtherPane")
     /// Shows the treemap of the folder in `userInfo["url"]`; object is the pane.
     static let hippoShowTreemap = Notification.Name("hippoShowTreemap")
+    /// Shows `userInfo["url"]` in the other pane: opens its folder and
+    /// selects it (or, with `openFolder`, opens the URL itself).
+    static let hippoRevealInOtherPane = Notification.Name("hippoRevealInOtherPane")
     /// Requests the Get Info panel for the URLs in `userInfo["urls"]`.
     static let hippoGetInfo = Notification.Name("hippoGetInfo")
     /// Opens the advanced search window; `userInfo` carries the root folder,

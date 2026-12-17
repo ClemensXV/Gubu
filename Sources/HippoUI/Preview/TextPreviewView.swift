@@ -74,6 +74,9 @@ public final class TextPreviewView: NSView {
     private let treemapPrompt = TreemapPromptView()
     private let treemapUpButton = NSButton()
     private var treemapCancel: FolderSizer.CancelFlag?
+    /// A treemap item was clicked: show it in the other pane. The flag is
+    /// true for "N smaller items", whose URL is their folder.
+    public var onRevealItem: ((URL, Bool) -> Void)?
     private var treemapScanning: URL?
     private static var treemapCache: [URL: SizeTree] = [:]
 
@@ -326,6 +329,7 @@ public final class TextPreviewView: NSView {
         treemap.isHidden = true
         treemap.translatesAutoresizingMaskIntoConstraints = false
         treemap.onHover = { [weak self] node in self?.showTreemapStatus(hovering: node) }
+        treemap.onClick = { [weak self] node in self?.onRevealItem?(node.url, node.isMerged) }
         treemap.onZoom = { [weak self] node in
             guard let self else { return }
             self.treemapUpButton.isHidden = !self.treemap.canZoomOut
@@ -622,7 +626,7 @@ public final class TextPreviewView: NSView {
                 + String(format: NSLocalizedString("%.1f %% of “%@”", comment: "Treemap status: share of the shown folder"), share * 100, shown.name)
         } else {
             statusLabel.stringValue = String(
-                format: NSLocalizedString("%@ · %@ files · %@ folders · double-click a folder to zoom in", comment: "Treemap status"),
+                format: NSLocalizedString("%@ · %@ files · %@ folders · click shows it in the other pane, double-click zooms in", comment: "Treemap status"),
                 TreemapView.size(shown.size),
                 NumberFormatter.localizedString(from: NSNumber(value: shown.fileCount), number: .decimal),
                 NumberFormatter.localizedString(from: NSNumber(value: shown.folderCount), number: .decimal)

@@ -912,10 +912,10 @@
 "Scanning…" = "Wird durchsucht …";
 "Scanning… %@ items, %@" = "Wird durchsucht … %@ Objekte, %@";
 "%.1f %% of “%@”" = "%.1f %% von „%@“";
-"%@ · %@ files · %@ folders · double-click a folder to zoom in" = "%@ · %@ Dateien · %@ Ordner · Doppelklick auf einen Ordner zoomt hinein";
 "%d smaller items" = "%d kleinere Objekte";
 "Match case: upper and lower case must match exactly" = "Groß-/Kleinschreibung beachten: Groß- und Kleinbuchstaben müssen genau passen";
 "Match Case" = "Groß-/Kleinschreibung beachten";
 "Compare two selected folders and sync them: two folders in one pane, or one folder in each pane" = "Zwei ausgewählte Ordner vergleichen und abgleichen: zwei Ordner in einem Pane oder je einer in jedem Pane";
 "Counting everything in this folder" = "Alles in diesem Ordner wird gezählt";
 "Click to see how this folder's space is used" = "Klicken, um zu sehen, wie der Platz in diesem Ordner belegt ist";
+"%@ · %@ files · %@ folders · click shows it in the other pane, double-click zooms in" = "%@ · %@ Dateien · %@ Ordner · Klick zeigt es im anderen Pane, Doppelklick zoomt hinein";

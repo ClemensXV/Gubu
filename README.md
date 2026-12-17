@@ -61,7 +61,8 @@ files in a folder, and feels at home on macOS.
 - Select by Pattern (+) and Deselect by Pattern (−): `*.jpg; IMG_2024*`.
 - **Treemap.** Select a folder and click the large Show Treemap area in the preview (or
   right-click › Show Treemap): every file and folder becomes a rectangle sized
-  by the space it takes. Hover for name, size and share, double-click a folder
+  by the space it takes. Hover for name, size and share; click an item to
+  open its folder in the other pane with it selected; double-click a folder
   to zoom in. The folder is only scanned on request, then kept until Reload.
 - List view with sortable columns (name, size, kind, date modified). Right-click
   a column header to show more (date created, date added, tags, permissions)

@@ -25,6 +25,10 @@ final class TreemapView: NSView {
     var onHover: ((SizeTree?) -> Void)?
     /// The shown folder changed (zoom in or out).
     var onZoom: ((SizeTree) -> Void)?
+    /// A single click on an item.
+    var onClick: ((SizeTree) -> Void)?
+    /// The item last clicked, outlined in the accent color.
+    private var clicked: SizeTree?
 
     override var isFlipped: Bool { true }
 
@@ -83,6 +87,7 @@ final class TreemapView: NSView {
         laidOutSize = bounds.size
         tiles = []
         hovered = nil
+        clicked = nil
         if let current { add(current.children, in: bounds.insetBy(dx: 1, dy: 1), depth: 0, hue: nil) }
         needsDisplay = true
     }
@@ -130,6 +135,12 @@ final class TreemapView: NSView {
             outline.lineWidth = 0.5
             outline.stroke()
             drawLabel(for: tile)
+        }
+        if let clicked, let tile = tiles.last(where: { $0.node === clicked }) {
+            NSColor.hippoAccent.setStroke()
+            let path = NSBezierPath(rect: tile.rect.insetBy(dx: 1.5, dy: 1.5))
+            path.lineWidth = 3
+            path.stroke()
         }
         if let hovered {
             NSColor.white.setStroke()
@@ -199,8 +210,17 @@ final class TreemapView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        guard event.clickCount == 2 else { return }
         let point = convert(event.locationInWindow, from: nil)
+        if event.clickCount == 1 {
+            // One click: show that item in the other pane.
+            if let found = tile(at: point) {
+                clicked = found.node
+                needsDisplay = true
+                onClick?(found.node)
+            }
+            return
+        }
+        guard event.clickCount == 2 else { return }
         // A double-click zooms one level in: into the outermost folder under the mouse.
         let candidates = tiles.filter { $0.rect.contains(point) && $0.node.isDirectory && !$0.node.children.isEmpty }
         if let target = candidates.first { zoom(into: target.node) }
