@@ -118,6 +118,9 @@ public struct LocalFileProvider: FileProvider {
         do {
             try manager.trashItem(at: url, resultingItemURL: &resulting)
         } catch let error as NSError {
+            if error.domain == NSCocoaErrorDomain, error.code == NSFeatureUnsupportedError {
+                throw FileProviderError.noTrash(url)
+            }
             throw Self.map(error, url: url)
         }
         return (resulting as URL?) ?? url
@@ -125,6 +128,12 @@ public struct LocalFileProvider: FileProvider {
 
     public func isDirectory(_ url: URL) async -> Bool {
         (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+    }
+
+    /// False when the volume of `url` has no Trash, as far as the system
+    /// can tell beforehand. `trash` still finds out for sure.
+    public static func volumeHasTrash(for url: URL) -> Bool {
+        (try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: url, create: false)) != nil
     }
 
     // MARK: - Helpers

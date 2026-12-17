@@ -2023,7 +2023,14 @@ public final class BrowserPaneViewController: NSViewController {
             deleteRemoteSelection(items)
             return
         }
-        guard confirmTrash(items) else { return }
+        // A volume without a Trash (many network shares): say that deleting
+        // is final there and ask for that, instead of failing item by item.
+        let expectsNoTrash = items.allSatisfy { !LocalFileProvider.volumeHasTrash(for: $0.url) }
+        if expectsNoTrash {
+            guard confirmPermanentDelete(items) else { return }
+        } else {
+            guard confirmTrash(items) else { return }
+        }
         let provider = LocalFileProvider()
 
         let title = FileOperationRecord(
@@ -2038,13 +2045,27 @@ public final class BrowserPaneViewController: NSViewController {
         Task {
             var pairs: [FileOperationRecord.Pair] = []
             var failures: [String] = []
+            var withoutTrash: [FileItem] = []
             for item in items {
                 do {
                     let trashed = try await provider.trash(item.url)
                     pairs.append(.init(source: item.url, target: trashed))
+                } catch FileProviderError.noTrash {
+                    withoutTrash.append(item)
                 } catch {
                     failures.append("\(item.url.lastPathComponent): \(error.localizedDescription)")
                     present(error: error)
+                }
+            }
+            // No Trash there: delete for good, but only with a yes to that.
+            if !withoutTrash.isEmpty, expectsNoTrash || confirmPermanentDelete(withoutTrash) {
+                for item in withoutTrash {
+                    do {
+                        try await provider.delete(item.url)
+                    } catch {
+                        failures.append("\(item.url.lastPathComponent): \(error.localizedDescription)")
+                        present(error: error)
+                    }
                 }
             }
             if !pairs.isEmpty {
@@ -2061,6 +2082,20 @@ public final class BrowserPaneViewController: NSViewController {
 
     /// Moves require explicit confirmation: trashing from a two-pane manager is
     /// easy to trigger by accident.
+    /// For volumes without a Trash: deleting is final and has to be confirmed.
+    private func confirmPermanentDelete(_ items: [FileItem]) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = items.count == 1
+            ? String(format: NSLocalizedString("Delete “%@” permanently?", comment: "Confirmation title; %@ is the item name"), items[0].name)
+            : String(format: NSLocalizedString("Delete %ld items permanently?", comment: "Confirmation title"), items.count)
+        alert.informativeText = NSLocalizedString("This volume has no Trash. Deleting here is final and cannot be undone.", comment: "Permanent delete confirmation text")
+        alert.addButton(withTitle: NSLocalizedString("Delete Permanently", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        alert.buttons.last?.keyEquivalent = "\u{1b}"
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     private func confirmTrash(_ items: [FileItem]) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning

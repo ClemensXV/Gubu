@@ -2438,6 +2438,12 @@ do {
     print("FAIL hostile archive: \(error)")
 }
 
+// MARK: - Volumes with and without a Trash
+
+check(LocalFileProvider.volumeHasTrash(for: URL(fileURLWithPath: NSHomeDirectory())), "the home volume has a Trash")
+check(LocalFileProvider.volumeHasTrash(for: FileManager.default.temporaryDirectory), "the temporary folder's volume has a Trash")
+check(FileProviderError.noTrash(URL(fileURLWithPath: "/x/a.txt")).errorDescription?.contains("a.txt") == true, "the no-Trash error names the item")
+
 // MARK: - Summary
 
 print("")

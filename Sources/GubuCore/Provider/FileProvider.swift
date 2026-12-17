@@ -8,6 +8,9 @@ public enum FileProviderError: Error, LocalizedError, Sendable {
     case permissionDenied(URL)
     case alreadyExists(URL)
     case ioFailure(URL, underlying: String)
+    /// The item's volume has no Trash (many network shares): it can only
+    /// be deleted for good.
+    case noTrash(URL)
 
     public var errorDescription: String? {
         switch self {
@@ -21,6 +24,8 @@ public enum FileProviderError: Error, LocalizedError, Sendable {
             return String(format: NSLocalizedString("An item named “%@” already exists.", comment: "Error: name conflict"), url.lastPathComponent)
         case .ioFailure(let url, let underlying):
             return String(format: NSLocalizedString("The operation on “%1$@” failed: %2$@", comment: "Error: file operation failed; 1 = file name, 2 = reason"), url.lastPathComponent, underlying)
+        case .noTrash(let url):
+            return String(format: NSLocalizedString("“%@” is on a volume without a Trash.", comment: "Error: no Trash on this volume"), url.lastPathComponent)
         }
     }
 }

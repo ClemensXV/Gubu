@@ -966,3 +966,8 @@
 "Don’t Quit" = "Nicht beenden";
 "Quit When Done" = "Nach Abschluss beenden";
 "Cancel and Quit" = "Abbrechen und beenden";
+
+/* Volumes without a Trash */
+"This volume has no Trash. Deleting here is final and cannot be undone." = "Dieses Volume hat keinen Papierkorb. Löschen ist hier endgültig und lässt sich nicht widerrufen.";
+"“%@” is on a volume without a Trash." = "„%@“ liegt auf einem Volume ohne Papierkorb.";
+"Delete Permanently" = "Endgültig löschen";
