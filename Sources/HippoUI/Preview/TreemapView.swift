@@ -209,6 +209,9 @@ final class TreemapView: NSView {
         onHover?(nil)
     }
 
+    /// A click works even while the window is in the background.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if event.clickCount == 1 {
@@ -306,6 +309,7 @@ final class TreemapPromptView: NSView {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false; pressed = false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { if !isScanning { pressed = true } }
 
     override func mouseUp(with event: NSEvent) {
