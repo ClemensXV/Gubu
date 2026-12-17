@@ -1,8 +1,10 @@
 import AppKit
 
-// Builds the Hippo app icon from the logo artwork in Resources/hippo-logo.png:
-// the logo is centered on its hippo, scaled up a little and clipped to the
-// macOS icon shape (824 px rounded square on a 1024 px canvas, with shadow).
+// Builds the Hippo app icon from the sticker artwork in Resources/hippo-logo.png.
+// The dark background around the sticker is removed by a flood fill from the
+// image edges (the sticker's yellow border keeps its own black outlines out
+// of reach), the sticker is cropped, centered on a 1024 px canvas with the
+// usual macOS margin and given a soft shadow.
 // Run from the repository root:
 //
 //   swift Scripts/make-icon.swift
@@ -13,68 +15,83 @@ import AppKit
 let size = 1024
 let logoPath = "Resources/hippo-logo.png"
 
-guard let logo = NSImage(contentsOfFile: logoPath) else {
+guard let source = NSImage(contentsOfFile: logoPath),
+      let cg = source.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
     fatalError("Could not read \(logoPath)")
 }
-guard let rep = NSBitmapImageRep(
-    bitmapDataPlanes: nil,
-    pixelsWide: size,
-    pixelsHigh: size,
-    bitsPerSample: 8,
-    samplesPerPixel: 4,
-    hasAlpha: true,
-    isPlanar: false,
-    colorSpaceName: .deviceRGB,
-    bytesPerRow: 0,
-    bitsPerPixel: 0
-) else {
-    fatalError("Could not allocate icon bitmap")
+let w = cg.width, h = cg.height
+var pixels = [UInt8](repeating: 0, count: w * h * 4)
+let space = CGColorSpaceCreateDeviceRGB()
+guard let ctx = CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                          space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+    fatalError("Could not read pixels")
 }
-rep.size = NSSize(width: size, height: size)
+ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
 
+// Background: dark pixels connected to the image edge.
+func brightness(_ i: Int) -> Int { max(Int(pixels[i * 4]), Int(pixels[i * 4 + 1]), Int(pixels[i * 4 + 2])) }
+let threshold = 70
+var isBackground = [Bool](repeating: false, count: w * h)
+var stack: [Int] = []
+for x in 0..<w { stack.append(x); stack.append((h - 1) * w + x) }
+for y in 0..<h { stack.append(y * w); stack.append(y * w + w - 1) }
+while let i = stack.popLast() {
+    guard !isBackground[i], brightness(i) < threshold else { continue }
+    isBackground[i] = true
+    let x = i % w, y = i / w
+    if x > 0 { stack.append(i - 1) }
+    if x < w - 1 { stack.append(i + 1) }
+    if y > 0 { stack.append(i - w) }
+    if y < h - 1 { stack.append(i + w) }
+}
+
+// Clear the background; pixels right at the edge of the sticker fade with
+// their darkness so the border stays smooth.
+var minX = w, minY = h, maxX = 0, maxY = 0
+for y in 0..<h {
+    for x in 0..<w {
+        let i = y * w + x
+        if isBackground[i] {
+            var nearSticker = false
+            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1), (-2, 0), (2, 0), (0, -2), (0, 2)] {
+                let nx = x + dx, ny = y + dy
+                if nx >= 0, nx < w, ny >= 0, ny < h, !isBackground[ny * w + nx] { nearSticker = true; break }
+            }
+            let alpha = nearSticker ? max(0, min(1, Double(brightness(i) - 25) / Double(threshold - 25))) : 0
+            for c in 0..<4 { pixels[i * 4 + c] = UInt8(Double(pixels[i * 4 + c]) * alpha) }
+        } else {
+            minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+        }
+    }
+}
+guard let cleared = ctx.makeImage(),
+      let sticker = cleared.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)) else {
+    fatalError("Could not crop the sticker")
+}
+
+guard let rep = NSBitmapImageRep(
+    bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8, samplesPerPixel: 4,
+    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+) else { fatalError("Could not allocate icon bitmap") }
+rep.size = NSSize(width: size, height: size)
 NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
 NSGraphicsContext.current?.imageInterpolation = .high
 
-// macOS icon grid: 824 px body, 100 px margin, ~185 px corner radius.
-let body = NSRect(x: 100, y: 100, width: 824, height: 824)
-let shape = NSBezierPath(roundedRect: body, xRadius: 185, yRadius: 185)
-
-// Drop shadow under the body.
-NSGraphicsContext.saveGraphicsState()
+// macOS icon grid: about 824 px of artwork with a 100 px margin.
+let box: CGFloat = 840
+let scale = box / CGFloat(max(sticker.width, sticker.height))
+let drawW = CGFloat(sticker.width) * scale, drawH = CGFloat(sticker.height) * scale
+let rect = NSRect(x: (CGFloat(size) - drawW) / 2, y: (CGFloat(size) - drawH) / 2 + 8, width: drawW, height: drawH)
 let shadow = NSShadow()
-shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
-shadow.shadowBlurRadius = 28
-shadow.shadowOffset = NSSize(width: 0, height: -12)
+shadow.shadowColor = NSColor.black.withAlphaComponent(0.4)
+shadow.shadowBlurRadius = 24
+shadow.shadowOffset = NSSize(width: 0, height: -10)
 shadow.set()
-NSColor(calibratedRed: 0.08, green: 0.07, blue: 0.06, alpha: 1).setFill()
-shape.fill()
+NSImage(cgImage: sticker, size: .zero).draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
 NSGraphicsContext.restoreGraphicsState()
 
-// Logo, clipped to the body. The hippo's center in the 1024 px artwork is
-// about (522, 506) in bottom-left coordinates; map it to the canvas center.
-NSGraphicsContext.saveGraphicsState()
-shape.addClip()
-let scale: CGFloat = 1.08
-let hippoCenter = NSPoint(x: 522, y: 506)
-let drawn = CGFloat(size) * scale
-let origin = NSPoint(
-    x: CGFloat(size) / 2 - hippoCenter.x * scale,
-    y: CGFloat(size) / 2 - hippoCenter.y * scale
-)
-logo.draw(
-    in: NSRect(origin: origin, size: NSSize(width: drawn, height: drawn)),
-    from: .zero,
-    operation: .sourceOver,
-    fraction: 1
-)
-NSGraphicsContext.restoreGraphicsState()
-
-NSGraphicsContext.restoreGraphicsState()
-
-guard let png = rep.representation(using: .png, properties: [:]) else {
-    fatalError("Could not encode icon")
-}
+guard let png = rep.representation(using: .png, properties: [:]) else { fatalError("Could not encode icon") }
 let output = URL(fileURLWithPath: "Resources/icon-1024.png")
 try png.write(to: output)
 print("Wrote \(output.path)")
