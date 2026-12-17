@@ -404,8 +404,11 @@ report anything that looks wrong.
 
 ## License
 
-Hippo is proprietary: © 2026 Clemens Schmiegel, all rights reserved, see
-[`LICENSE`](LICENSE). The code that comes from OpenLift stays under its MIT
+Hippo is © 2026 Clemens Schmiegel and licensed under the
+[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0),
+see [`LICENSE`](LICENSE): you may use, change and share it for any
+noncommercial purpose. Selling it or other commercial use needs a separate
+license; open an issue to ask. The code that comes from OpenLift stays under its MIT
 License, whose text and copyright notice are kept in `LICENSE` and in the
 app. Other third-party code keeps its own license too: Highlightr (MIT) and
 highlight.js (BSD 3-Clause). All of them are reproduced in

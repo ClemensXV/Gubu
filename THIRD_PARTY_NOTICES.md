@@ -1,6 +1,7 @@
 # Third-party notices
 
-Hippo is proprietary software (see `LICENSE`). It includes the following
+Hippo is licensed under the PolyForm Noncommercial License 1.0.0 (see
+`LICENSE`). It includes the following
 third-party software, each under its own license, reproduced here as those
 licenses require. This file is also shipped inside the app at
 `Hippo.app/Contents/Resources/THIRD_PARTY_NOTICES.md`.

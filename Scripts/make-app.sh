@@ -39,7 +39,7 @@ for bundle in "$BIN_PATH"/*.bundle; do
     [ -d "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
 done
 # The licenses of the third-party code shipped in the app.
-cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/"
+cp "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/LICENSE" "$APP/Contents/Resources/"
 
 # Translations: one <language>.lproj folder per language.
 for lproj in "$ROOT"/Resources/*.lproj; do
