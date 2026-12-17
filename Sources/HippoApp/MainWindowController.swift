@@ -369,6 +369,7 @@ public final class MainWindowController: NSWindowController {
         currentTheme = theme
         NSApp.appearance = theme.appearance.nsAppearance
         HippoAccent.current = theme.accentColor
+        sidebarViewController.applyTheme(theme)
         leftTabs.applyTheme(theme)
         rightTabs.applyTheme(theme)
         if persist {

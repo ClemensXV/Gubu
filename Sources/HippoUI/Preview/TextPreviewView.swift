@@ -99,6 +99,17 @@ public final class TextPreviewView: NSView {
     /// Smaller header, for the pane preview.
     public let isCompact: Bool
 
+    /// The theme's preview background, or nil for the system colors.
+    public func applyBackground(_ color: NSColor?) {
+        let background = color ?? .textBackgroundColor
+        wantsLayer = true
+        layer?.backgroundColor = color?.cgColor
+        plainText.backgroundColor = background
+        richText.backgroundColor = background
+        modelView.backgroundColor = background
+        pdfView.backgroundColor = background
+    }
+
     public init(compact: Bool = false) {
         isCompact = compact
         lineNumbers = LineNumberRulerView(textView: plainText)

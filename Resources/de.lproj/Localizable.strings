@@ -874,7 +874,6 @@
 "Make your own theme, starting from the one chosen now" = "Eigenes Theme anlegen, ausgehend vom gerade gewählten";
 "Change or delete your own theme; the built-in themes stay as they are" = "Eigenes Theme ändern oder löschen; die eingebauten Themes bleiben, wie sie sind";
 "%@ Copy" = "%@ Kopie";
-"Themes set the file list background, alternating rows, selection and accent color. Hippo, System, Crazy and the others are built in; New… makes your own." = "Themes legen Listenhintergrund, Wechselzeilen, Auswahl- und Akzentfarbe fest. Hippo, System, Crazy und die anderen sind eingebaut; mit Neu… legst du eigene an.";
 "Moving was cancelled" = "Verschieben abgebrochen";
 "%1$ld of %2$ld items were moved. The last one was “%3$@”, now in “%4$@”." = "%1$ld von %2$ld Objekten wurden verschoben. Das letzte war „%3$@“, jetzt in „%4$@“.";
 "The item that was moving when you cancelled is still in its old place. Undo puts everything back as it was, including files that were replaced." = "Das Objekt, das beim Abbrechen gerade verschoben wurde, ist noch an seinem alten Ort. Rückgängig stellt alles wieder her wie vorher, auch ersetzte Dateien.";
@@ -891,3 +890,9 @@
 "Opens System Settings ▸ Privacy & Security ▸ Full Disk Access, where you can switch it on for Hippo" = "Öffnet Systemeinstellungen ▸ Datenschutz & Sicherheit ▸ Festplattenvollzugriff, wo du ihn für Hippo einschalten kannst";
 "Needs Full Disk Access." = "Braucht Festplattenvollzugriff.";
 "Trash" = "Papierkorb";
+"Preview:" = "Vorschau:";
+"Sidebar:" = "Seitenleiste:";
+"Default (translucent)" = "Standard (durchscheinend)";
+"Background of the preview area under each pane" = "Hintergrund der Vorschau unter jedem Pane";
+"Background of the sidebar with favorites, locations and tags" = "Hintergrund der Seitenleiste mit Favoriten, Orten und Tags";
+"Themes set the colors of the file lists, the selection, the accent, the preview and the sidebar. Hippo, System, Crazy and the others are built in; New… makes your own." = "Themes legen die Farben der Dateilisten, der Auswahl, des Akzents, der Vorschau und der Seitenleiste fest. Hippo, System, Crazy und die anderen sind eingebaut; mit Neu… legst du eigene an.";

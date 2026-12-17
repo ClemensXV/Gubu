@@ -281,6 +281,7 @@ public final class BrowserTabsViewController: NSViewController {
     public func applyTheme(_ theme: Theme) {
         currentTheme = theme
         panes.forEach { $0.applyTheme(theme) }
+        preview.applyBackground(theme.previewBackgroundColor)
         tabBar.refreshAccent()
         dividerHighlight.layer?.backgroundColor = NSColor.hippoAccent.cgColor
         panes.forEach { $0.setPreviewButtonState(isPreviewVisible) }

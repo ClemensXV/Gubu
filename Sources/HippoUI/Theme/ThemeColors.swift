@@ -63,6 +63,8 @@ public extension Theme {
     var alternateBackgroundColor: NSColor? { Self.color(from: alternateBackground) }
     var selectionColor: NSColor? { Self.color(from: selection) }
     var accentColor: NSColor { Self.color(from: accent) ?? .hippoOrange }
+    var previewBackgroundColor: NSColor? { Self.color(from: previewBackground) }
+    var sidebarBackgroundColor: NSColor? { Self.color(from: sidebarBackground) }
 
     /// `RRGGBB` for a color, as themes store it.
     static func hex(from color: NSColor) -> String {

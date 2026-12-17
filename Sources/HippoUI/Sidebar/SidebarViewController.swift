@@ -48,6 +48,13 @@ public final class SidebarViewController: NSViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// The theme's sidebar color; nil keeps the translucent system sidebar.
+    public func applyTheme(_ theme: Theme) {
+        _ = view
+        view.wantsLayer = true
+        view.layer?.backgroundColor = theme.sidebarBackgroundColor?.cgColor
+    }
+
     public override func loadView() {
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("favorite"))
         column.resizingMask = .autoresizingMask

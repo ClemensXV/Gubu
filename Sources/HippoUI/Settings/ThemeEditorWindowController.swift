@@ -30,7 +30,7 @@ public final class ThemeEditorWindowController: NSWindowController, NSTextFieldD
         self.original = original
         self.isNew = isNew
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 490, height: 330),
+            contentRect: NSRect(x: 0, y: 0, width: 490, height: 400),
             styleMask: [.titled],
             backing: .buffered,
             defer: false
@@ -88,6 +88,14 @@ public final class ThemeEditorWindowController: NSWindowController, NSTextFieldD
              NSLocalizedString("Default (macOS accent)", comment: "Theme color default"),
              NSLocalizedString("Fill of the selected rows", comment: "Theme editor tooltip"),
              \Theme.selection, \Theme.selection),
+            (NSLocalizedString("Preview:", comment: "Theme editor label"),
+             NSLocalizedString("Default (macOS)", comment: "Theme color default"),
+             NSLocalizedString("Background of the preview area under each pane", comment: "Theme editor tooltip"),
+             \Theme.previewBackground, \Theme.previewBackground),
+            (NSLocalizedString("Sidebar:", comment: "Theme editor label"),
+             NSLocalizedString("Default (translucent)", comment: "Theme color default"),
+             NSLocalizedString("Background of the sidebar with favorites, locations and tags", comment: "Theme editor tooltip"),
+             \Theme.sidebarBackground, \Theme.sidebarBackground),
             (NSLocalizedString("Hippo accent:", comment: "Theme editor label"),
              NSLocalizedString("Default (Hippo orange)", comment: "Theme color default"),
              NSLocalizedString("Bar under the active pane, tab tint and drop highlights", comment: "Theme editor tooltip"),
@@ -154,6 +162,8 @@ public final class ThemeEditorWindowController: NSWindowController, NSTextFieldD
         case \Theme.background: return .controlBackgroundColor
         case \Theme.alternateBackground: return NSColor.alternatingContentBackgroundColors.last ?? .controlBackgroundColor
         case \Theme.selection: return .selectedContentBackgroundColor
+        case \Theme.previewBackground: return .textBackgroundColor
+        case \Theme.sidebarBackground: return .windowBackgroundColor
         default: return .hippoOrange
         }
     }

@@ -181,7 +181,7 @@ public final class SettingsWindowController: NSWindowController {
             themeRow,
             secondaryLabel(
                 NSLocalizedString(
-                    "Themes set the file list background, alternating rows, selection and accent color. Hippo, System, Crazy and the others are built in; New… makes your own.",
+                    "Themes set the colors of the file lists, the selection, the accent, the preview and the sidebar. Hippo, System, Crazy and the others are built in; New… makes your own.",
                     comment: "Settings explanation for themes"
                 )
             )
