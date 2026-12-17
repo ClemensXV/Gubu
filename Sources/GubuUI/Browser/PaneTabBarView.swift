@@ -208,6 +208,12 @@ public final class PaneTabBarView: NSView {
 
     private let stack = NSStackView()
     private let newButton = NSButton()
+
+    /// Where the + draws its symbol, in window coordinates.
+    public var newButtonSymbolRectInWindow: NSRect? {
+        guard newButton.window != nil, !isHidden, let cell = newButton.cell else { return nil }
+        return newButton.convert(cell.imageRect(forBounds: newButton.bounds), to: nil)
+    }
     private let accentBar = NSView()
     private var isActive = false
     /// Every tab has a close button, also a single one (the bottom area's

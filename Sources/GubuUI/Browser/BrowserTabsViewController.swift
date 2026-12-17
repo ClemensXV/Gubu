@@ -744,6 +744,12 @@ public final class BrowserTabsViewController: NSViewController {
         handle.isHidden = true
         handle.onHover = { [weak self] inside in self?.onJunctionHover?(inside) }
         handle.onDrag = { [weak self] y in self?.onJunctionDrag?(y) }
+        // The symbols of the Preview Area button and the bottom row's +
+        // Terminal stay clickable inside the grab zone.
+        handle.excludedRects = { [weak self] in
+            guard let self else { return [] }
+            return [self.activePane.previewSymbolRectInWindow, self.bottomBar.newButtonSymbolRectInWindow].compactMap { $0 }
+        }
         dividerHighlight.wantsLayer = true
         dividerHighlight.layer?.backgroundColor = NSColor.gubuAccent.cgColor
         dividerHighlight.isHidden = true

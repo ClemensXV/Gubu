@@ -52,6 +52,13 @@ public final class BrowserPaneViewController: NSViewController {
     private let operationBar = NSProgressIndicator()
     private let cancelButton = NSButton()
     private let previewButton = NSButton()
+
+    /// Where the Preview Area button draws its symbol, in window
+    /// coordinates: the divider handle leaves exactly this spot to it.
+    public var previewSymbolRectInWindow: NSRect? {
+        guard previewButton.window != nil, !previewButton.isHidden, let cell = previewButton.cell else { return nil }
+        return previewButton.convert(cell.imageRect(forBounds: previewButton.bounds), to: nil)
+    }
     /// Asks this side's tab container to show or hide its preview area.
     public var onTogglePreview: (() -> Void)?
     private var operationBarHeight: NSLayoutConstraint?

@@ -20,6 +20,10 @@ final class PreviewJunctionHandle: NSView {
     /// Window y of the mouse while dragging.
     var onDrag: ((CGFloat) -> Void)?
     var onDragEnded: (() -> Void)?
+    /// Spots in window coordinates that belong to the buttons next to the
+    /// handle: their symbols win over the grab zone.
+    var excludedRects: () -> [NSRect] = { [] }
+    private var isInside = false
 
     var isHighlighted = false {
         didSet { needsDisplay = true }
@@ -41,20 +45,37 @@ final class PreviewJunctionHandle: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let trackingArea { removeTrackingArea(trackingArea) }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .cursorUpdate], owner: self)
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow], owner: self)
         addTrackingArea(area)
         trackingArea = area
     }
 
-    override func cursorUpdate(with event: NSEvent) {
-        NSCursor.resizeUpDown.set()
+    /// In the grab zone and not on a button's symbol.
+    private func grabs(_ windowPoint: NSPoint) -> Bool {
+        bounds.contains(convert(windowPoint, from: nil))
+            && !excludedRects().contains { $0.insetBy(dx: -1, dy: -1).contains(windowPoint) }
     }
 
-    override func mouseEntered(with event: NSEvent) {
-        onHover?(true)
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let superview else { return super.hitTest(point) }
+        return grabs(superview.convert(point, to: nil)) ? super.hitTest(point) : nil
     }
+
+    private func updateHover(_ event: NSEvent) {
+        let inside = grabs(event.locationInWindow)
+        if inside { NSCursor.resizeUpDown.set() }
+        guard inside != isInside else { return }
+        isInside = inside
+        if !inside { NSCursor.arrow.set() }
+        onHover?(inside)
+    }
+
+    override func mouseEntered(with event: NSEvent) { updateHover(event) }
+    override func mouseMoved(with event: NSEvent) { updateHover(event) }
 
     override func mouseExited(with event: NSEvent) {
+        if isInside { NSCursor.arrow.set() }
+        isInside = false
         onHover?(false)
     }
 
