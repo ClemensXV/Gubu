@@ -72,6 +72,10 @@ public final class BrowserPaneViewController: NSViewController {
     nonisolated(unsafe) private var searchKeyMonitor: Any?
     private var isRestoringSelection = false
 
+    /// Answers the questions of the file operations with alerts.
+    private lazy var dialogs = PaneDialogs(
+        presentMessage: { [weak self] title, message in self?.presentMessage(title: title, message: message) }
+    )
     private var batchRenameController: BatchRenameWindowController?
     private var iconCache: [String: NSImage] = [:]
     /// Repository status for the current folder, refreshed off the main thread.
@@ -2522,6 +2526,8 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     /// Copies or moves explicit URLs into `destination` (drag & drop, menu).
+    /// The flow (questions, queue, cancel, undo record) is `CopyMoveOperation`;
+    /// this pane shows its alerts, its progress row and refreshes after it.
     public func transfer(
         sources: [URL],
         to destination: URL,
@@ -2529,190 +2535,25 @@ public final class BrowserPaneViewController: NSViewController {
         onFinish: ((TransferOutcome) -> Void)? = nil
     ) {
         guard !model.isRemote, !model.isArchive else { NSSound.beep(); return }
-        let destinationPath = destination.standardizedFileURL.path
-        let inPlace = Set(
-            sources
-                .filter { $0.deletingLastPathComponent().standardizedFileURL.path == destinationPath }
-                .map(\.path)
-        )
-
-        // Moving an item into its own folder is a no-op; copying one there is a
-        // duplicate, so those sources never take part in the conflict dialog.
-        var policies: [URL: TransferConflictPolicy] = [:]
-        var pending = sources
-        if kind == .move {
-            pending = sources.filter { !inPlace.contains($0.path) }
-        } else {
-            for source in sources where inPlace.contains(source.path) {
-                policies[source] = .keepBoth
-            }
-        }
-        guard !pending.isEmpty else { return }
-
-        let undecided = pending.filter { policies[$0] == nil }
-        let conflicts = FileTransfer.conflicts(for: undecided, in: destination)
-        guard let answers = resolveConflicts(conflicts, in: destination) else { return }
-        for (url, policy) in answers {
-            policies[url] = policy
-        }
-        // Merging folders: ask once what happens to files found on both sides.
-        var mergeFiles: MergeFilePolicy = .keepNewer
-        let merged = answers.filter { $0.value == .merge }.map(\.key)
-        if !merged.isEmpty {
-            let shared = merged.flatMap {
-                FileTransfer.mergeFileConflicts(source: $0, target: destination.appendingPathComponent($0.lastPathComponent))
-            }
-            if !shared.isEmpty {
-                guard let choice = askMergeFilePolicy(shared) else { return }
-                mergeFiles = choice
-            }
-        }
-
-        let operationKind: FileOperationRecord.Kind = kind == .copy ? .copy : .move
-        let activityTitle = FileOperationRecord(
-            kind: operationKind,
-            pairs: pending.map {
-                .init(source: $0, target: destination.appendingPathComponent($0.lastPathComponent))
-            }
-        ).title
-        let destinationName = destination.lastPathComponent
-        let initialDetail = pending.count == 1
-            ? String(format: NSLocalizedString("to “%@”", comment: "Activity detail; %@ is the new name or destination folder"), destinationName)
-            : String(format: NSLocalizedString("%1$ld items to “%2$@”", comment: "Activity detail; count and destination folder"), pending.count, destinationName)
-        let activityID = ActivityLog.shared.begin(title: activityTitle, detail: initialDetail)
-
-        let token = CancellationToken()
-        TransferQueue.shared.opened(token)
+        let operation = CopyMoveOperation(sources: sources, destination: destination, kind: kind, questions: dialogs)
+        guard operation.prepare() else { return }
+        operation.begin()
         let row = beginTransfer(
             verb: kind == .copy
                 ? NSLocalizedString("Copying", comment: "Status bar verb while copying files")
                 : NSLocalizedString("Moving", comment: "Status bar verb while moving files"),
-            token: token
+            token: operation.token
         )
+        operation.onWaiting = { row.showWaiting() }
+        operation.onProgress = { row.show($0) }
+        operation.onTransferEnded = { self.endTransfer(row) }
+        operation.onRecord = { self.onOperation?($0) }
 
         Task {
-            await TransferQueue.shared.waitForTurn(token) { row.showWaiting() }
-            // While this transfer waited, an earlier one may have put items
-            // with the same names there. Nobody was asked about those yet:
-            // ask now instead of replacing them unseen.
-            var policies = policies
-            if !token.isCancelled {
-                let late = FileTransfer.conflicts(for: pending.filter { policies[$0] == nil }, in: destination)
-                if let answers = resolveConflicts(late, in: destination) {
-                    for (url, policy) in answers { policies[url] = policy }
-                } else {
-                    token.cancel()
-                }
+            await operation.run { outcome in
+                self.model.reload()
+                onFinish?(outcome)
             }
-            let outcome = await FileTransfer().transfer(
-                pending,
-                to: destination,
-                kind: kind,
-                policy: .replace,
-                policies: policies,
-                mergeFiles: mergeFiles,
-                isCancelled: { token.isCancelled },
-                progress: { value in
-                    Task { @MainActor in
-                        row.show(value)
-                        let current = value.currentName.isEmpty
-                            ? initialDetail
-                            : String(format: NSLocalizedString("“%1$@” → “%2$@”", comment: "Activity detail; item name and destination folder"), value.currentName, destinationName)
-                        ActivityLog.shared.update(activityID, detail: current, fraction: value.fraction)
-                    }
-                }
-            )
-            endTransfer(row)
-            TransferQueue.shared.finished(token)
-            if !outcome.cancelled, let failure = outcome.failures.first {
-                presentMessage(
-                    title: outcome.failures.count == 1
-                        ? NSLocalizedString("An item could not be transferred", comment: "Alert title")
-                        : String(format: NSLocalizedString("%ld items could not be transferred", comment: "Alert title"), outcome.failures.count),
-                    message: "\(failure.url.lastPathComponent): \(failure.reason)"
-                )
-            }
-            // A cancelled move: put it all back, or keep what has moved.
-            // The item that was moving when Esc came stays where it was.
-            var undone = false
-            var keptPartial: URL?
-            // Cancelled because the app is quitting: no questions. What is
-            // finished stays, the unfinished folder is dropped.
-            let quitting = TransferQueue.shared.isQuitting
-            if kind == .move, outcome.cancelled, outcome.hasFinishedWork, !quitting {
-                if askUndoCancelledMove(outcome, of: pending.count) {
-                    let failures = await Task.detached { () -> [(url: URL, reason: String)] in
-                        if let partial = outcome.partial { FileTransfer.discardPartial(partial) }
-                        return FileTransfer.undoMove(outcome)
-                    }.value
-                    undone = true
-                    if let failure = failures.first {
-                        presentMessage(
-                            title: NSLocalizedString("Not everything could be moved back", comment: "Alert title"),
-                            message: "\(failure.url.lastPathComponent): \(failure.reason)"
-                        )
-                    }
-                }
-            }
-            // A cancelled copy: keep what was copied, or take it back.
-            if kind == .copy, outcome.cancelled, outcome.hasFinishedWork, !quitting {
-                if askUndoCancelledCopy(outcome, of: pending.count, into: destinationName) {
-                    let failures = await Task.detached { () -> [(url: URL, reason: String)] in
-                        if let partial = outcome.partial { FileTransfer.discardPartial(partial) }
-                        return FileTransfer.undoCopy(outcome)
-                    }.value
-                    undone = true
-                    if let failure = failures.first {
-                        presentMessage(
-                            title: NSLocalizedString("Not everything could be moved to the Trash", comment: "Alert title"),
-                            message: "\(failure.url.lastPathComponent): \(failure.reason)"
-                        )
-                    }
-                }
-            }
-            // Kept: the half-done folder becomes visible as "… (incomplete)".
-            if let partial = outcome.partial, quitting {
-                await Task.detached { FileTransfer.discardPartial(partial) }.value
-            } else if let partial = outcome.partial, !undone {
-                let name = String(
-                    format: NSLocalizedString("%@ (incomplete)", comment: "Name of a folder whose copy was cancelled halfway; %@ is the folder name"),
-                    partial.target.lastPathComponent
-                )
-                do {
-                    keptPartial = try FileTransfer.keepPartial(partial, named: name)
-                } catch {
-                    FileTransfer.discardPartial(partial)
-                    presentMessage(
-                        title: NSLocalizedString("The unfinished folder could not be kept", comment: "Alert title"),
-                        message: error.localizedDescription
-                    )
-                }
-            }
-            if !outcome.pairs.isEmpty || keptPartial != nil, !undone {
-                var pairs = outcome.pairs.map { FileOperationRecord.Pair(source: $0.source, target: $0.target) }
-                // Undoing a copy also takes back the unfinished folder; a move
-                // left its source in place, so there is nothing to move back.
-                if kind == .copy, let kept = keptPartial, let partial = outcome.partial {
-                    pairs.append(.init(source: partial.source, target: kept))
-                }
-                // Undo also brings back what this transfer replaced.
-                let replaced = outcome.replaced.map { FileOperationRecord.Pair(source: $0.target, target: $0.trashed) }
-                onOperation?(FileOperationRecord(kind: operationKind, pairs: pairs, replaced: replaced))
-            }
-
-            let status: ActivityStatus = outcome.cancelled
-                ? .cancelled
-                : (outcome.failures.isEmpty ? .completed : .failed)
-            let message = outcome.failures.first.map { "\($0.url.lastPathComponent): \($0.reason)" }
-            let finalDetail = outcome.cancelled
-                ? String(format: NSLocalizedString("Cancelled after %1$ld of %2$ld items", comment: "Activity detail"), outcome.pairs.count, pending.count)
-                : String(format: NSLocalizedString("%1$ld of %2$ld items to “%3$@”", comment: "Activity detail; counts and destination folder"), outcome.pairs.count, pending.count, destinationName)
-            ActivityLog.shared.update(activityID, detail: finalDetail)
-            ActivityLog.shared.finish(activityID, status: status, message: message)
-
-            model.reload()
-            onFinish?(outcome)
-            TransferQueue.shared.closed(token)
         }
     }
 
@@ -2751,144 +2592,6 @@ public final class BrowserPaneViewController: NSViewController {
             return
         }
         super.cancelOperation(sender)
-    }
-
-    /// Asks the user how to resolve existing destination names, one conflict at
-    /// a time. Returns a per-item map, or `nil` when the user cancels.
-    private func resolveConflicts(
-        _ conflicts: [URL],
-        in destination: URL
-    ) -> [URL: TransferConflictPolicy]? {
-        guard !conflicts.isEmpty else { return [:] }
-
-        var answers: [URL: TransferConflictPolicy] = [:]
-        // "Merge" with "apply to all" covers the remaining folder pairs only.
-        var mergeRemainingFolders = false
-        for (index, source) in conflicts.enumerated() {
-            if mergeRemainingFolders, FileTransfer.canMerge(source, into: destination) {
-                answers[source] = .merge
-                continue
-            }
-            let alert = NSAlert()
-            alert.messageText = String(
-                format: NSLocalizedString("An item named “%1$@” already exists in “%2$@”.", comment: "Conflict alert; item name and destination folder"),
-                source.lastPathComponent,
-                destination.lastPathComponent
-            )
-            alert.informativeText = conflicts.count == 1
-                ? NSLocalizedString("Choose how to handle the existing item.", comment: "Conflict alert text")
-                : String(format: NSLocalizedString("Conflict %1$ld of %2$ld.", comment: "Conflict alert text"), index + 1, conflicts.count)
-            // Two folders can also be merged; that is then the first choice.
-            let canMerge = FileTransfer.canMerge(source, into: destination)
-            if canMerge {
-                alert.informativeText += " " + NSLocalizedString("Merge puts the contents of both folders together, at every depth.", comment: "Conflict alert text for folders")
-                alert.addButton(withTitle: NSLocalizedString("Merge", comment: "Conflict alert button"))
-            }
-            alert.addButton(withTitle: NSLocalizedString("Keep Both", comment: "Conflict alert button"))
-            alert.addButton(withTitle: NSLocalizedString("Replace", comment: "Conflict alert button"))
-            alert.addButton(withTitle: NSLocalizedString("Skip", comment: "Conflict alert button"))
-            alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-            let choices: [TransferConflictPolicy] = (canMerge ? [.merge] : []) + [.keepBoth, .replace, .skip]
-
-            if conflicts.count > 1 {
-                alert.showsSuppressionButton = true
-                alert.suppressionButton?.title = NSLocalizedString("Apply to all remaining conflicts", comment: "Conflict alert checkbox")
-            }
-
-            let response = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-            guard response >= 0, response < choices.count else { return nil }
-            let policy = choices[response]
-
-            if alert.suppressionButton?.state == .on {
-                if policy == .merge {
-                    // Merge only fits folder pairs. Files and other items
-                    // are still asked about, one by one: nothing is
-                    // replaced that the user has not seen.
-                    mergeRemainingFolders = true
-                } else {
-                    for remaining in conflicts[index...] where answers[remaining] == nil {
-                        answers[remaining] = policy
-                    }
-                    return answers
-                }
-            }
-            answers[source] = policy
-        }
-        return answers
-    }
-
-    /// After Esc during a move: true to undo the part that already moved.
-    private func askUndoCancelledMove(_ outcome: TransferOutcome, of total: Int) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = NSLocalizedString("Moving was cancelled", comment: "Alert title")
-        var text: String
-        if let last = outcome.pairs.last {
-            text = String(
-                format: NSLocalizedString("%1$ld of %2$ld items were moved. The last one was “%3$@”, now in “%4$@”.", comment: "Cancelled move; counts, file name, folder name"),
-                outcome.pairs.count, total, last.source.lastPathComponent, last.target.deletingLastPathComponent().lastPathComponent
-            )
-        } else {
-            text = String(format: NSLocalizedString("0 of %ld items were moved.", comment: "Cancelled move; total count"), total)
-        }
-        if let partial = outcome.partial {
-            text += " " + partialText(partial)
-        }
-        text += "\n\n" + NSLocalizedString("The item that was moving when you cancelled is still in its old place. Undo puts everything back as it was, including files that were replaced.", comment: "Cancelled move explanation")
-        alert.informativeText = text
-        alert.addButton(withTitle: NSLocalizedString("Undo the Move", comment: "Cancelled move button"))
-        alert.addButton(withTitle: NSLocalizedString("Keep What Was Moved", comment: "Cancelled move button"))
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-
-    /// "“Photos” is half done (812 of 1,200 files); kept, it is named “Photos (incomplete)”."
-    private func partialText(_ partial: PartialTransfer) -> String {
-        let name = partial.target.lastPathComponent
-        return String(
-            format: NSLocalizedString("“%1$@” was half done (%2$ld of %3$ld files). If you keep it, it is named “%4$@”.", comment: "Cancelled transfer; folder name, files done, files total, new name"),
-            name, partial.filesCopied, partial.filesTotal,
-            String(format: NSLocalizedString("%@ (incomplete)", comment: "Name of a folder whose copy was cancelled halfway; %@ is the folder name"), name)
-        )
-    }
-
-    /// After a cancelled copy: keep the items already copied, or move them to
-    /// the Trash. Returns true for the Trash.
-    private func askUndoCancelledCopy(_ outcome: TransferOutcome, of total: Int, into folder: String) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = NSLocalizedString("Copying was cancelled", comment: "Alert title")
-        var text = String(
-            format: NSLocalizedString("%1$ld of %2$ld items were already copied to “%3$@”.", comment: "Cancelled copy; counts and folder name"),
-            outcome.pairs.count, total, folder
-        )
-        if let partial = outcome.partial {
-            text += " " + partialText(partial)
-        }
-        text += "\n\n" + NSLocalizedString("Move to Trash takes back everything copied and brings back files it replaced.", comment: "Cancelled copy explanation")
-        alert.informativeText = text
-        alert.addButton(withTitle: NSLocalizedString("Keep What Was Copied", comment: "Cancelled copy button"))
-        alert.addButton(withTitle: NSLocalizedString("Move to Trash", comment: "Cancelled copy button"))
-        return alert.runModal() == .alertSecondButtonReturn
-    }
-
-    /// Asked once per merge: what to do with files that exist in both folders.
-    private func askMergeFilePolicy(_ shared: [URL]) -> MergeFilePolicy? {
-        let alert = NSAlert()
-        alert.messageText = shared.count == 1
-            ? String(format: NSLocalizedString("“%@” exists in both folders.", comment: "Merge alert title; file name"), shared[0].lastPathComponent)
-            : String(format: NSLocalizedString("%ld files exist in both folders.", comment: "Merge alert title; count"), shared.count)
-        let names = shared.prefix(5).map { "• " + $0.lastPathComponent }.joined(separator: "\n")
-        alert.informativeText = names + (shared.count > 5 ? "\n…" : "") + "\n\n"
-            + NSLocalizedString("Keep Newer keeps whichever version was changed last.", comment: "Merge alert text")
-        let choices: [(String, MergeFilePolicy)] = [
-            (NSLocalizedString("Keep Newer", comment: "Merge alert button"), .keepNewer),
-            (NSLocalizedString("Replace All", comment: "Merge alert button"), .replace),
-            (NSLocalizedString("Keep Both", comment: "Conflict alert button"), .keepBoth),
-            (NSLocalizedString("Skip", comment: "Conflict alert button"), .skip)
-        ]
-        for (title, _) in choices { alert.addButton(withTitle: title) }
-        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-        let response = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-        guard response >= 0, response < choices.count else { return nil }
-        return choices[response].1
     }
 
     // MARK: - Clipboard
