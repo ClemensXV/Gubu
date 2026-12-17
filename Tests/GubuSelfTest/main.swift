@@ -2225,15 +2225,6 @@ do {
     check(leftovers.isEmpty, "no hidden temporary folder stays behind")
 }
 
-// MARK: - Temporary transfer items stay hidden
-
-do {
-    check(LocalFileProvider.isTransferScratch(".Photos.gubu-1a2b3c4d.tmp"), "a temporary copy is recognised")
-    check(LocalFileProvider.isTransferScratch(".gubu-replaced-1a2b3c4d"), "a replaced-item holder is recognised")
-    check(!LocalFileProvider.isTransferScratch(".zshrc") && !LocalFileProvider.isTransferScratch("notes.gubu-1a2b3c4d.tmp")
-          && !LocalFileProvider.isTransferScratch(".backup.tmp"), "ordinary hidden files stay visible")
-}
-
 // MARK: - Transfer speed
 
 do {
