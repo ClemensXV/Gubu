@@ -2494,6 +2494,7 @@ await runCopyMoveOperationTests()
 await runItemOperationBuildingBlockTests()
 await runItemOperationTests()
 await runRemoteTransferTests()
+runDropRuleTests()
 
 // MARK: - Summary
 

@@ -24,6 +24,31 @@ public enum DropRules {
         return allSameVolume ? .move : .copy
     }
 
+    /// True when every item already lies in `destination`: moving them
+    /// there does nothing.
+    public static func allAlreadyIn(_ urls: [URL], _ destination: URL) -> Bool {
+        urls.allSatisfy { isAlreadyIn($0, destination) }
+    }
+
+    /// The items that do not lie in `destination` yet; only those move.
+    public static func notAlreadyIn(_ urls: [URL], _ destination: URL) -> [URL] {
+        urls.filter { !isAlreadyIn($0, destination) }
+    }
+
+    private static func isAlreadyIn(_ url: URL, _ destination: URL) -> Bool {
+        url.deletingLastPathComponent().standardizedFileURL == destination.standardizedFileURL
+    }
+
+    /// A folder takes dropped items unless it is one of them or lies
+    /// inside one of them.
+    public static func canDrop(_ dragged: [URL], intoFolder folder: URL) -> Bool {
+        let target = folder.standardizedFileURL.path
+        return !dragged.contains { source in
+            let path = source.standardizedFileURL.path
+            return target == path || target.hasPrefix(path + "/")
+        }
+    }
+
     private static func volume(of url: URL) -> NSObject? {
         (try? url.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
     }

@@ -384,3 +384,22 @@ func runItemOperationTests() async {
         check(error != nil && log.entries.first?.status == .failed, "a whole-archive extraction that fails returns the error and ends as failed")
     }
 }
+
+// MARK: - Drop rules for panes
+
+@MainActor
+func runDropRuleTests() {
+    let folder = URL(fileURLWithPath: "/tmp/gubu-drop/Folder", isDirectory: true)
+    let inside = folder.appendingPathComponent("a.txt")
+    let elsewhere = URL(fileURLWithPath: "/tmp/gubu-drop/Other/b.txt")
+    check(DropRules.allAlreadyIn([inside], folder), "moving an item into the folder it is in does nothing")
+    check(!DropRules.allAlreadyIn([inside, elsewhere], folder), "a drop with one item from elsewhere is a real move")
+    check(DropRules.notAlreadyIn([inside, elsewhere], folder) == [elsewhere], "only items from elsewhere move")
+    check(DropRules.notAlreadyIn([URL(fileURLWithPath: "/tmp/gubu-drop/Folder/./c.txt")], folder).isEmpty, "a path with ./ still counts as already there")
+
+    let sub = folder.appendingPathComponent("Sub", isDirectory: true)
+    check(DropRules.canDrop([elsewhere], intoFolder: folder), "a folder takes items from elsewhere")
+    check(!DropRules.canDrop([folder], intoFolder: folder), "a folder cannot be dropped into itself")
+    check(!DropRules.canDrop([folder], intoFolder: sub), "a folder cannot be dropped into its own subfolder")
+    check(DropRules.canDrop([URL(fileURLWithPath: "/tmp/gubu-drop/Fold")], intoFolder: folder), "a folder whose name only starts the same is no parent")
+}

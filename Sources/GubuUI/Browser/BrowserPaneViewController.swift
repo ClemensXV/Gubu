@@ -45,7 +45,7 @@ public final class BrowserPaneViewController: NSViewController {
     private let caseButton = NSButton()
     static let caseSensitiveKey = "Gubu.searchCaseSensitive"
     private var pathHeight: NSLayoutConstraint?
-    private let tableView = ActivatingTableView()
+    let tableView = ActivatingTableView()
     private let scrollView = NSScrollView()
     private let iconScrollView = NSScrollView()
     private let collectionView = BrowserCollectionView()
@@ -94,7 +94,7 @@ public final class BrowserPaneViewController: NSViewController {
     private var remoteTransfer: RemoteFileTransferring? {
         model.fileProvider as? RemoteFileTransferring
     }
-    private var archiveProvider: ArchiveFileProvider? {
+    var archiveProvider: ArchiveFileProvider? {
         model.fileProvider as? ArchiveFileProvider
     }
     /// Selection is remembered by URL so grouping/refresh re-selection is stable.
@@ -733,12 +733,12 @@ public final class BrowserPaneViewController: NSViewController {
 
     // MARK: - Rendering
 
-    private enum Row {
+    enum Row {
         case group(String)
         case item(FileItem)
     }
 
-    private var rows: [Row] { rowCache }
+    var rows: [Row] { rowCache }
 
     private func makeRows() -> [Row] {
         guard model.settings.group != .none else {
@@ -1105,7 +1105,7 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     /// Sections shown by the icon view: grouping applies there too.
-    private var iconSections: [(title: String, items: [FileItem])] { iconSectionCache }
+    var iconSections: [(title: String, items: [FileItem])] { iconSectionCache }
 
     private func updateProgress() {
         if model.isLoading {
@@ -2315,9 +2315,7 @@ public final class BrowserPaneViewController: NSViewController {
 
         let urls = clipboard.urls
         // Cutting into the folder the items already live in is a no-op.
-        let sources = kind == .move
-            ? urls.filter { $0.deletingLastPathComponent().standardizedFileURL != destination.standardizedFileURL }
-            : urls
+        let sources = kind == .move ? DropRules.notAlreadyIn(urls, destination) : urls
         guard !sources.isEmpty else { return }
 
         transfer(sources: sources, to: destination, kind: kind) { outcome in
@@ -2332,7 +2330,7 @@ public final class BrowserPaneViewController: NSViewController {
         guard !model.isSearchResults, !model.isRemote, !model.isArchive else { NSSound.beep(); return }
         let clipboard = FileClipboard.shared
         let destination = model.directory
-        let sources = clipboard.urls.filter { $0.deletingLastPathComponent().standardizedFileURL != destination.standardizedFileURL }
+        let sources = DropRules.notAlreadyIn(clipboard.urls, destination)
         guard !sources.isEmpty else { return }
         transfer(sources: sources, to: destination, kind: .move) { outcome in
             if !outcome.transferred.isEmpty, clipboard.isCut { clipboard.consumeCut() }
@@ -2374,7 +2372,7 @@ public final class BrowserPaneViewController: NSViewController {
         }
     }
 
-    private func presentMessage(title: String, message: String) {
+    func presentMessage(title: String, message: String) {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = title
@@ -2592,7 +2590,7 @@ private final class ThemedRowView: NSTableRowView {
 /// A table that makes its pane active on every click, including clicks on an
 /// already selected row. Without this, clicking a row in a pane that is not
 /// active leaves commands (copy, trash, paste) pointed at the other pane.
-private final class ActivatingTableView: NSTableView {
+final class ActivatingTableView: NSTableView {
     var onContextMenu: (() -> Void)?
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
@@ -2768,44 +2766,6 @@ enum MenuKeyRouting {
         let isFunctionKey = (event.charactersIgnoringModifiers?.unicodeScalars.first?.value).map { (0xF704...0xF70F).contains($0) } ?? false
         guard !flags.isEmpty || isFunctionKey, !flags.contains(.command) else { return false }
         return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
-    }
-}
-
-/// Unpacks archive items dragged out of an archive tab into the folder the
-/// drop receiver names (Finder, another Gubu pane, the desktop).
-/// macOS calls these methods on background queues, so none of them may be
-/// bound to the main actor.
-final class ArchivePromiseWriter: NSObject, NSFilePromiseProviderDelegate, @unchecked Sendable {
-    static let shared = ArchivePromiseWriter()
-
-    struct Item {
-        let name: String
-        let path: String
-        let provider: ArchiveFileProvider
-    }
-
-    private let queue: OperationQueue = {
-        let queue = OperationQueue()
-        queue.qualityOfService = .userInitiated
-        return queue
-    }()
-
-    nonisolated func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType fileType: String) -> String {
-        (provider.userInfo as? Item)?.name ?? "Untitled"
-    }
-
-    nonisolated func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue { queue }
-
-    nonisolated func filePromiseProvider(_ provider: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void) {
-        guard let item = provider.userInfo as? Item else { completionHandler(nil); return }
-        let semaphore = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var failure: Error?
-        Task.detached {
-            do { try await item.provider.extract(item.path, to: url) } catch { failure = error }
-            semaphore.signal()
-        }
-        semaphore.wait()
-        completionHandler(failure)
     }
 }
 
@@ -3046,54 +3006,6 @@ extension BrowserPaneViewController: NSCollectionViewDelegate, NSCollectionViewD
     ) -> NSSize {
         model.settings.group == .none ? .zero : NSSize(width: 0, height: 26)
     }
-
-    public func collectionView(
-        _ collectionView: NSCollectionView,
-        pasteboardWriterForItemAt indexPath: IndexPath
-    ) -> NSPasteboardWriting? {
-        guard indexPath.section < iconSections.count,
-              indexPath.item < iconSections[indexPath.section].items.count else { return nil }
-        let item = iconSections[indexPath.section].items[indexPath.item]
-        if model.isArchive { return archivePromise(for: item) }
-        guard !model.isRemote else { return nil }
-        return item.url as NSURL
-    }
-
-    public func collectionView(
-        _ collectionView: NSCollectionView,
-        validateDrop draggingInfo: NSDraggingInfo,
-        proposedIndexPath proposedDropIndexPath: AutoreleasingUnsafeMutablePointer<NSIndexPath>,
-        dropOperation proposedDropOperation: UnsafeMutablePointer<NSCollectionView.DropOperation>
-    ) -> NSDragOperation {
-        guard !model.isRemote, !model.isArchive else { return [] }
-        let point = collectionView.convert(draggingInfo.draggingLocation, from: nil)
-        if let indexPath = collectionView.indexPathForItem(at: point),
-           let folder = folderTarget(iconIndexPath: indexPath, info: draggingInfo) {
-            proposedDropIndexPath.pointee = indexPath as NSIndexPath
-            proposedDropOperation.pointee = .on
-            return dragOperation(for: draggingInfo, destination: folder)
-        }
-        return dragOperation(for: draggingInfo, destination: model.directory)
-    }
-
-    public func collectionView(
-        _ collectionView: NSCollectionView,
-        acceptDrop draggingInfo: NSDraggingInfo,
-        indexPath: IndexPath,
-        dropOperation: NSCollectionView.DropOperation
-    ) -> Bool {
-        guard !model.isRemote, !model.isArchive else { return false }
-        let folder = dropOperation == .on ? folderTarget(iconIndexPath: indexPath, info: draggingInfo) : nil
-        if receivePromises(draggingInfo, into: folder ?? model.directory) { return true }
-        guard let urls = draggingInfo.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL], !urls.isEmpty else {
-            return false
-        }
-        performDrop(urls, destination: folder ?? model.directory)
-        return true
-    }
 }
 
 // MARK: - Table data source & delegate
@@ -3279,200 +3191,6 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
         updateStatus()
         if tableView.selectedRowIndexes.isEmpty == false {
             activate()
-        }
-    }
-
-    // MARK: - Drag & drop
-
-    /// While files are dragged from a list, the tab bars widen their +
-    /// button into a target for "open as a new tab".
-    public func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
-        NotificationCenter.default.post(name: .gubuFileDragChanged, object: nil, userInfo: ["active": true])
-    }
-
-    public func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        NotificationCenter.default.post(name: .gubuFileDragChanged, object: nil, userInfo: ["active": false])
-    }
-
-    public func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        let rows = self.rows
-        guard row < rows.count, case .item(let item) = rows[row] else { return nil }
-        if model.isArchive { return archivePromise(for: item) }
-        guard !model.isRemote else { return nil }
-        return item.url as NSURL
-    }
-
-    public func tableView(
-        _ tableView: NSTableView,
-        validateDrop info: NSDraggingInfo,
-        proposedRow row: Int,
-        proposedDropOperation dropOperation: NSTableView.DropOperation
-    ) -> NSDragOperation {
-        guard !model.isSearchResults, !model.isRemote, !model.isArchive else { return [] }
-        // Over a folder row the folder is the target and its row lights up;
-        // anywhere else the whole pane (its current folder) is the target.
-        if let (folderRow, folder) = folderTarget(at: info) {
-            tableView.setDropRow(folderRow, dropOperation: .on)
-            return dragOperation(for: info, destination: folder)
-        }
-        tableView.setDropRow(-1, dropOperation: .on)
-        return dragOperation(for: info, destination: model.directory)
-    }
-
-    public func tableView(
-        _ tableView: NSTableView,
-        acceptDrop info: NSDraggingInfo,
-        row: Int,
-        dropOperation: NSTableView.DropOperation
-    ) -> Bool {
-        guard !model.isSearchResults, !model.isRemote, !model.isArchive else { return false }
-        let destination = folderTarget(at: info)?.1 ?? model.directory
-        if receivePromises(info, into: destination) { return true }
-        guard let urls = info.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL], !urls.isEmpty else {
-            return false
-        }
-
-        performDrop(urls, destination: destination)
-        return true
-    }
-
-    // MARK: - Drop rules
-
-    /// Finder's rules: ⌥⌘ alias, ⌥ copy, ⌘ move; without a key, move on the
-    /// same volume and copy to another. The cursor badge shows which.
-    private func dropAction(for urls: [URL], destination: URL) -> DropAction {
-        let flags = NSEvent.modifierFlags
-        return DropRules.action(
-            sources: urls,
-            destination: destination,
-            option: flags.contains(.option),
-            command: flags.contains(.command)
-        )
-    }
-
-    private func draggedURLs(_ info: NSDraggingInfo) -> [URL] {
-        (info.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL]) ?? []
-    }
-
-    /// The folder row under the mouse, if items may be dropped into it: not
-    /// one of the dragged items and not inside one of them.
-    private func folderTarget(at info: NSDraggingInfo) -> (Int, URL)? {
-        let point = tableView.convert(info.draggingLocation, from: nil)
-        let row = tableView.row(at: point)
-        let rows = self.rows
-        guard row >= 0, row < rows.count, case .item(let item) = rows[row] else { return nil }
-        return isDropFolder(item, dragged: draggedURLs(info)) ? (row, item.url) : nil
-    }
-
-    private func folderTarget(iconIndexPath indexPath: IndexPath, info: NSDraggingInfo) -> URL? {
-        guard indexPath.section < iconSections.count,
-              indexPath.item < iconSections[indexPath.section].items.count else { return nil }
-        let item = iconSections[indexPath.section].items[indexPath.item]
-        return isDropFolder(item, dragged: draggedURLs(info)) ? item.url : nil
-    }
-
-    private func isDropFolder(_ item: FileItem, dragged: [URL]) -> Bool {
-        guard item.isBrowsableDirectory else { return false }
-        let target = item.url.standardizedFileURL.path
-        return !dragged.contains { source in
-            let path = source.standardizedFileURL.path
-            return target == path || target.hasPrefix(path + "/")
-        }
-    }
-
-    fileprivate func dragOperation(for info: NSDraggingInfo, destination: URL) -> NSDragOperation {
-        let urls = draggedURLs(info)
-        // Items dragged out of an archive arrive as promises: always a copy.
-        if urls.isEmpty { return Self.hasPromises(info) ? .copy : [] }
-        // Dropping items back into the folder they come from does nothing,
-        // unless they are copied or aliased.
-        let action = dropAction(for: urls, destination: destination)
-        if action == .move, urls.allSatisfy({ $0.deletingLastPathComponent().standardizedFileURL == destination.standardizedFileURL }) {
-            return []
-        }
-        switch action {
-        case .copy: return .copy
-        case .move: return .move
-        case .alias: return .link
-        }
-    }
-
-    fileprivate static func hasPromises(_ info: NSDraggingInfo) -> Bool {
-        info.draggingPasteboard.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil)
-    }
-
-    /// Takes in files promised by a drag (from an archive tab, Mail, Photos …).
-    fileprivate func receivePromises(_ info: NSDraggingInfo, into destination: URL) -> Bool {
-        guard draggedURLs(info).isEmpty,
-              let receivers = info.draggingPasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver],
-              !receivers.isEmpty else { return false }
-        for receiver in receivers {
-            receiver.receivePromisedFiles(atDestination: destination, options: [:], operationQueue: Self.promiseQueue) { @Sendable [weak self] _, error in
-                let message = error?.localizedDescription
-                Task { @MainActor in
-                    if let message {
-                        self?.presentMessage(title: NSLocalizedString("An item could not be extracted", comment: "Alert title"), message: message)
-                    }
-                    self?.model.reload()
-                }
-            }
-        }
-        return true
-    }
-
-    fileprivate static let promiseQueue: OperationQueue = {
-        let queue = OperationQueue()
-        queue.qualityOfService = .userInitiated
-        return queue
-    }()
-
-    /// A dragged archive item: the receiver says where, then it is unpacked.
-    fileprivate func archivePromise(for item: FileItem) -> NSPasteboardWriting? {
-        guard let provider = archiveProvider else { return nil }
-        let type = item.isDirectory ? UTType.folder : (UTType(filenameExtension: item.url.pathExtension) ?? .data)
-        let promise = NSFilePromiseProvider(fileType: type.identifier, delegate: ArchivePromiseWriter.shared)
-        promise.userInfo = ArchivePromiseWriter.Item(name: item.name, path: provider.relativePath(for: item.url), provider: provider)
-        return promise
-    }
-
-    /// Whether this pane's folder takes dropped files (not remote, not an archive).
-    public var acceptsFileDrops: Bool { !model.isRemote && !model.isArchive }
-
-    /// Drag feedback for files going into another folder (a tab of this side).
-    public func dropOperation(for info: NSDraggingInfo, into destination: URL) -> NSDragOperation {
-        guard !draggedURLs(info).isEmpty else { return [] }
-        return dragOperation(for: info, destination: destination)
-    }
-
-    /// Drops files into another folder; progress shows in this pane.
-    public func acceptDrop(_ info: NSDraggingInfo, into destination: URL) -> Bool {
-        let urls = draggedURLs(info)
-        guard !urls.isEmpty, !dragOperation(for: info, destination: destination).isEmpty else { return false }
-        performDrop(urls, destination: destination)
-        return true
-    }
-
-    fileprivate func performDrop(_ urls: [URL], destination: URL) {
-        switch dropAction(for: urls, destination: destination) {
-        case .copy:
-            transfer(sources: urls, to: destination, kind: .copy)
-        case .move:
-            let sources = urls.filter { $0.deletingLastPathComponent().standardizedFileURL != destination.standardizedFileURL }
-            guard !sources.isEmpty else { return }
-            transfer(sources: sources, to: destination, kind: .move)
-        case .alias:
-            do {
-                try DropRules.makeAliases(for: urls, in: destination)
-            } catch {
-                NSAlert(error: error).runModal()
-            }
-            model.reload()
         }
     }
 
