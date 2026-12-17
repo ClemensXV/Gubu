@@ -1932,6 +1932,48 @@ do {
     check(FolderFallback.existingFolder(for: "/Volumes/NoSuchDrive/x", home: "/home-x") == "/home-x", "a missing drive falls back to home")
 }
 
+// MARK: - Folder history
+
+do {
+    let suite = "HippoSelfTest.recent.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let recent = RecentFolders(defaults: defaults)
+    recent.add("/usr", home: "/home-x")
+    recent.add("/tmp", home: "/home-x")
+    recent.add("/usr/", home: "/home-x")
+    recent.add("/home-x", home: "/home-x")
+    recent.add("/", home: "/home-x")
+    check(recent.paths == ["/usr", "/tmp"], "recent folders: newest first, no duplicates, no home or /")
+    for index in 0..<30 { recent.add("/tmp/r\(index)", home: "/home-x") }
+    check(recent.paths.count == RecentFolders.limit && recent.paths.first == "/tmp/r29", "recent folders keep the newest \(RecentFolders.limit)")
+    check(recent.existing().isEmpty, "recent folders leave out folders that are gone")
+    recent.clear()
+    check(recent.paths.isEmpty, "recent folders can be cleared")
+
+    let history = await MainActor.run { () -> (String, [String], [String], String, Int) in
+        let model = BrowserModel(
+            provider: LocalFileProvider(),
+            directory: URL(fileURLWithPath: "/", isDirectory: true),
+            settings: .default,
+            settingsStore: nil
+        )
+        for path in ["/usr", "/usr/bin", "/tmp"] {
+            model.navigate(to: URL(fileURLWithPath: path, isDirectory: true))
+        }
+        model.goBack(steps: 2)
+        let afterBack = model.directory.path
+        let back = model.backStack.map(\.path)
+        let forward = model.forwardStack.map(\.path)
+        model.goForward(steps: 2)
+        model.goBack(steps: 9)
+        return (afterBack, back, forward, model.directory.path, model.backStack.count)
+    }
+    check(history.0 == "/usr", "going back two steps lands two folders back")
+    check(history.1 == ["/"] && history.2 == ["/tmp", "/usr/bin"], "skipped folders move onto the forward stack")
+    check(history.3 == "/tmp" && history.4 == 3, "going further back than the history does nothing")
+}
+
 // MARK: - Summary
 
 print("")

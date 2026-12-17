@@ -228,6 +228,12 @@ public enum MenuBuilder {
             menu.addItem(makeItem(title, #selector(MainWindowController.goToStandardFolder(_:)), keyEquivalent, modifiers, target, represented: key))
         }
         menu.addItem(.separator())
+        let recentItem = NSMenuItem(title: NSLocalizedString("Recent Folders", comment: "Go menu item"), action: nil, keyEquivalent: "")
+        let recentMenu = NSMenu(title: NSLocalizedString("Recent Folders", comment: "Go submenu title"))
+        recentMenu.identifier = NSUserInterfaceItemIdentifier("recentFolders")
+        recentMenu.delegate = target as? NSMenuDelegate
+        recentItem.submenu = recentMenu
+        menu.addItem(recentItem)
         menu.addItem(makeItem(NSLocalizedString("Go to Folder…", comment: "Go menu item"), #selector(MainWindowController.goToFolder(_:)), "g", [.command, .shift], target))
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("Connect to Server…", comment: "Go menu item"), #selector(MainWindowController.connectToServer(_:)), "k", [.command], target))

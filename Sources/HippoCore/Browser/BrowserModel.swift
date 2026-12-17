@@ -148,6 +148,15 @@ public final class BrowserModel {
 
     // MARK: - Navigation
 
+    /// Called whenever a model shows a new folder; the app records local
+    /// folders in Recent Folders.
+    public static var onVisit: ((BrowserModel) -> Void)?
+
+    private func didVisit() {
+        guard !isSearchResults, !isRemote, !isArchive, directory.isFileURL else { return }
+        Self.onVisit?(self)
+    }
+
     public func navigate(to url: URL, addToHistory: Bool = true) {
         let standardized = url.standardizedFileURL
         guard standardized != directory else {
@@ -163,26 +172,35 @@ public final class BrowserModel {
         applyStoredSettings()
         items = []
         load()
+        didVisit()
     }
 
-    public func goBack() {
-        guard let previous = backStack.popLast() else { return }
-        forwardStack.append(directory)
+    /// Goes back `steps` folders at once, as when picking from the
+    /// history menu; the skipped folders move onto the forward stack.
+    public func goBack(steps: Int = 1) {
+        guard steps >= 1, steps <= backStack.count else { return }
+        for _ in 0..<steps {
+            forwardStack.append(directory)
+            directory = backStack.removeLast()
+        }
         searchQuery = ""
-        directory = previous
         applyStoredSettings()
         items = []
         load()
+        didVisit()
     }
 
-    public func goForward() {
-        guard let next = forwardStack.popLast() else { return }
-        backStack.append(directory)
+    public func goForward(steps: Int = 1) {
+        guard steps >= 1, steps <= forwardStack.count else { return }
+        for _ in 0..<steps {
+            backStack.append(directory)
+            directory = forwardStack.removeLast()
+        }
         searchQuery = ""
-        directory = next
         applyStoredSettings()
         items = []
         load()
+        didVisit()
     }
 
     public func goUp() {

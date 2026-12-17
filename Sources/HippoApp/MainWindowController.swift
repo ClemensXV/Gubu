@@ -50,6 +50,7 @@ public final class MainWindowController: NSWindowController {
 
     public init(stateStore: WindowStateStore = WindowStateStore()) {
         self.stateStore = stateStore
+        BrowserModel.onVisit = { model in RecentFolders().add(model.directory.path) }
         let settingsStore = ViewSettingsStore()
         viewSettingsStore = settingsStore
 
@@ -251,13 +252,19 @@ public final class MainWindowController: NSWindowController {
             self?.showItems(taggedWith: tag)
         }
         sidebarViewController.onSelect = { [weak self] url in
-            guard let self else { return }
-            if self.activePane.model.isSearchResults || self.activePane.model.isRemote || self.activePane.model.isArchive {
-                self.activeTabs.newTab(at: url)
-            } else {
-                self.activePane.model.navigate(to: url)
-            }
+            self?.showFolder(url)
         }
+    }
+
+    /// Shows a local folder in the active pane, or in a new tab when that
+    /// pane lists search results, a server or an archive.
+    private func showFolder(_ url: URL) {
+        if activePane.model.isSearchResults || activePane.model.isRemote || activePane.model.isArchive {
+            activeTabs.newTab(at: url)
+        } else {
+            activePane.model.navigate(to: url)
+        }
+        activePane.activate()
     }
 
     private func configureToolbar() {
@@ -1588,6 +1595,82 @@ public final class MainWindowController: NSWindowController {
 
     // MARK: - Commands
 
+    // MARK: - History
+
+    private let recentFolders = RecentFolders()
+
+    @objc func openRecentFolder(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String else { return }
+        showFolder(URL(fileURLWithPath: FolderFallback.existingFolder(for: path), isDirectory: true))
+    }
+
+    @objc func clearRecentFolders(_ sender: Any?) {
+        recentFolders.clear()
+    }
+
+    private func populateRecentFolders(_ menu: NSMenu) {
+        let paths = recentFolders.existing()
+        if paths.isEmpty {
+            let empty = menu.addItem(withTitle: NSLocalizedString("No Recent Folders", comment: "Recent Folders menu placeholder"), action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+        }
+        for path in paths {
+            let url = URL(fileURLWithPath: path, isDirectory: true)
+            let item = NSMenuItem(title: Self.historyTitle(for: url), action: #selector(openRecentFolder(_:)), keyEquivalent: "")
+            item.representedObject = path
+            item.target = self
+            item.image = Self.historyIcon(for: url)
+            item.toolTip = (path as NSString).abbreviatingWithTildeInPath
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let clear = NSMenuItem(title: NSLocalizedString("Clear Menu", comment: "Recent Folders menu item"), action: paths.isEmpty ? nil : #selector(clearRecentFolders(_:)), keyEquivalent: "")
+        clear.target = self
+        menu.addItem(clear)
+    }
+
+    private static func historyTitle(for url: URL) -> String {
+        if url.path.hasSuffix("/com~apple~CloudDocs") { return "iCloud Drive" }
+        let name = url.isFileURL ? FileManager.default.displayName(atPath: url.path) : url.lastPathComponent
+        return name.isEmpty ? "/" : name
+    }
+
+    private static func historyIcon(for url: URL) -> NSImage? {
+        let image: NSImage?
+        if url.isFileURL, FileManager.default.fileExists(atPath: url.path) {
+            image = NSWorkspace.shared.icon(forFile: url.path)
+        } else {
+            image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+        }
+        image?.size = NSSize(width: 16, height: 16)
+        return image
+    }
+
+    /// The folders behind (or ahead of) the active tab, nearest first.
+    func historyMenu(forward: Bool) -> NSMenu {
+        let model = activePane.model
+        let stack = forward ? model.forwardStack : model.backStack
+        let menu = NSMenu()
+        for (offset, url) in stack.reversed().enumerated() {
+            let item = NSMenuItem(title: Self.historyTitle(for: url), action: #selector(jumpInHistory(_:)), keyEquivalent: "")
+            item.tag = forward ? offset + 1 : -(offset + 1)
+            item.target = self
+            item.image = Self.historyIcon(for: url)
+            item.toolTip = url.isFileURL ? (url.path as NSString).abbreviatingWithTildeInPath : url.absoluteString
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func jumpInHistory(_ sender: NSMenuItem) {
+        let model = activePane.model
+        if sender.tag > 0 {
+            model.goForward(steps: sender.tag)
+        } else if sender.tag < 0 {
+            model.goBack(steps: -sender.tag)
+        }
+    }
+
     @objc public func goBack(_ sender: Any?) {
         guard !activePane.model.isSearchResults else { return }
         activePane.model.goBack()
@@ -2056,20 +2139,32 @@ extension MainWindowController: NSToolbarDelegate {
         if identifier == .flexibleSpace || identifier == .space {
             return nil
         }
+        if identifier.rawValue == "back" || identifier.rawValue == "forward" {
+            let forward = identifier.rawValue == "forward"
+            let item = HistoryToolbarItem(itemIdentifier: identifier)
+            item.label = forward
+                ? NSLocalizedString("Forward", comment: "Toolbar item label")
+                : NSLocalizedString("Back", comment: "Toolbar item label")
+            item.paletteLabel = item.label
+            let button = HistoryButton(
+                image: NSImage(systemSymbolName: forward ? "chevron.forward" : "chevron.backward", accessibilityDescription: item.label)!,
+                target: self,
+                action: forward ? #selector(goForward(_:)) : #selector(goBack(_:))
+            )
+            button.bezelStyle = .toolbar
+            button.toolTip = forward
+                ? NSLocalizedString("Go forward. Hold or right-click for the folders ahead.", comment: "Toolbar item tooltip")
+                : NSLocalizedString("Go back. Hold or right-click for the folders before.", comment: "Toolbar item tooltip")
+            button.historyMenu = { [weak self] in self?.historyMenu(forward: forward) }
+            item.view = button
+            item.isEnabledCheck = { [weak self] in
+                guard let self, !self.activePane.model.isSearchResults else { return false }
+                return forward ? self.activePane.model.canGoForward : self.activePane.model.canGoBack
+            }
+            return item
+        }
         let item = NSToolbarItem(itemIdentifier: identifier)
         switch identifier.rawValue {
-        case "back":
-            item.label = NSLocalizedString("Back", comment: "Toolbar item label")
-            item.paletteLabel = item.label
-            item.toolTip = NSLocalizedString("Go back", comment: "Toolbar item tooltip")
-            item.image = NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: item.label)
-            item.action = #selector(goBack(_:))
-        case "forward":
-            item.label = NSLocalizedString("Forward", comment: "Toolbar item label")
-            item.paletteLabel = item.label
-            item.toolTip = NSLocalizedString("Go forward", comment: "Toolbar item tooltip")
-            item.image = NSImage(systemSymbolName: "chevron.forward", accessibilityDescription: item.label)
-            item.action = #selector(goForward(_:))
         case "up":
             item.label = NSLocalizedString("Enclosing Folder", comment: "Toolbar item label")
             item.paletteLabel = item.label
@@ -2109,6 +2204,10 @@ extension MainWindowController: NSMenuDelegate {
         menu.removeAllItems()
         if menu.identifier?.rawValue == "servers" {
             populateServers(menu)
+            return
+        }
+        if menu.identifier?.rawValue == "recentFolders" {
+            populateRecentFolders(menu)
             return
         }
         if menu.identifier?.rawValue == "workspaces" {

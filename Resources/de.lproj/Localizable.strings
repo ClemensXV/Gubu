@@ -776,3 +776,10 @@
 "Save Tabs as Workspace" = "Tabs als Arbeitsbereich sichern";
 "The tabs on both sides are saved under this name. Pick the workspace in the sidebar or in Window › Workspaces to open them again. Using an existing name replaces its tabs." = "Die Tabs beider Seiten werden unter diesem Namen gesichert. Wähle den Arbeitsbereich in der Seitenleiste oder unter Fenster › Arbeitsbereiche, um sie wieder zu öffnen. Ein vorhandener Name bekommt die neuen Tabs.";
 "No Workspaces" = "Keine Arbeitsbereiche";
+
+/* Folder history */
+"Recent Folders" = "Benutzte Ordner";
+"No Recent Folders" = "Keine benutzten Ordner";
+"Go back. Hold or right-click for the folders before." = "Zurück. Gedrückt halten oder Rechtsklick zeigt die vorherigen Ordner.";
+"Go forward. Hold or right-click for the folders ahead." = "Vorwärts. Gedrückt halten oder Rechtsklick zeigt die nächsten Ordner.";
+"Clear Menu" = "Einträge löschen";
