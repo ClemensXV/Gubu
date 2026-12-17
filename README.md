@@ -47,6 +47,16 @@ files in a folder, and feels at home on macOS.
   (`1 of 15 selected (91 bytes), 28,75 GB available`).
 - Tabs on each side: drag a tab to the other side or reorder it within its
   bar. A side that loses its last tab opens a fresh one in your home folder.
+  Tabs come back after a relaunch; a folder that is gone opens its nearest
+  existing parent.
+- **Workspaces**: save the tabs of both sides under a name (Window › Save
+  Tabs as Workspace…) and open them again with one click in the sidebar or
+  from Window › Workspaces. Right-click one to save the current tabs into
+  it, rename or delete it.
+- Folder history: hold or right-click Back or Forward for the folders in
+  that direction, and Go › Recent Folders lists the last 20 folders you
+  opened, across tabs and launches.
+- Select by Pattern (+) and Deselect by Pattern (−): `*.jpg; IMG_2024*`.
 - List view with sortable columns (name, size, kind, date), folders first,
   grouping by kind or name, and an icon view (⌘1 / ⌘2).
 - Each folder remembers its sort order, grouping and list/icon choice. Each
@@ -58,6 +68,9 @@ files in a folder, and feels at home on macOS.
 - Bigger and smaller list text with ⌘+ / ⌘− / ⌘0.
 - Sidebar sections: Favorites (import them from Finder in Settings),
   Locations, Cloud Drives, Network and Tags.
+- iCloud Drive and OneDrive: files that are only in the cloud have a small
+  cloud mark; Download Now and Remove Download (File menu or right-click)
+  fetch them or free the space, as in Finder.
 - Disk images, USB drives and network shares in Locations have an eject
   button (and Eject in the right-click menu); panes showing them move to
   the home folder first.
@@ -66,6 +79,8 @@ files in a folder, and feels at home on macOS.
 
 - New folder, rename, duplicate, move to Trash (with confirmation), reveal in
   Finder, open in Terminal, Open With, Get Info and Quick Look.
+- Get Info calculates a file's MD5, SHA-1, SHA-256 or SHA-512 checksum on
+  request and says whether it matches a checksum you copied.
 - Terminal: Open in Terminal (⌃⌘T) opens the selected or current folder, and
   Run in Terminal runs a selected script (shell, Python, Ruby, Node, … or any
   executable file) from its folder, after showing the command. Choose the
@@ -237,7 +252,7 @@ After changing the logo, run `./Scripts/make-icon.sh`.
 swift run -c release HippoSelfTest
 ```
 
-A dependency-free runner with 408 checks, from sorting and transfers to
+A dependency-free runner with 443 checks, from sorting and transfers to
 archives, folder sync, Finder tags and the drag-and-drop rules.
 
 ## Keyboard shortcuts
@@ -261,6 +276,7 @@ can be changed in Settings ▸ Keyboard Shortcuts.
 | Reveal in Finder | ⇧⌘R |
 | Open in Terminal / Run in Terminal | ⌃⌘T / — |
 | Back / Forward / Enclosing Folder | ⌘[ / ⌘] / ⌘↑ |
+| Select / Deselect by Pattern | + / − (in the file list) |
 | Home / Go to Folder | ⇧⌘H / ⇧⌘G |
 | Desktop / Documents / Downloads | ⇧⌘D / ⇧⌘O / ⌥⌘L |
 | Applications / Utilities / iCloud Drive | ⇧⌘A / ⇧⌘U / ⇧⌘I |
