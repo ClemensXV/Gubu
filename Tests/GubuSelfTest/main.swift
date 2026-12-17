@@ -2491,6 +2491,7 @@ do {
 await runTransferBuildingBlockTests()
 await runTransferQueueTests()
 await runCopyMoveOperationTests()
+await runItemOperationBuildingBlockTests()
 
 // MARK: - Summary
 
