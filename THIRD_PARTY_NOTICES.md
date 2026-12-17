@@ -1,6 +1,6 @@
 # Third-party notices
 
-Hippo is licensed under the PolyForm Noncommercial License 1.0.0 (see
+Hippo is licensed under the PolyForm Shield License 1.0.0 (see
 `LICENSE`). It includes the following
 third-party software, each under its own license, reproduced here as those
 licenses require. This file is also shipped inside the app at
