@@ -4094,8 +4094,19 @@ extension BrowserPaneViewController: NSSearchFieldDelegate {
 
 // MARK: - Context menu validation
 
+/// The window tells its panes whether a second pane is showing, so commands
+/// that need one can be switched off in Single Pane mode.
+@MainActor
+public protocol OtherPaneAvailability: AnyObject {
+    var hasOtherPane: Bool { get }
+}
+
 extension BrowserPaneViewController: NSMenuItemValidation {
     public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(openInOtherPane) || menuItem.action == #selector(openInNewTabInOtherPane),
+           (view.window?.windowController as? OtherPaneAvailability)?.hasOtherPane == false {
+            return false
+        }
         if menuItem.action == #selector(editSelectionAction) {
             return !model.isRemote
                 && !model.isArchive

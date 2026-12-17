@@ -2116,10 +2116,12 @@ public final class MainWindowController: NSWindowController {
     }
 
     @objc public func copyToOtherPane(_ sender: Any?) {
+        guard !isSinglePane else { NSSound.beep(); return }
         activePane.transferSelection(to: otherPane.model.directory, kind: .copy)
     }
 
     @objc public func moveToOtherPane(_ sender: Any?) {
+        guard !isSinglePane else { NSSound.beep(); return }
         activePane.transferSelection(to: otherPane.model.directory, kind: .move)
     }
 
@@ -2220,6 +2222,23 @@ public final class MainWindowController: NSWindowController {
 
 // MARK: - Menu validation
 
+extension MainWindowController: OtherPaneAvailability {
+    public var hasOtherPane: Bool { !isSinglePane }
+
+    /// Commands that act on, or send something to, the second pane.
+    fileprivate static let otherPaneActions: Set<Selector> = [
+        #selector(openInNewTabInOtherPane(_:)),
+        #selector(copyToOtherPane(_:)),
+        #selector(moveToOtherPane(_:)),
+        #selector(downloadToOtherPane(_:)),
+        #selector(uploadToOtherPane(_:)),
+        #selector(extractToOtherPane(_:)),
+        #selector(extractToOtherPaneAs(_:)),
+        #selector(swapPanes(_:)),
+        #selector(compareFolders(_:))
+    ]
+}
+
 extension MainWindowController: NSMenuItemValidation {
     /// True while a field editor has focus. Menu key equivalents are disabled
     /// then, so plain Return/Backspace reach the text field instead of opening
@@ -2229,6 +2248,10 @@ extension MainWindowController: NSMenuItemValidation {
     }
 
     public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        // Single Pane: everything that needs the second pane is off.
+        if isSinglePane, let action = menuItem.action, Self.otherPaneActions.contains(action) {
+            return false
+        }
         switch menuItem.action {
         case #selector(toggleTransferQueue(_:)):
             menuItem.state = TransferQueue.shared.isSequential ? .on : .off
