@@ -15,6 +15,10 @@ public enum OperationNotice: Sendable, Equatable {
     case deleteFailed(count: Int, name: String, reason: String)
     /// Extracting from an open archive: `count` items failed.
     case extractFailed(count: Int, name: String, reason: String)
+    /// Uploading to a server: `count` items failed.
+    case uploadFailed(count: Int, name: String, reason: String)
+    /// Downloading from a server: `count` items failed.
+    case downloadFailed(count: Int, name: String, reason: String)
 }
 
 /// The part of every question protocol that reports back.

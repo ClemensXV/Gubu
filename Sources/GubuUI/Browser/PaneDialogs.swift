@@ -89,6 +89,20 @@ extension PaneDialogs: OperationNoticing {
                     : String(format: NSLocalizedString("%ld items failed", comment: "Alert title"), count),
                 "\(name): \(reason)"
             )
+        case .uploadFailed(let count, let name, let reason):
+            presentMessage(
+                count == 1
+                    ? NSLocalizedString("An item could not be uploaded", comment: "Alert title")
+                    : String(format: NSLocalizedString("%ld items failed", comment: "Alert title"), count),
+                "\(name): \(reason)"
+            )
+        case .downloadFailed(let count, let name, let reason):
+            presentMessage(
+                count == 1
+                    ? NSLocalizedString("An item could not be downloaded", comment: "Alert title")
+                    : String(format: NSLocalizedString("%ld items failed", comment: "Alert title"), count),
+                "\(name): \(reason)"
+            )
         }
     }
 }

@@ -2493,6 +2493,7 @@ await runTransferQueueTests()
 await runCopyMoveOperationTests()
 await runItemOperationBuildingBlockTests()
 await runItemOperationTests()
+await runRemoteTransferTests()
 
 // MARK: - Summary
 

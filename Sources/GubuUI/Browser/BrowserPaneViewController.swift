@@ -2003,84 +2003,13 @@ public final class BrowserPaneViewController: NSViewController {
         let destination = directory ?? model.directory
         guard !sources.isEmpty else { return }
 
-        let title = sources.count == 1
-            ? String(format: NSLocalizedString("Upload “%@”", comment: "Activity title; %@ is the item name"), sources[0].lastPathComponent)
-            : String(format: NSLocalizedString("Upload %ld items", comment: "Activity title"), sources.count)
-        let activityID = ActivityLog.shared.begin(title: title, detail: destination.absoluteString)
-
+        let upload = RemoteUpload(sources: sources, to: destination, provider: model.fileProvider, transfer: transfer, questions: dialogs)
+        upload.begin()
         Task { [weak self] in
             guard let self else { return }
-            var failures: [String] = []
-            for source in sources {
-                do {
-                    let target = try await self.uniqueRemoteDestination(
-                        named: source.lastPathComponent,
-                        in: destination
-                    )
-                    try await self.uploadLocalItem(source, to: target, using: transfer)
-                } catch {
-                    failures.append("\(source.lastPathComponent): \(error.localizedDescription)")
-                }
-            }
-            ActivityLog.shared.finish(
-                activityID,
-                status: failures.isEmpty ? .completed : .failed,
-                message: failures.first
-            )
-            if let first = failures.first {
-                self.presentMessage(
-                    title: failures.count == 1
-                        ? NSLocalizedString("An item could not be uploaded", comment: "Alert title")
-                        : String(format: NSLocalizedString("%ld items failed", comment: "Alert title"), failures.count),
-                    message: first
-                )
-            }
+            await upload.run()
             self.model.reload()
         }
-    }
-
-    private func uploadLocalItem(
-        _ source: URL,
-        to target: URL,
-        using transfer: RemoteFileTransferring
-    ) async throws {
-        let isDirectory = (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-        if isDirectory {
-            do {
-                try await model.fileProvider.createDirectory(at: target)
-            } catch {
-                // Merging into an existing folder is fine; keep walking it.
-            }
-            let children = try FileManager.default.contentsOfDirectory(
-                at: source,
-                includingPropertiesForKeys: [.isDirectoryKey],
-                options: []
-            )
-            for child in children {
-                try await uploadLocalItem(
-                    child,
-                    to: target.appendingPathComponent(child.lastPathComponent),
-                    using: transfer
-                )
-            }
-        } else {
-            try await transfer.upload(source, to: target)
-        }
-    }
-
-    private func uniqueRemoteDestination(named name: String, in directory: URL) async throws -> URL {
-        var candidate = directory.appendingPathComponent(name)
-        var index = 1
-        while (try? await model.fileProvider.metadata(for: candidate)) != nil {
-            let suffix = index == 1 ? " copy" : " copy \(index)"
-            let nsName = name as NSString
-            let base = nsName.deletingPathExtension
-            let ext = nsName.pathExtension
-            let newName = ext.isEmpty ? base + suffix : base + suffix + "." + ext
-            candidate = directory.appendingPathComponent(newName)
-            index += 1
-        }
-        return candidate
     }
 
     @objc func revealInFinderAction() {
@@ -2158,67 +2087,12 @@ public final class BrowserPaneViewController: NSViewController {
         let items = selectedItems
         guard !items.isEmpty else { return }
 
-        let title = items.count == 1
-            ? String(format: NSLocalizedString("Download “%@”", comment: "Activity title; %@ is the item name"), items[0].name)
-            : String(format: NSLocalizedString("Download %ld items", comment: "Activity title"), items.count)
-        let activityID = ActivityLog.shared.begin(title: title, detail: destination.path)
-
+        let download = RemoteDownload(items: items, to: destination, provider: model.fileProvider, transfer: transfer, questions: dialogs)
+        download.onRecord = { [weak self] in self?.onOperation?($0) }
+        download.begin()
         Task { [weak self] in
-            guard let self else { return }
-            var pairs: [FileOperationRecord.Pair] = []
-            var failures: [String] = []
-
-            for item in items {
-                let target = FileTransfer.uniqueDestination(
-                    for: destination.appendingPathComponent(item.name)
-                )
-                do {
-                    try await self.downloadRemoteItem(item, to: target, using: transfer)
-                    pairs.append(.init(source: item.url, target: target))
-                } catch {
-                    failures.append("\(item.name): \(error.localizedDescription)")
-                }
-            }
-
-            if !pairs.isEmpty {
-                self.onOperation?(FileOperationRecord(kind: .copy, pairs: pairs))
-            }
-            ActivityLog.shared.finish(
-                activityID,
-                status: failures.isEmpty ? .completed : .failed,
-                message: failures.first
-            )
-            if let first = failures.first {
-                self.presentMessage(
-                    title: failures.count == 1
-                        ? NSLocalizedString("An item could not be downloaded", comment: "Alert title")
-                        : String(format: NSLocalizedString("%ld items failed", comment: "Alert title"), failures.count),
-                    message: first
-                )
-            }
-        }
-    }
-
-    private func downloadRemoteItem(
-        _ item: FileItem,
-        to target: URL,
-        using transfer: RemoteFileTransferring
-    ) async throws {
-        if item.isDirectory {
-            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
-            let children = try await model.fileProvider.list(
-                item.url,
-                options: ListOptions(showHidden: true)
-            )
-            for child in children {
-                try await downloadRemoteItem(
-                    child,
-                    to: target.appendingPathComponent(child.name),
-                    using: transfer
-                )
-            }
-        } else {
-            try await transfer.download(item.url, to: target)
+            guard self != nil else { return }
+            await download.run()
         }
     }
 
