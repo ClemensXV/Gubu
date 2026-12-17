@@ -222,17 +222,33 @@ public final class PaneTabBarView: NSView {
     /// The + button's tooltip.
     public func setNewButtonToolTip(_ tip: String) { newButton.toolTip = tip }
 
-    /// The + adds a terminal (the bottom area): it reads "+ [terminal]".
+    /// The + adds a terminal (the bottom area): one symbol, a small + right
+    /// against the terminal icon.
     public func showNewButtonAsAddTerminal() {
         let label = NSLocalizedString("Add Terminal", comment: "Bottom area + button")
         let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
-        newButton.image = NSImage(systemSymbolName: "terminal", accessibilityDescription: label)?
-            .withSymbolConfiguration(config)
-        newButton.title = "+"
-        newButton.font = .systemFont(ofSize: 14, weight: .regular)
-        newButton.imagePosition = .imageTrailing
+        let plusConfig = NSImage.SymbolConfiguration(pointSize: 8, weight: .bold)
+        guard let terminal = NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)?.withSymbolConfiguration(config),
+              let plus = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?.withSymbolConfiguration(plusConfig) else { return }
+        // The symbols carry their own side margins; overlap them a little.
+        let gap: CGFloat = -2
+        let size = NSSize(width: plus.size.width + gap + terminal.size.width,
+                          height: max(plus.size.height, terminal.size.height))
+        let combined = NSImage(size: size, flipped: false) { _ in
+            plus.draw(in: NSRect(x: 0, y: (size.height - plus.size.height) / 2,
+                                 width: plus.size.width, height: plus.size.height))
+            terminal.draw(in: NSRect(x: plus.size.width + gap, y: (size.height - terminal.size.height) / 2,
+                                     width: terminal.size.width, height: terminal.size.height))
+            return true
+        }
+        // A template, so it takes the button's tint like the other symbols.
+        combined.isTemplate = true
+        combined.accessibilityDescription = label
+        newButton.image = combined
+        newButton.title = ""
+        newButton.imagePosition = .imageOnly
         newButton.setAccessibilityLabel(label)
-        newButtonWidth.constant = 40
+        newButtonWidth.constant = 30
     }
 
     public override init(frame frameRect: NSRect) {
