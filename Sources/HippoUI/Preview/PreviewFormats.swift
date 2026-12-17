@@ -201,8 +201,9 @@ final class ZoomPDFView: PDFView {
         scrollMonitor = nil
         guard window != nil else { return }
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self, event.window === self.window, !self.isHiddenOrHasHiddenAncestor,
-                  event.modifierFlags.contains(.option),
+            // Plain scrolls pass straight through; only ⌥-scrolls are looked at.
+            guard event.modifierFlags.contains(.option),
+                  let self, event.window === self.window, !self.isHiddenOrHasHiddenAncestor,
                   self.bounds.contains(self.convert(event.locationInWindow, from: nil)) else { return event }
             ZoomScrollView.zoom(by: event) { factor in self.zoom(by: factor) }
             return nil
