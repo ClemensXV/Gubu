@@ -209,8 +209,8 @@ into the pane's current folder. A folder can't be dropped into itself.
 - Live filter of the current folder (⌘F); "Aa" at its right end matches upper
   and lower case exactly.
 - Advanced search (⇧⌘F, or Advanced Search… in the search bar's menu):
-  subfolders, hidden files, files/folders, extension and text-in-file, with a
-  preview; it keeps these options for the next search. Results can open as a tab. Text search
+  subfolders, hidden files, files/folders, extension, text-in-file and Match
+  case, with a preview; it keeps these options for the next search. Results can open as a tab. Text search
   reads plain-text files itself; tick **Include Spotlight** to also find
   PDFs, Word, Pages and other documents Spotlight has indexed (every word
   must occur; network and SFTP drives are usually not indexed).
@@ -302,7 +302,7 @@ After changing the logo, run `./Scripts/make-icon.sh`.
 swift run -c release HippoSelfTest
 ```
 
-A dependency-free runner with 490 checks, from sorting and transfers to
+A dependency-free runner with 495 checks, from sorting and transfers to
 archives, folder sync, Finder tags and the drag-and-drop rules.
 
 ## Keyboard shortcuts

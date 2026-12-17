@@ -394,6 +394,21 @@ do {
     check(SearchEngine.spotlightQuery(for: "two  words") == #"kMDItemTextContent == "two*"cdw && kMDItemTextContent == "words*"cdw"#, "Spotlight query needs every word")
     check(SearchEngine.spotlightQuery(for: #"a"b*"#) == #"kMDItemTextContent == "a\"b\**"cdw"#, "Spotlight query escapes quotes and wildcards")
     check(SearchEngine.spotlightQuery(for: "   ").isEmpty, "Spotlight query is empty for blank text")
+    check(SearchEngine.spotlightQuery(for: "Ab", caseSensitive: true) == #"kMDItemTextContent == "Ab*"dw"#, "Spotlight query can match case")
+
+    // Match case: "needle" is lower case in the files.
+    criteria = SearchCriteria(root: root, contentContains: "Needle", recursive: true, caseSensitive: true)
+    outcome = await collectSearch(criteria)
+    check(outcome.items.isEmpty, "case-sensitive content search skips other case")
+    criteria = SearchCriteria(root: root, contentContains: "needle", recursive: true, caseSensitive: true)
+    outcome = await collectSearch(criteria)
+    check(Set(outcome.items.map(\.url.lastPathComponent)) == ["alpha.txt", "gamma.txt"], "case-sensitive content search finds same case")
+    criteria = SearchCriteria(root: root, nameContains: "ALPHA", recursive: true, caseSensitive: true)
+    outcome = await collectSearch(criteria)
+    check(outcome.items.isEmpty, "case-sensitive name search skips other case")
+    criteria = SearchCriteria(root: root, nameContains: "ALPHA", recursive: true)
+    outcome = await collectSearch(criteria)
+    check(outcome.items.map(\.url.lastPathComponent) == ["alpha.txt"], "name search ignores case by default")
 
     // Single-level content search must not descend.
     criteria = SearchCriteria(root: root, contentContains: "needle", recursive: false)

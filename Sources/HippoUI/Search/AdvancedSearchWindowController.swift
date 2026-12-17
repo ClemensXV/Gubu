@@ -29,6 +29,12 @@ public final class AdvancedSearchWindowController: NSWindowController {
         action: nil
     )
     private static let spotlightKey = "Hippo.searchUsesSpotlight"
+    private let caseButton = NSButton(
+        checkboxWithTitle: NSLocalizedString("Match case", comment: "Advanced search checkbox"),
+        target: nil,
+        action: nil
+    )
+    private static let caseKey = "Hippo.searchMatchesCase"
     private let hiddenButton = NSButton(
         checkboxWithTitle: NSLocalizedString("Include hidden", comment: "Advanced search checkbox"),
         target: nil,
@@ -98,6 +104,7 @@ public final class AdvancedSearchWindowController: NSWindowController {
             ?? (defaults.object(forKey: Self.recursiveKey) as? Bool ?? true)
         recursiveButton.state = keepSubfolders ? .on : .off
         hiddenButton.state = defaults.bool(forKey: Self.hiddenKey) ? .on : .off
+        caseButton.state = defaults.bool(forKey: Self.caseKey) ? .on : .off
         if let raw = defaults.string(forKey: Self.typeKey),
            let index = SearchCriteria.ItemType.allCases.firstIndex(where: { $0.rawValue == raw }) {
             typePopup.selectItem(at: index)
@@ -173,13 +180,15 @@ public final class AdvancedSearchWindowController: NSWindowController {
         recursiveButton.toolTip = NSLocalizedString("Also search all folders inside the chosen folder", comment: "Tooltip")
         hiddenButton.state = .off
         hiddenButton.toolTip = NSLocalizedString("Also find hidden files and folders", comment: "Tooltip")
+        caseButton.toolTip = NSLocalizedString("Name and text must match upper and lower case exactly", comment: "Tooltip")
 
         let optionsRow = NSStackView(views: [
             extensionField,
             NSTextField(labelWithString: NSLocalizedString("Type:", comment: "Advanced search label")),
             typePopup,
             recursiveButton,
-            hiddenButton
+            hiddenButton,
+            caseButton
         ])
         optionsRow.orientation = .horizontal
         optionsRow.spacing = 8
@@ -454,6 +463,7 @@ public final class AdvancedSearchWindowController: NSWindowController {
         let defaults = UserDefaults.standard
         defaults.set(recursiveButton.state == .on, forKey: Self.recursiveKey)
         defaults.set(hiddenButton.state == .on, forKey: Self.hiddenKey)
+        defaults.set(caseButton.state == .on, forKey: Self.caseKey)
         defaults.set(type.rawValue, forKey: Self.typeKey)
         let criteria = SearchCriteria(
             root: scope,
@@ -465,7 +475,8 @@ public final class AdvancedSearchWindowController: NSWindowController {
             extensions: extensionField.stringValue
                 .split(whereSeparator: { $0 == "," || $0 == " " })
                 .map(String.init),
-            useSpotlight: spotlightButton.state == .on && scope.isFileURL
+            useSpotlight: spotlightButton.state == .on && scope.isFileURL,
+            caseSensitive: caseButton.state == .on
         )
 
         let token = CancellationToken()

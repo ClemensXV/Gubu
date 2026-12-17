@@ -32,6 +32,8 @@ public struct SearchCriteria: Sendable, Equatable {
     /// Also asks Spotlight for the text, so indexed PDFs, Office files and
     /// the like are found too. Hippo's own reading of text files still runs.
     public var useSpotlight: Bool
+    /// Name and text must match upper and lower case exactly.
+    public var caseSensitive: Bool
 
     public init(
         root: URL,
@@ -42,9 +44,11 @@ public struct SearchCriteria: Sendable, Equatable {
         itemType: ItemType = .all,
         extensions: [String] = [],
         maxResults: Int = 20_000,
-        useSpotlight: Bool = false
+        useSpotlight: Bool = false,
+        caseSensitive: Bool = false
     ) {
         self.useSpotlight = useSpotlight
+        self.caseSensitive = caseSensitive
         self.root = root
         self.nameContains = nameContains
         self.contentContains = contentContains
@@ -154,7 +158,7 @@ public struct SearchEngine: Sendable {
         // Files Spotlight says contain the text, by resolved path.
         let spotlightHits: Set<String> = {
             guard criteria.useSpotlight, let content else { return [] }
-            return spotlightMatches(content, in: criteria.root)
+            return spotlightMatches(content, in: criteria.root, caseSensitive: criteria.caseSensitive)
         }()
 
         func finish(cancelled: Bool) {
@@ -201,7 +205,9 @@ public struct SearchEngine: Sendable {
 
             let extensionMatches = extensions.isEmpty
                 || extensions.contains(url.pathExtension.lowercased())
-            let nameMatches = name.isEmpty || url.lastPathComponent.localizedStandardContains(name)
+            let nameMatches = name.isEmpty || (criteria.caseSensitive
+                ? url.lastPathComponent.range(of: name, options: [.diacriticInsensitive, .widthInsensitive]) != nil
+                : url.lastPathComponent.localizedStandardContains(name))
 
             var contentMatches = true
             if typeMatches, isRegularFile, let content, extensionMatches, nameMatches {
@@ -209,7 +215,8 @@ public struct SearchEngine: Sendable {
                     content,
                     at: url,
                     size: values.fileSize,
-                    maxBytes: maxContentBytes
+                    maxBytes: maxContentBytes,
+                    caseSensitive: criteria.caseSensitive
                 )
                 if !contentMatches, !spotlightHits.isEmpty {
                     contentMatches = spotlightHits.contains(url.resolvingSymlinksInPath().path)
@@ -289,8 +296,8 @@ public struct SearchEngine: Sendable {
 
     /// Spotlight query for the text: every word must occur (word starts,
     /// any case or accent), as in Finder. Returns resolved file paths.
-    public static func spotlightMatches(_ text: String, in root: URL) -> Set<String> {
-        let query = spotlightQuery(for: text)
+    public static func spotlightMatches(_ text: String, in root: URL, caseSensitive: Bool = false) -> Set<String> {
+        let query = spotlightQuery(for: text, caseSensitive: caseSensitive)
         guard !query.isEmpty,
               let mdQuery = MDQueryCreate(kCFAllocatorDefault, query as CFString, nil, nil)
         else { return [] }
@@ -310,8 +317,10 @@ public struct SearchEngine: Sendable {
 
     /// `kMDItemTextContent == "word*"cdw && …` with quotes, backslashes and
     /// wildcards escaped.
-    public static func spotlightQuery(for text: String) -> String {
-        text.split(whereSeparator: { $0.isWhitespace })
+    public static func spotlightQuery(for text: String, caseSensitive: Bool = false) -> String {
+        // c: any case, d: any accent, w: word-based.
+        let modifiers = caseSensitive ? "dw" : "cdw"
+        return text.split(whereSeparator: { $0.isWhitespace })
             .map { word -> String in
                 var escaped = ""
                 for character in word {
@@ -320,7 +329,7 @@ public struct SearchEngine: Sendable {
                     }
                     escaped.append(character)
                 }
-                return "kMDItemTextContent == \"\(escaped)*\"cdw"
+                return "kMDItemTextContent == \"\(escaped)*\"\(modifiers)"
             }
             .joined(separator: " && ")
     }
@@ -329,7 +338,8 @@ public struct SearchEngine: Sendable {
         _ needle: String,
         at url: URL,
         size: Int?,
-        maxBytes: Int64
+        maxBytes: Int64,
+        caseSensitive: Bool = false
     ) -> Bool {
         guard let size, Int64(size) <= maxBytes else { return false }
         guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
@@ -346,7 +356,7 @@ public struct SearchEngine: Sendable {
         guard let text else { return false }
         return text.range(
             of: needle,
-            options: [.caseInsensitive, .diacriticInsensitive]
+            options: caseSensitive ? [.diacriticInsensitive] : [.caseInsensitive, .diacriticInsensitive]
         ) != nil
     }
 }
