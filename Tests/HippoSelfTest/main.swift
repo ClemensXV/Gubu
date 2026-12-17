@@ -2002,6 +2002,15 @@ do {
     check((try? Checksum.compute(.md5, of: URL(fileURLWithPath: "/no/such/file"))) == nil, "a missing file throws")
 }
 
+// MARK: - Cloud files
+
+do {
+    check(CloudFiles.isInCloudFolder(URL(fileURLWithPath: "/Users/x/Library/Mobile Documents/com~apple~CloudDocs/a.txt"), home: "/Users/x"), "iCloud Drive is a cloud folder")
+    check(CloudFiles.isInCloudFolder(URL(fileURLWithPath: "/Users/x/Library/CloudStorage/OneDrive-Personal/b.docx"), home: "/Users/x"), "OneDrive in CloudStorage is a cloud folder")
+    check(!CloudFiles.isInCloudFolder(URL(fileURLWithPath: "/Users/x/Documents/c.txt"), home: "/Users/x"), "Documents is not a cloud folder")
+    check(!CloudFiles.isCloudOnly(URL(fileURLWithPath: "/tmp")), "a local folder is not cloud-only")
+}
+
 // MARK: - Summary
 
 print("")

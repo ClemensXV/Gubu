@@ -1953,6 +1953,14 @@ public final class MainWindowController: NSWindowController {
         activePane.performRunInTerminal()
     }
 
+    @objc public func downloadCloudItems(_ sender: Any?) {
+        activePane.performDownloadCloud()
+    }
+
+    @objc public func removeCloudDownloads(_ sender: Any?) {
+        activePane.performRemoveCloudDownload()
+    }
+
     @objc public func setViewMode(_ sender: Any?) {
         guard let item = sender as? NSMenuItem,
               let raw = item.representedObject as? String,
@@ -2023,6 +2031,10 @@ extension MainWindowController: NSMenuItemValidation {
             return !isEditingText && !activePane.selectedItems.isEmpty
         case #selector(runInTerminal(_:)):
             return !isEditingText && activePane.canRunInTerminal
+        case #selector(downloadCloudItems(_:)):
+            return !isEditingText && activePane.canDownloadCloudSelection
+        case #selector(removeCloudDownloads(_:)):
+            return !isEditingText && activePane.canRemoveCloudDownload
         case #selector(goUp(_:)):
             return !isEditingText && !activePane.model.isSearchResults && activePane.model.canGoUp
         case #selector(undo(_:)):

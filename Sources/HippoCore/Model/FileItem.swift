@@ -23,6 +23,9 @@ public struct FileItem: Identifiable, Hashable, Sendable {
     public let owner: String?
     /// Finder tags, read for local files.
     public let tags: [FileTag]
+    /// Only a placeholder is on this Mac; the content is in iCloud or another
+    /// cloud service until it is downloaded.
+    public let isCloudOnly: Bool
 
     public var id: URL { url }
 
@@ -40,7 +43,8 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         contentTypeIdentifier: String? = nil,
         permissions: String? = nil,
         owner: String? = nil,
-        tags: [FileTag] = []
+        tags: [FileTag] = [],
+        isCloudOnly: Bool = false
     ) {
         self.url = url
         self.name = name
@@ -56,6 +60,7 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         self.permissions = permissions
         self.owner = owner
         self.tags = tags
+        self.isCloudOnly = isCloudOnly
     }
 
     /// A directory the browser may descend into. Packages (`.app`, bundles)

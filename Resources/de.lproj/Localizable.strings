@@ -805,3 +805,13 @@
 "Read the whole file and calculate its checksum. If the clipboard holds a checksum, Hippo says whether it matches." = "Liest die ganze Datei und berechnet ihre Prüfsumme. Liegt eine Prüfsumme in der Zwischenablage, sagt Hippo, ob sie passt.";
 "✓ Matches the checksum on the clipboard" = "✓ Stimmt mit der Prüfsumme in der Zwischenablage überein";
 "✗ Does not match the checksum on the clipboard" = "✗ Stimmt nicht mit der Prüfsumme in der Zwischenablage überein";
+
+/* Cloud files */
+"Download Now" = "Jetzt laden";
+"Remove Download" = "Download entfernen";
+"In the cloud, not downloaded" = "In der Cloud, nicht geladen";
+"Not downloaded" = "Nicht geladen";
+"Some items could not be downloaded" = "Einige Objekte konnten nicht geladen werden";
+"Some downloads could not be removed" = "Einige Downloads konnten nicht entfernt werden";
+"Download the selected iCloud or OneDrive items to this Mac" = "Die ausgewählten iCloud- oder OneDrive-Objekte auf diesen Mac laden";
+"Free space on this Mac: the items stay in the cloud and download again when opened" = "Speicherplatz auf diesem Mac freigeben: Die Objekte bleiben in der Cloud und werden beim Öffnen wieder geladen";

@@ -110,6 +110,13 @@ public enum MenuBuilder {
         let runItem = makeItem(NSLocalizedString("Run in Terminal", comment: "File menu item"), #selector(MainWindowController.runInTerminal(_:)), "", [], target)
         runItem.toolTip = NSLocalizedString("Run the selected script in the terminal chosen in Settings", comment: "File menu tooltip")
         menu.addItem(runItem)
+        menu.addItem(.separator())
+        let download = makeItem(NSLocalizedString("Download Now", comment: "File menu item for cloud files"), #selector(MainWindowController.downloadCloudItems(_:)), "", [], target)
+        download.toolTip = NSLocalizedString("Download the selected iCloud or OneDrive items to this Mac", comment: "File menu tooltip")
+        menu.addItem(download)
+        let evict = makeItem(NSLocalizedString("Remove Download", comment: "File menu item for cloud files"), #selector(MainWindowController.removeCloudDownloads(_:)), "", [], target)
+        evict.toolTip = NSLocalizedString("Free space on this Mac: the items stay in the cloud and download again when opened", comment: "File menu tooltip")
+        menu.addItem(evict)
 
         item.submenu = menu
         return item

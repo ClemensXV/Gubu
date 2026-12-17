@@ -492,6 +492,11 @@ public final class BrowserPaneViewController: NSViewController {
         if runnableSelection != nil {
             menu.addItem(withTitle: NSLocalizedString("Run in Terminal", comment: "Context menu item"), action: #selector(runInTerminalAction), keyEquivalent: "")
         }
+        if !cloudSelection.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem(withTitle: NSLocalizedString("Download Now", comment: "Context menu item for cloud files"), action: #selector(downloadCloudAction), keyEquivalent: "")
+            menu.addItem(withTitle: NSLocalizedString("Remove Download", comment: "Context menu item for cloud files"), action: #selector(removeCloudDownloadAction), keyEquivalent: "")
+        }
         menu.items.forEach { $0.target = self }
 
         // Window-level commands: no target, so they travel the responder chain
@@ -555,6 +560,18 @@ public final class BrowserPaneViewController: NSViewController {
         paragraph.lineBreakMode = .byTruncatingMiddle
         result.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: result.length))
         return result
+    }
+
+    /// A small cloud after the name of a file that is only in the cloud.
+    static func cloudMark(size: CGFloat) -> NSAttributedString {
+        let attachment = NSTextAttachment()
+        let config = NSImage.SymbolConfiguration(pointSize: size, weight: .regular)
+            .applying(.init(paletteColors: [.secondaryLabelColor]))
+        attachment.image = NSImage(systemSymbolName: "icloud.and.arrow.down", accessibilityDescription: NSLocalizedString("Not downloaded", comment: "Accessibility: cloud-only file"))?
+            .withSymbolConfiguration(config)
+        let text = NSMutableAttributedString(string: "  ")
+        text.append(NSAttributedString(attachment: attachment))
+        return text
     }
 
     /// Finder-style colored dots for a file's tags (overlapping a little,
@@ -2233,6 +2250,54 @@ public final class BrowserPaneViewController: NSViewController {
 
     public func performRunInTerminal() { runInTerminalAction() }
 
+    // MARK: - Cloud files
+
+    /// Selected items in iCloud Drive or a cloud client's folder.
+    private var cloudSelection: [URL] {
+        guard !model.isRemote, !model.isArchive, CloudFiles.isInCloudFolder(model.directory) || model.isSearchResults else { return [] }
+        return selectedItems.map(\.url).filter(CloudFiles.isCloudItem)
+    }
+
+    /// Something to download: a cloud-only file or any folder.
+    public var canDownloadCloudSelection: Bool {
+        selectedItems.contains { $0.isCloudOnly || $0.isDirectory } && !cloudSelection.isEmpty
+    }
+
+    /// Something to free: a downloaded file or any folder.
+    public var canRemoveCloudDownload: Bool {
+        selectedItems.contains { !$0.isCloudOnly } && !cloudSelection.isEmpty
+    }
+
+    @objc func downloadCloudAction() {
+        let failures = CloudFiles.download(cloudSelection)
+        reportCloudFailures(failures, title: NSLocalizedString("Some items could not be downloaded", comment: "Cloud download error title"))
+        // The sync client updates the files over the next moments.
+        for delay in [1.0, 4.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.model.reload() }
+        }
+    }
+
+    @objc func removeCloudDownloadAction() {
+        let failures = CloudFiles.removeDownloads(cloudSelection)
+        reportCloudFailures(failures, title: NSLocalizedString("Some downloads could not be removed", comment: "Cloud evict error title"))
+        for delay in [0.5, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.model.reload() }
+        }
+    }
+
+    private func reportCloudFailures(_ failures: [(URL, Error)], title: String) {
+        guard !failures.isEmpty, let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = failures.prefix(5)
+            .map { "\($0.0.lastPathComponent): \($0.1.localizedDescription)" }
+            .joined(separator: "\n")
+        alert.beginSheetModal(for: window)
+    }
+
+    public func performDownloadCloud() { downloadCloudAction() }
+    public func performRemoveCloudDownload() { removeCloudDownloadAction() }
+
     public var canRunInTerminal: Bool { runnableSelection != nil }
 
     // MARK: - Transfers
@@ -3174,6 +3239,13 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
                     textField.stringValue = item.name
                     cell.toolTip = nil
                 }
+                if item.isCloudOnly {
+                    // Finder's cloud mark: the content is not on this Mac yet.
+                    let text = NSMutableAttributedString(attributedString: textField.attributedStringValue)
+                    text.append(Self.cloudMark(size: listSmallSize))
+                    textField.attributedStringValue = Self.singleLine(text)
+                    cell.toolTip = (cell.toolTip ?? item.name) + " — " + NSLocalizedString("In the cloud, not downloaded", comment: "File list tooltip for a cloud-only file")
+                }
             case "path":
                 textField.stringValue = item.url.path
                 textField.font = .systemFont(ofSize: listSmallSize)
@@ -3481,6 +3553,12 @@ extension BrowserPaneViewController: NSMenuItemValidation {
         }
         if menuItem.action == #selector(runInTerminalAction) {
             return runnableSelection != nil
+        }
+        if menuItem.action == #selector(downloadCloudAction) {
+            return canDownloadCloudSelection
+        }
+        if menuItem.action == #selector(removeCloudDownloadAction) {
+            return canRemoveCloudDownload
         }
         if menuItem.action == #selector(copyPathAction) {
             return !model.isArchive && !selectedItems.isEmpty

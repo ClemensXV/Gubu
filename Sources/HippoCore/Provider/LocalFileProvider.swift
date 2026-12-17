@@ -152,7 +152,10 @@ public struct LocalFileProvider: FileProvider {
             permissions: permissions,
             owner: nil,
             // Only tagged files pay for reading the attribute (for the colors).
-            tags: (values.tagNames ?? []).isEmpty ? [] : FileTags.tags(of: url)
+            tags: (values.tagNames ?? []).isEmpty ? [] : FileTags.tags(of: url),
+            // Asked separately and only in cloud folders: for other files the
+            // download status makes the whole lookup fail.
+            isCloudOnly: CloudFiles.isInCloudFolder(url) && CloudFiles.isCloudOnly(url)
         )
     }
 
