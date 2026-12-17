@@ -191,9 +191,22 @@ final class ZoomPDFView: PDFView {
         zoom(by: 1 + event.magnification)
     }
 
-    override func scrollWheel(with event: NSEvent) {
-        guard event.modifierFlags.contains(.option) else { super.scrollWheel(with: event); return }
-        ZoomScrollView.zoom(by: event) { factor in zoom(by: factor) }
+    /// PDFView hands scroll events to a scroll view inside it, so they
+    /// never reach an override here: watch for ⌥-scrolls over this view.
+    private var scrollMonitor: Any?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
+        scrollMonitor = nil
+        guard window != nil else { return }
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, event.window === self.window, !self.isHiddenOrHasHiddenAncestor,
+                  event.modifierFlags.contains(.option),
+                  self.bounds.contains(self.convert(event.locationInWindow, from: nil)) else { return event }
+            ZoomScrollView.zoom(by: event) { factor in self.zoom(by: factor) }
+            return nil
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
