@@ -130,13 +130,22 @@ final class TabItemView: NSView, NSDraggingSource {
 
     private var isSelectedTab = false
 
+    /// True while this tab's side is the active pane.
+    var paneIsActive = false {
+        didSet { if paneIsActive != oldValue { setSelected(isSelectedTab) } }
+    }
+
     func refreshAccent() { setSelected(isSelectedTab) }
 
+    /// The selected tab of the active pane gets the accent tint; the selected
+    /// tab of the other side only a faint gray, so the two sides differ.
     func setSelected(_ selected: Bool) {
         isSelectedTab = selected
-        highlight.layer?.backgroundColor = selected
-            ? NSColor.hippoAccent.withAlphaComponent(0.10).cgColor
-            : NSColor.clear.cgColor
+        highlight.layer?.backgroundColor = !selected
+            ? NSColor.clear.cgColor
+            : paneIsActive
+                ? NSColor.hippoAccent.withAlphaComponent(0.20).cgColor
+                : NSColor.labelColor.withAlphaComponent(0.07).cgColor
         titleLabel.textColor = selected ? .labelColor : .secondaryLabelColor
         titleLabel.font = .systemFont(
             ofSize: NSFont.smallSystemFontSize,
@@ -274,6 +283,7 @@ public final class PaneTabBarView: NSView {
         if existing.count == titles.count, existing.count == stack.arrangedSubviews.count {
             for (index, tab) in existing.enumerated() {
                 tab.setTitle(titles[index], hint: hint)
+                tab.paneIsActive = isActive
                 tab.setSelected(index == activeIndex)
             }
             return
@@ -296,6 +306,7 @@ public final class PaneTabBarView: NSView {
             tab.onSelect = { [weak self] index in self?.onSelect?(index) }
             tab.onClose = { [weak self] index in self?.onClose?(index) }
             tab.onMenu = { [weak self] index in self?.onTabMenu?(index) }
+            tab.paneIsActive = isActive
             tab.setSelected(index == activeIndex)
             stack.addArrangedSubview(tab)
         }
@@ -314,6 +325,9 @@ public final class PaneTabBarView: NSView {
     public func setActive(_ active: Bool) {
         guard active != isActive else { return }
         isActive = active
+        for tab in stack.arrangedSubviews.compactMap({ $0 as? TabItemView }) {
+            tab.paneIsActive = active
+        }
         accentBar.isHidden = !active
     }
 
