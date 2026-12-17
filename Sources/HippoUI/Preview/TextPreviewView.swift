@@ -67,6 +67,16 @@ public final class TextPreviewView: NSView {
     private let richText = NSTextView(usingTextLayoutManager: false)
 
     public private(set) var url: URL?
+    /// A file (text, image, PDF, model, …) or a treemap is shown, not the
+    /// treemap prompt or a message: only then are Reload and Open in Window
+    /// offered.
+    public private(set) var showsContent = false {
+        didSet {
+            reloadButton.isHidden = !showsContent && comparison == nil
+            if showsContent != oldValue { onShowsContentChange?(showsContent) }
+        }
+    }
+    public var onShowsContentChange: ((Bool) -> Void)?
 
     // Treemap of a selected folder: scanned only on request (the scan walks
     // everything below the folder), kept for the session.
@@ -202,6 +212,7 @@ public final class TextPreviewView: NSView {
                             tip: NSLocalizedString("Read the file again", comment: "Text viewer tooltip"))
         reloadButton.target = self
         reloadButton.action = #selector(reloadPressed(_:))
+        reloadButton.isHidden = true
 
         configureIconButton(editButton, symbol: "pencil",
                             label: NSLocalizedString("Edit", comment: "Text viewer button"),
@@ -451,9 +462,11 @@ public final class TextPreviewView: NSView {
         guard let url else { return }
         hideImage()
         if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            showsContent = false
             loadFolder(url)
             return
         }
+        showsContent = true
         // Text files, SVG included, can be opened in the editor from here.
         editButton.isHidden = true
         if url.pathExtension.lowercased() == "svg" {
@@ -518,7 +531,7 @@ public final class TextPreviewView: NSView {
         loadedFile = nil
         modeControl.isHidden = true
         wrapButton.isHidden = true
-        showMessage(NSLocalizedString("Loading image…", comment: "Image preview message"), bytes: nil)
+        showMessage(NSLocalizedString("Loading image…", comment: "Image preview message"), bytes: nil, loading: true)
         let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? nil
         Task { [weak self] in
             let preview = await Task.detached(priority: .userInitiated) { ImagePreview.load(url) }.value
@@ -595,6 +608,7 @@ public final class TextPreviewView: NSView {
             treemap.display(node)
             treemapUpButton.isHidden = !treemap.canZoomOut
             showTreemapStatus(hovering: nil)
+            showsContent = true
             return
         }
         if let tree = Self.treemapCache[url] {
@@ -651,6 +665,7 @@ public final class TextPreviewView: NSView {
         treemap.show(tree)
         treemapUpButton.isHidden = true
         showTreemapStatus(hovering: nil)
+        showsContent = true
     }
 
     private func showTreemapStatus(hovering node: SizeTree?) {
@@ -858,7 +873,7 @@ public final class TextPreviewView: NSView {
         loadedFile = nil
         modeControl.isHidden = true
         wrapButton.isHidden = true
-        showMessage(NSLocalizedString("Loading 3D model…", comment: "3D preview message"), bytes: nil)
+        showMessage(NSLocalizedString("Loading 3D model…", comment: "3D preview message"), bytes: nil, loading: true)
         let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? nil
         let isSTL = url.pathExtension.lowercased() == "stl"
         Task { [weak self] in
@@ -951,7 +966,7 @@ public final class TextPreviewView: NSView {
         loadedFile = nil
         modeControl.isHidden = true
         wrapButton.isHidden = true
-        showMessage(NSLocalizedString("Reading archive…", comment: "Archive preview message"), bytes: nil)
+        showMessage(NSLocalizedString("Reading archive…", comment: "Archive preview message"), bytes: nil, loading: true)
         Task { [weak self] in
             let outcome: Result<[ArchiveEntry], Error>
             do {
@@ -1030,7 +1045,9 @@ public final class TextPreviewView: NSView {
         return max(0, prefix.count - 1)
     }
 
-    private func showMessage(_ message: String, bytes: Int?) {
+    /// A loading message keeps `showsContent`: the file follows.
+    private func showMessage(_ message: String, bytes: Int?, loading: Bool = false) {
+        if !loading { showsContent = false }
         hideImage()
         loadedFile = nil
         modeControl.isHidden = true
@@ -1203,6 +1220,7 @@ public final class TextPreviewView: NSView {
     /// tinted red (left, old) or green (right, new).
     public func showComparison(_ side: ComparisonSide) {
         comparison = side
+        reloadButton.isHidden = false
         hideImage()
         let url = side.isLeft ? side.leftURL : side.rightURL
         let other = side.isLeft ? side.rightURL : side.leftURL

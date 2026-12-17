@@ -19,6 +19,7 @@ public final class BrowserTabsViewController: NSViewController {
     private let split = NSSplitView()
     fileprivate let preview = TextPreviewView(compact: true)
     fileprivate var previewHeight: CGFloat = 260
+    private weak var openInWindowButton: NSButton?
     /// Below the pane: the preview and any terminals, with a row of tabs
     /// (Preview, Terminal…) while there is a terminal.
     fileprivate let bottomArea = BottomAreaView()
@@ -173,27 +174,19 @@ public final class BrowserTabsViewController: NSViewController {
         }
         preview.onComparisonScroll = { [weak self] offset in self?.onComparisonScroll?(offset) }
         preview.onReloadComparison = { [weak self] in self?.onReloadComparison?() }
-        preview.addHeaderButton(preview.makeHeaderButton(
+        let windowButton = preview.makeHeaderButton(
             symbol: "macwindow",
             label: NSLocalizedString("Open in Window", comment: "Preview area button"),
             tip: NSLocalizedString("Open this file in its own viewer window", comment: "Preview area tooltip"),
             target: self,
             action: #selector(openPreviewInWindow(_:))
-        ))
-        preview.addHeaderButton(preview.makeHeaderButton(
-            symbol: "terminal",
-            label: NSLocalizedString("Add Terminal", comment: "Preview area button"),
-            tip: NSLocalizedString("Open a terminal in this folder, as a tab next to the preview", comment: "Preview area tooltip"),
-            target: self,
-            action: #selector(addTerminalFromPreview(_:))
-        ))
-        preview.addHeaderButton(preview.makeHeaderButton(
-            symbol: "xmark",
-            label: NSLocalizedString("Close Bottom Area", comment: "Preview area button"),
-            tip: NSLocalizedString("Hide the bottom area. Terminals keep running.", comment: "Preview area tooltip"),
-            target: self,
-            action: #selector(closePreview(_:))
-        ))
+        )
+        // Only while a file is shown (or a comparison): not for folders or
+        // files the preview can't show.
+        windowButton.isHidden = true
+        openInWindowButton = windowButton
+        preview.onShowsContentChange = { [weak self] _ in self?.updateOpenInWindowButton() }
+        preview.addHeaderButton(windowButton)
         root.addSubview(split)
 
         NSLayoutConstraint.activate([
@@ -646,10 +639,6 @@ public final class BrowserTabsViewController: NSViewController {
         attachTerminal(TerminalSession(directory: local ? model.directory : lastBrowserDirectory))
     }
 
-    @objc private func addTerminalFromPreview(_ sender: Any?) {
-        addTerminal()
-    }
-
     /// Adds a terminal (new, or moved from the other side) at a position of
     /// the bottom tab row, selects it and gives it the keyboard.
     public func attachTerminal(_ session: TerminalSession, at barPosition: Int? = nil) {
@@ -825,11 +814,13 @@ public final class BrowserTabsViewController: NSViewController {
     public func showComparison(_ side: TextPreviewView.ComparisonSide) {
         showPreviewTab()
         preview.showComparison(side)
+        updateOpenInWindowButton()
     }
 
     public func endComparison() {
         guard preview.comparison != nil else { return }
         preview.show(previewTarget)
+        updateOpenInWindowButton()
     }
 
     public func syncComparisonScroll(to offset: NSPoint) {
@@ -859,6 +850,10 @@ public final class BrowserTabsViewController: NSViewController {
         preview.show(target)
     }
 
+    private func updateOpenInWindowButton() {
+        openInWindowButton?.isHidden = !(preview.showsContent || preview.comparison != nil)
+    }
+
     @objc private func openPreviewInWindow(_ sender: Any?) {
         if preview.comparison != nil {
             onOpenComparisonInWindow?()
@@ -866,10 +861,6 @@ public final class BrowserTabsViewController: NSViewController {
         }
         guard let url = preview.url else { return }
         onOpenPreviewInWindow?(url)
-    }
-
-    @objc private func closePreview(_ sender: Any?) {
-        setPreviewVisible(false)
     }
 
     // MARK: - Rendering
