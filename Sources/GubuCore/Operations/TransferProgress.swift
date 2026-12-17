@@ -111,24 +111,37 @@ public struct TransferSpeedMeter: Sendable {
 public extension TransferProgress {
     /// Details for the status line: "3 of 10 items · 1,2 GB of 3,4 GB ·
     /// 215 MB/s · about 12 s left". Parts that are not known yet are left out.
-    func detailText(bytesPerSecond: Double?, secondsLeft: Double?) -> String {
-        var parts: [String] = []
+    /// The pieces of the detail text, each on its own so a view can give
+    /// every piece a steady column. Sizes keep their trailing zeros
+    /// ("1.50 GB"), so a number does not change width as it counts.
+    public struct DetailParts: Sendable {
+        public var items: String?
+        public var bytes: String?
+        public var speed: String?
+        public var timeLeft: String?
+        public var all: [String] { [items, bytes, speed, timeLeft].compactMap { $0 } }
+    }
+
+    public func detailParts(bytesPerSecond: Double?, secondsLeft: Double?) -> DetailParts {
+        var parts = DetailParts()
         if itemCount > 1 {
-            parts.append(String(format: NSLocalizedString("%1$ld of %2$ld items", comment: "Transfer detail; done and total item count"), min(itemsCompleted + 1, itemCount), itemCount))
+            parts.items = String(format: NSLocalizedString("%1$ld of %2$ld items", comment: "Transfer detail; done and total item count"), min(itemsCompleted + 1, itemCount), itemCount)
         }
+        let bytes = ByteCountFormatter()
+        bytes.countStyle = .file
+        bytes.zeroPadsFractionDigits = true
         if totalBytes > 0 {
-            let style = ByteCountFormatter.CountStyle.file
-            parts.append(String(
+            parts.bytes = String(
                 format: NSLocalizedString("%1$@ of %2$@", comment: "Transfer detail; bytes done and total"),
-                ByteCountFormatter.string(fromByteCount: bytesCompleted, countStyle: style),
-                ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: style)
-            ))
+                bytes.string(fromByteCount: bytesCompleted),
+                bytes.string(fromByteCount: totalBytes)
+            )
         }
         if let speed = bytesPerSecond, speed > 0 {
-            parts.append(String(
+            parts.speed = String(
                 format: NSLocalizedString("%@/s", comment: "Transfer speed; %@ is a byte count like 215 MB"),
-                ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file)
-            ))
+                bytes.string(fromByteCount: Int64(speed))
+            )
         }
         if let left = secondsLeft, left.isFinite, left >= 1 {
             let formatter = DateComponentsFormatter()
@@ -136,9 +149,13 @@ public extension TransferProgress {
             formatter.allowedUnits = left >= 3600 ? [.hour, .minute] : (left >= 60 ? [.minute, .second] : [.second])
             formatter.maximumUnitCount = 2
             if let text = formatter.string(from: left.rounded()) {
-                parts.append(String(format: NSLocalizedString("about %@ left", comment: "Transfer time left; %@ is a duration like 12s"), text))
+                parts.timeLeft = String(format: NSLocalizedString("about %@ left", comment: "Transfer time left; %@ is a duration like 12s"), text)
             }
         }
-        return parts.joined(separator: " · ")
+        return parts
+    }
+
+    func detailText(bytesPerSecond: Double?, secondsLeft: Double?) -> String {
+        detailParts(bytesPerSecond: bytesPerSecond, secondsLeft: secondsLeft).all.joined(separator: " · ")
     }
 }

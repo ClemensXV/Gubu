@@ -12,6 +12,12 @@ final class TransferRowView: NSView {
     private let label = NSTextField(labelWithString: "")
     private let bar = NSProgressIndicator()
     private let cancelButton = NSButton()
+    /// Items, bytes, speed, time left and percent, each in its own column:
+    /// right-aligned, with digits of equal width, and a column only ever
+    /// grows. So the numbers count in place and the units stay put.
+    private let columns = (0..<5).map { _ in NSTextField(labelWithString: "") }
+    private var columnWidths: [NSLayoutConstraint] = []
+    private let statsStack = NSStackView()
     /// Switches all transfers between at once and one after another.
     private let modeButton = NSButton()
 
@@ -61,18 +67,39 @@ final class TransferRowView: NSView {
             self, selector: #selector(modeChanged(_:)), name: TransferQueue.modeDidChange, object: nil
         )
 
+        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        for column in columns {
+            column.font = font
+            column.textColor = .secondaryLabelColor
+            column.alignment = .right
+            column.isHidden = true
+            column.setContentCompressionResistancePriority(.init(740), for: .horizontal)
+            let width = column.widthAnchor.constraint(equalToConstant: 0)
+            width.priority = .init(745)
+            width.isActive = true
+            columnWidths.append(width)
+            statsStack.addArrangedSubview(column)
+        }
+        statsStack.orientation = .horizontal
+        statsStack.spacing = 12
+        statsStack.translatesAutoresizingMaskIntoConstraints = false
+
         addSubview(label)
+        addSubview(statsStack)
         addSubview(bar)
         addSubview(modeButton)
         addSubview(cancelButton)
         NSLayoutConstraint.activate([
             label.topAnchor.constraint(equalTo: topAnchor),
             label.leadingAnchor.constraint(equalTo: leadingAnchor),
-            label.trailingAnchor.constraint(equalTo: modeButton.leadingAnchor, constant: -6),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: statsStack.leadingAnchor, constant: -10),
+
+            statsStack.trailingAnchor.constraint(equalTo: modeButton.leadingAnchor, constant: -6),
+            statsStack.centerYAnchor.constraint(equalTo: label.centerYAnchor),
 
             bar.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 1),
             bar.leadingAnchor.constraint(equalTo: leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: label.trailingAnchor),
+            bar.trailingAnchor.constraint(equalTo: statsStack.trailingAnchor),
             bar.heightAnchor.constraint(equalToConstant: 6),
             bar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
 
@@ -121,6 +148,7 @@ final class TransferRowView: NSView {
 
     /// Queued behind other transfers.
     func showWaiting() {
+        columns.forEach { $0.isHidden = true }
         label.stringValue = String(
             format: NSLocalizedString("%@ — waiting for the other transfers", comment: "Transfer row while queued; %@ is the verb"),
             verb
@@ -130,6 +158,7 @@ final class TransferRowView: NSView {
     /// Shown after cancel until the transfer has stopped.
     func showCancelling() {
         cancelButton.isEnabled = false
+        columns.forEach { $0.isHidden = true }
         label.stringValue = NSLocalizedString("Cancelling…", comment: "Transfer row while a cancel takes effect")
     }
 
@@ -138,14 +167,31 @@ final class TransferRowView: NSView {
         bar.doubleValue = value.fraction * 100
         let percent = Int((value.fraction * 100).rounded())
         speed.add(bytes: value.bytesCompleted, at: ProcessInfo.processInfo.systemUptime)
-        let head = value.currentName.isEmpty
-            ? String(format: NSLocalizedString("%1$@ — %2$ld%%", comment: "Transfer progress; verb and percentage"), verb, percent)
-            : String(format: NSLocalizedString("%1$@ “%2$@” — %3$ld%%", comment: "Transfer progress; verb, item name and percentage"), verb, value.currentName, percent)
-        let details = value.detailText(
+        label.stringValue = value.currentName.isEmpty
+            ? "\(verb)…"
+            : String(format: NSLocalizedString("%1$@ “%2$@”", comment: "Transfer progress; verb and item name"), verb, value.currentName)
+        let parts = value.detailParts(
             bytesPerSecond: speed.bytesPerSecond,
             secondsLeft: speed.secondsLeft(totalBytes: value.totalBytes)
         )
-        label.stringValue = details.isEmpty ? head : head + " · " + details
-        label.toolTip = label.stringValue
+        let texts = [parts.items, parts.bytes, parts.speed, parts.timeLeft, "\(percent) %"]
+        for (index, text) in texts.enumerated() {
+            setColumn(index, text)
+        }
+        label.toolTip = ([label.stringValue] + parts.all + ["\(percent) %"]).joined(separator: " · ")
+    }
+
+    private func setColumn(_ index: Int, _ text: String?) {
+        let column = columns[index]
+        guard let text else {
+            column.isHidden = true
+            return
+        }
+        column.stringValue = text
+        column.isHidden = false
+        let width = ceil(column.intrinsicContentSize.width)
+        if width > columnWidths[index].constant {
+            columnWidths[index].constant = width
+        }
     }
 }

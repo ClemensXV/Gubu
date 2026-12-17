@@ -952,3 +952,4 @@
 "Copy and move one after another" = "Kopieren und Verschieben nacheinander";
 "Off: every copy or move starts at once. On: they wait in one queue for both panes and run one at a time." = "Aus: Jeder Kopier- oder Verschiebevorgang startet sofort. An: Sie warten in einer gemeinsamen Schlange für beide Seiten und laufen einzeln nacheinander.";
 "Copy and Move One After Another" = "Kopieren und Verschieben nacheinander";
+"%1$@ “%2$@”" = "%1$@ „%2$@“";
