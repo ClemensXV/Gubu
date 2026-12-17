@@ -2687,7 +2687,13 @@ public final class BrowserPaneViewController: NSViewController {
         guard !conflicts.isEmpty else { return [:] }
 
         var answers: [URL: TransferConflictPolicy] = [:]
+        // "Merge" with "apply to all" covers the remaining folder pairs only.
+        var mergeRemainingFolders = false
         for (index, source) in conflicts.enumerated() {
+            if mergeRemainingFolders, FileTransfer.canMerge(source, into: destination) {
+                answers[source] = .merge
+                continue
+            }
             let alert = NSAlert()
             alert.messageText = String(
                 format: NSLocalizedString("An item named “%1$@” already exists in “%2$@”.", comment: "Conflict alert; item name and destination folder"),
@@ -2719,11 +2725,17 @@ public final class BrowserPaneViewController: NSViewController {
             let policy = choices[response]
 
             if alert.suppressionButton?.state == .on {
-                // Merge only fits folder pairs; other items fall back to Replace.
-                for remaining in conflicts[index...] {
-                    answers[remaining] = policy == .merge && !FileTransfer.canMerge(remaining, into: destination) ? .replace : policy
+                if policy == .merge {
+                    // Merge only fits folder pairs. Files and other items
+                    // are still asked about, one by one: nothing is
+                    // replaced that the user has not seen.
+                    mergeRemainingFolders = true
+                } else {
+                    for remaining in conflicts[index...] where answers[remaining] == nil {
+                        answers[remaining] = policy
+                    }
+                    return answers
                 }
-                return answers
             }
             answers[source] = policy
         }
