@@ -1,4 +1,4 @@
-# 🦛 Gubu
+# Gubu
 
 **A dual-pane file manager for the Mac that moves files around without getting in the way.**
 
