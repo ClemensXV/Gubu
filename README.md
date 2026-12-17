@@ -298,7 +298,7 @@ After changing the logo, run `./Scripts/make-icon.sh`.
 swift run -c release HippoSelfTest
 ```
 
-A dependency-free runner with 486 checks, from sorting and transfers to
+A dependency-free runner with 490 checks, from sorting and transfers to
 archives, folder sync, Finder tags and the drag-and-drop rules.
 
 ## Keyboard shortcuts
