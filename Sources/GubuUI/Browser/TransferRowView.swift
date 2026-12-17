@@ -25,6 +25,7 @@ final class TransferRowView: NSView {
         label.lineBreakMode = .byTruncatingMiddle
         label.cell?.truncatesLastVisibleLine = true
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        label.setContentHuggingPriority(.defaultLow, for: .horizontal)
         label.stringValue = "\(verb)…"
         label.translatesAutoresizingMaskIntoConstraints = false
 

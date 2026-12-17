@@ -2585,6 +2585,8 @@ public final class BrowserPaneViewController: NSViewController {
             self?.cancelTransfer(token)
         }
         transferStack.addArrangedSubview(row)
+        // Always the full pane width; only the text inside adapts.
+        row.widthAnchor.constraint(equalTo: transferStack.widthAnchor).isActive = true
         return row
     }
 
