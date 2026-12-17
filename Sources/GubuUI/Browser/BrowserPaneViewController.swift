@@ -2502,6 +2502,7 @@ public final class BrowserPaneViewController: NSViewController {
         )
 
         Task {
+            await TransferQueue.shared.waitForTurn(token) { row.showWaiting() }
             let outcome = await FileTransfer().transfer(
                 pending,
                 to: destination,
@@ -2522,6 +2523,7 @@ public final class BrowserPaneViewController: NSViewController {
                 }
             )
             endTransfer(row)
+            TransferQueue.shared.finished(token)
             if !outcome.cancelled, let failure = outcome.failures.first {
                 presentMessage(
                     title: outcome.failures.count == 1
@@ -2598,6 +2600,7 @@ public final class BrowserPaneViewController: NSViewController {
     private func cancelTransfer(_ token: CancellationToken) {
         token.cancel()
         transferRows.first { $0.token === token }?.showCancelling()
+        TransferQueue.shared.cancelled(token)
     }
 
     /// Escape closes the search bar first, otherwise cancels a running transfer.

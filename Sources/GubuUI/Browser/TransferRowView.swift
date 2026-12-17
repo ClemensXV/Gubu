@@ -12,6 +12,8 @@ final class TransferRowView: NSView {
     private let label = NSTextField(labelWithString: "")
     private let bar = NSProgressIndicator()
     private let cancelButton = NSButton()
+    /// Switches all transfers between at once and one after another.
+    private let modeButton = NSButton()
 
     init(verb: String, token: CancellationToken, onCancel: @escaping (CancellationToken) -> Void) {
         self.verb = verb
@@ -48,19 +50,36 @@ final class TransferRowView: NSView {
         cancelButton.action = #selector(cancel(_:))
         cancelButton.translatesAutoresizingMaskIntoConstraints = false
 
+        modeButton.isBordered = false
+        modeButton.imagePosition = .imageOnly
+        modeButton.contentTintColor = .secondaryLabelColor
+        modeButton.target = self
+        modeButton.action = #selector(toggleMode(_:))
+        modeButton.translatesAutoresizingMaskIntoConstraints = false
+        updateModeButton()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(modeChanged(_:)), name: TransferQueue.modeDidChange, object: nil
+        )
+
         addSubview(label)
         addSubview(bar)
+        addSubview(modeButton)
         addSubview(cancelButton)
         NSLayoutConstraint.activate([
             label.topAnchor.constraint(equalTo: topAnchor),
             label.leadingAnchor.constraint(equalTo: leadingAnchor),
-            label.trailingAnchor.constraint(equalTo: cancelButton.leadingAnchor, constant: -6),
+            label.trailingAnchor.constraint(equalTo: modeButton.leadingAnchor, constant: -6),
 
             bar.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 1),
             bar.leadingAnchor.constraint(equalTo: leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: label.trailingAnchor),
             bar.heightAnchor.constraint(equalToConstant: 6),
             bar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+
+            modeButton.trailingAnchor.constraint(equalTo: cancelButton.leadingAnchor, constant: -4),
+            modeButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            modeButton.widthAnchor.constraint(equalToConstant: 16),
+            modeButton.heightAnchor.constraint(equalToConstant: 16),
 
             cancelButton.trailingAnchor.constraint(equalTo: trailingAnchor),
             cancelButton.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -76,6 +95,36 @@ final class TransferRowView: NSView {
 
     @objc private func cancel(_ sender: Any?) {
         onCancel(token)
+    }
+
+    @objc private func toggleMode(_ sender: Any?) {
+        TransferQueue.shared.isSequential.toggle()
+    }
+
+    @objc private func modeChanged(_ note: Notification) {
+        updateModeButton()
+    }
+
+    private func updateModeButton() {
+        let sequential = TransferQueue.shared.isSequential
+        let title = sequential
+            ? NSLocalizedString("One after another", comment: "Transfer mode")
+            : NSLocalizedString("All at once", comment: "Transfer mode")
+        modeButton.image = NSImage(
+            systemSymbolName: sequential ? "list.number" : "arrow.triangle.branch",
+            accessibilityDescription: title
+        )
+        modeButton.toolTip = sequential
+            ? NSLocalizedString("Transfers run one after another. Click to run them all at once.", comment: "Transfer mode button tooltip")
+            : NSLocalizedString("Transfers run all at once. Click to run them one after another.", comment: "Transfer mode button tooltip")
+    }
+
+    /// Queued behind other transfers.
+    func showWaiting() {
+        label.stringValue = String(
+            format: NSLocalizedString("%@ — waiting for the other transfers", comment: "Transfer row while queued; %@ is the verb"),
+            verb
+        )
     }
 
     /// Shown after cancel until the transfer has stopped.

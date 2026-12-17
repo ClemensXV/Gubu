@@ -44,6 +44,7 @@ public final class SettingsWindowController: NSWindowController {
     private let viewerPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let terminalPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let terminalTabsButton = NSButton(checkboxWithTitle: NSLocalizedString("Open in a new tab", comment: "Settings checkbox"), target: nil, action: nil)
+    private let sequentialTransfersButton = NSButton(checkboxWithTitle: NSLocalizedString("Copy and move one after another", comment: "Settings checkbox"), target: nil, action: nil)
     private let terminalConfirmButton = NSButton(checkboxWithTitle: NSLocalizedString("Ask before running scripts", comment: "Settings checkbox"), target: nil, action: nil)
     private let comparePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let editorLabel = NSTextField(labelWithString: "")
@@ -320,6 +321,15 @@ public final class SettingsWindowController: NSWindowController {
         terminalConfirmButton.action = #selector(terminalConfirmChanged(_:))
         terminalConfirmButton.state = TerminalSettings.shared.confirmsRun ? .on : .off
         terminalConfirmButton.toolTip = NSLocalizedString("Show the command and ask before Run in Terminal starts a script", comment: "Settings tooltip")
+        sequentialTransfersButton.target = self
+        sequentialTransfersButton.action = #selector(sequentialTransfersChanged(_:))
+        sequentialTransfersButton.state = TransferQueue.shared.isSequential ? .on : .off
+        sequentialTransfersButton.toolTip = NSLocalizedString("Off: every copy or move starts at once. On: they wait in one queue for both panes and run one at a time.", comment: "Settings tooltip")
+        NotificationCenter.default.addObserver(forName: TransferQueue.modeDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.sequentialTransfersButton.state = TransferQueue.shared.isSequential ? .on : .off
+            }
+        }
         let terminalRow = NSStackView(views: [
             NSTextField(labelWithString: NSLocalizedString("Terminal:", comment: "Settings label")),
             terminalPopUp,
@@ -338,6 +348,7 @@ public final class SettingsWindowController: NSWindowController {
             compareRow,
             showHiddenButton,
             foldersFirstButton,
+            sequentialTransfersButton,
             trashRow,
             shortcutsButton,
             importFavoritesButton,
@@ -435,6 +446,10 @@ public final class SettingsWindowController: NSWindowController {
 
     @objc private func terminalTabsChanged(_ sender: NSButton) {
         TerminalSettings.shared.opensTabs = sender.state == .on
+    }
+
+    @objc private func sequentialTransfersChanged(_ sender: NSButton) {
+        TransferQueue.shared.isSequential = sender.state == .on
     }
 
     @objc private func terminalConfirmChanged(_ sender: NSButton) {

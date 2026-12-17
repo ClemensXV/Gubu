@@ -942,3 +942,12 @@
 "The item that was copying when you cancelled was not left behind. Move to Trash takes back the copied items and brings back files they replaced." = "Das Objekt, das beim Abbrechen gerade kopiert wurde, bleibt nicht halb liegen. „In den Papierkorb“ nimmt die kopierten Objekte zurück und holt Dateien wieder, die sie ersetzt hatten.";
 "Keep What Was Copied" = "Kopiertes behalten";
 "Not everything could be moved to the Trash" = "Nicht alles konnte in den Papierkorb gelegt werden";
+
+/* Transfer queue */
+"One after another" = "Nacheinander";
+"All at once" = "Alle gleichzeitig";
+"Transfers run one after another. Click to run them all at once." = "Übertragungen laufen nacheinander. Klicken, um alle gleichzeitig laufen zu lassen.";
+"Transfers run all at once. Click to run them one after another." = "Übertragungen laufen gleichzeitig. Klicken, um sie nacheinander laufen zu lassen.";
+"%@ — waiting for the other transfers" = "%@ – wartet auf die anderen Übertragungen";
+"Copy and move one after another" = "Kopieren und Verschieben nacheinander";
+"Off: every copy or move starts at once. On: they wait in one queue for both panes and run one at a time." = "Aus: Jeder Kopier- oder Verschiebevorgang startet sofort. An: Sie warten in einer gemeinsamen Schlange für beide Seiten und laufen einzeln nacheinander.";
