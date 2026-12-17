@@ -52,6 +52,8 @@ public enum FileItemOrdering {
             return compareDates(lhs.modified, rhs.modified)
         case .created:
             return compareDates(lhs.created, rhs.created)
+        case .added:
+            return compareDates(lhs.added, rhs.added)
         }
     }
 

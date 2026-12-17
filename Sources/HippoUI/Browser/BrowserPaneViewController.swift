@@ -402,14 +402,23 @@ public final class BrowserPaneViewController: NSViewController {
         addColumn(id: "size", title: NSLocalizedString("Size", comment: "Column header"), width: 80, alignment: .right)
         addColumn(id: "kind", title: NSLocalizedString("Kind", comment: "Column header"), width: 130)
         addColumn(id: "modified", title: NSLocalizedString("Date Modified", comment: "Column header"), width: 160)
+        // Optional columns, off until chosen in the header menu.
+        addColumn(id: "created", title: NSLocalizedString("Date Created", comment: "Column header"), width: 160)
+        addColumn(id: "added", title: NSLocalizedString("Date Added", comment: "Column header"), width: 160)
+        addColumn(id: "tags", title: NSLocalizedString("Tags", comment: "Column header"), width: 120, sortable: false)
+        addColumn(id: "permissions", title: NSLocalizedString("Permissions", comment: "Column header"), width: 100, sortable: false)
 
         // Right-click a column header to choose the columns, as in Finder.
         let headerMenu = NSMenu()
         headerMenu.delegate = columnMenuDelegate
         columnMenuDelegate.pane = self
         tableView.headerView?.menu = headerMenu
-        NotificationCenter.default.addObserver(forName: .hippoListColumnsDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyHiddenColumns() }
+        NotificationCenter.default.addObserver(forName: .hippoListColumnsDidChange, object: nil, queue: .main) { [weak self] note in
+            let reset = note.userInfo?["reset"] as? Bool == true
+            MainActor.assumeIsolated {
+                if reset { self?.restoreDefaultColumnLayout() }
+                self?.applyHiddenColumns()
+            }
         }
 
         scrollView.documentView = tableView
@@ -433,6 +442,7 @@ public final class BrowserPaneViewController: NSViewController {
         column.minWidth = 50
         column.headerCell.alignment = alignment
         column.isHidden = id == "path" || Self.hiddenColumns.contains(id)
+        defaultColumnLayout.append((id, width))
         if sortable {
             column.sortDescriptorPrototype = NSSortDescriptor(key: id, ascending: true)
         }
@@ -442,11 +452,30 @@ public final class BrowserPaneViewController: NSViewController {
     // MARK: Choosing columns
 
     private let columnMenuDelegate = ColumnMenuDelegate()
+    /// The columns' original order and widths, for Reset.
+    private var defaultColumnLayout: [(id: String, width: CGFloat)] = []
+
+    /// Back to the original columns: which show, their order and widths.
+    static func resetColumns() {
+        UserDefaults.standard.removeObject(forKey: hiddenColumnsKey)
+        NotificationCenter.default.post(name: .hippoListColumnsDidChange, object: nil, userInfo: ["reset": true])
+    }
+
+    fileprivate func restoreDefaultColumnLayout() {
+        for (index, entry) in defaultColumnLayout.enumerated() {
+            let current = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier(entry.id))
+            guard current >= 0 else { continue }
+            if current != index { tableView.moveColumn(current, toColumn: index) }
+            tableView.tableColumns[index].width = entry.width
+        }
+    }
 
     /// Columns the user hid, for every list; Name always shows.
     static let hiddenColumnsKey = "Hippo.hiddenListColumns"
+    /// Hidden until the user picks them.
+    static let optionalColumns: Set<String> = ["created", "added", "tags", "permissions"]
     static var hiddenColumns: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: hiddenColumnsKey) ?? []) }
+        get { UserDefaults.standard.stringArray(forKey: hiddenColumnsKey).map(Set.init) ?? optionalColumns }
         set {
             UserDefaults.standard.set(newValue.sorted(), forKey: hiddenColumnsKey)
             NotificationCenter.default.post(name: .hippoListColumnsDidChange, object: nil)
@@ -3463,6 +3492,18 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
             case "modified":
                 textField.font = listFont
                 textField.stringValue = Formatting.modified(item.modified)
+            case "created":
+                textField.font = listFont
+                textField.stringValue = Formatting.modified(item.created)
+            case "added":
+                textField.font = listFont
+                textField.stringValue = Formatting.modified(item.added)
+            case "tags":
+                textField.font = listFont
+                textField.stringValue = item.tags.map(\.name).joined(separator: ", ")
+            case "permissions":
+                textField.font = .monospacedSystemFont(ofSize: listSmallSize, weight: .regular)
+                textField.stringValue = item.permissions ?? ""
             default:
                 textField.stringValue = ""
             }
@@ -3858,6 +3899,15 @@ private final class ColumnMenuDelegate: NSObject, NSMenuDelegate {
             item.state = column.isHidden ? .off : .on
             menu.addItem(item)
         }
+        menu.addItem(.separator())
+        let reset = NSMenuItem(title: NSLocalizedString("Reset Columns", comment: "Column header menu item"), action: #selector(reset(_:)), keyEquivalent: "")
+        reset.target = self
+        reset.toolTip = NSLocalizedString("Shows Name, Size, Kind and Date Modified again, in their original order and widths", comment: "Column header menu tooltip")
+        menu.addItem(reset)
+    }
+
+    @objc private func reset(_ sender: Any?) {
+        BrowserPaneViewController.resetColumns()
     }
 
     @objc private func toggle(_ sender: NSMenuItem) {

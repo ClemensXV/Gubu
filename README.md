@@ -59,8 +59,9 @@ files in a folder, and feels at home on macOS.
   that direction, and Go › Recent Folders lists the last 20 folders you
   opened, across tabs and launches.
 - Select by Pattern (+) and Deselect by Pattern (−): `*.jpg; IMG_2024*`.
-- List view with sortable columns (name, size, kind, date; right-click a
-  column header to choose which ones show), folders first,
+- List view with sortable columns (name, size, kind, date modified). Right-click
+  a column header to show more (date created, date added, tags, permissions)
+  or to reset the columns, folders first,
   grouping by kind or name, and an icon view (⌘1 / ⌘2).
 - Each folder remembers its sort order, grouping and list/icon choice. Each
   tab remembers where the cursor was in every folder it visited.
@@ -287,7 +288,7 @@ After changing the logo, run `./Scripts/make-icon.sh`.
 swift run -c release HippoSelfTest
 ```
 
-A dependency-free runner with 474 checks, from sorting and transfers to
+A dependency-free runner with 476 checks, from sorting and transfers to
 archives, folder sync, Finder tags and the drag-and-drop rules.
 
 ## Keyboard shortcuts

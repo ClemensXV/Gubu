@@ -901,3 +901,6 @@
 "Fill of the tabs; the selected tab mixes in the accent" = "Füllung der Tabs; der ausgewählte Tab mischt den Akzent dazu";
 "© 2026 Clemens Schmiegel. All rights reserved. Based on OpenLift (MIT License); the licenses of OpenLift and the other third-party code are in Third-Party Notices." = "© 2026 Clemens Schmiegel. Alle Rechte vorbehalten. Basiert auf OpenLift (MIT-Lizenz); die Lizenzen von OpenLift und dem übrigen Fremdcode stehen in den Drittanbieter-Hinweisen.";
 "Hippo is proprietary. OpenLift's MIT License and the other third-party licenses are in THIRD_PARTY_NOTICES.md inside the app" = "Hippo ist proprietär. Die MIT-Lizenz von OpenLift und die übrigen Drittanbieter-Lizenzen stehen in THIRD_PARTY_NOTICES.md in der App";
+"Date Added" = "Hinzugefügt am";
+"Reset Columns" = "Spalten zurücksetzen";
+"Shows Name, Size, Kind and Date Modified again, in their original order and widths" = "Zeigt wieder Name, Größe, Art und Änderungsdatum, in der ursprünglichen Reihenfolge und Breite";

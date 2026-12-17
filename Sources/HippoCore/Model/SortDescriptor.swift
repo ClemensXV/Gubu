@@ -9,6 +9,7 @@ public enum SortKey: String, Codable, CaseIterable, Sendable {
     case size
     case modified
     case created
+    case added
 
     public var title: String {
         switch self {
@@ -17,6 +18,7 @@ public enum SortKey: String, Codable, CaseIterable, Sendable {
         case .size: return NSLocalizedString("Size", comment: "Sort key / column title")
         case .modified: return NSLocalizedString("Date Modified", comment: "Sort key / column title")
         case .created: return NSLocalizedString("Date Created", comment: "Sort key / column title")
+        case .added: return NSLocalizedString("Date Added", comment: "Sort key / column title")
         }
     }
 }

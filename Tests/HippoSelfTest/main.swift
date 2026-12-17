@@ -2139,6 +2139,21 @@ do {
     check(text.contains("3 of 10 items") && text.contains("/s") && text.contains("15"), "the status line shows items, speed and time left")
 }
 
+// MARK: - Date Added column
+
+do {
+    let older = FileItem(url: URL(fileURLWithPath: "/a"), name: "a", isDirectory: false, added: Date(timeIntervalSince1970: 100))
+    let newer = FileItem(url: URL(fileURLWithPath: "/b"), name: "b", isDirectory: false, added: Date(timeIntervalSince1970: 200))
+    let sorted = FileItemOrdering.sorted([newer, older], by: SortDescriptor(key: .added, ascending: true))
+    check(sorted.map(\.name) == ["a", "b"], "Date Added sorts oldest first")
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-added-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: folder.appendingPathComponent("x.txt").path, contents: Data("x".utf8))
+    let listed = try? await LocalFileProvider().list(folder, options: ListOptions())
+    check(listed?.first?.added != nil, "local files carry their Date Added")
+    try? FileManager.default.removeItem(at: folder)
+}
+
 // MARK: - Summary
 
 print("")

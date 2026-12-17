@@ -18,6 +18,8 @@ public struct FileItem: Identifiable, Hashable, Sendable {
     public let size: Int64?
     public let modified: Date?
     public let created: Date?
+    /// When the item was put into its folder (local files only).
+    public let added: Date?
     public let contentTypeIdentifier: String?
     public let permissions: String?
     public let owner: String?
@@ -40,6 +42,7 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         size: Int64? = nil,
         modified: Date? = nil,
         created: Date? = nil,
+        added: Date? = nil,
         contentTypeIdentifier: String? = nil,
         permissions: String? = nil,
         owner: String? = nil,
@@ -56,6 +59,7 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         self.size = size
         self.modified = modified
         self.created = created
+        self.added = added
         self.contentTypeIdentifier = contentTypeIdentifier
         self.permissions = permissions
         self.owner = owner
