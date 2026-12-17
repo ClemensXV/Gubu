@@ -2,13 +2,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "Hippo",
+    name: "Gubu",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "Hippo", targets: ["Hippo"]),
-        .executable(name: "HippoSelfTest", targets: ["HippoSelfTest"])
+        .executable(name: "Gubu", targets: ["Gubu"]),
+        .executable(name: "GubuSelfTest", targets: ["GubuSelfTest"])
     ],
     dependencies: [
         // Syntax colors in the preview (MIT; bundles highlight.js, BSD-3-Clause).
@@ -20,41 +20,41 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "HippoCore",
-            path: "Sources/HippoCore",
+            name: "GubuCore",
+            path: "Sources/GubuCore",
             linkerSettings: [.linkedFramework("NetFS")]
         ),
         .target(
-            name: "HippoUI",
+            name: "GubuUI",
             dependencies: [
-                "HippoCore",
+                "GubuCore",
                 .product(name: "Highlightr", package: "Highlightr"),
                 .product(name: "SwiftTerm", package: "SwiftTerm")
             ],
-            path: "Sources/HippoUI"
+            path: "Sources/GubuUI"
         ),
         .target(
-            name: "HippoApp",
-            dependencies: ["HippoCore", "HippoUI"],
-            path: "Sources/HippoApp"
+            name: "GubuApp",
+            dependencies: ["GubuCore", "GubuUI"],
+            path: "Sources/GubuApp"
         ),
         .executableTarget(
-            name: "Hippo",
-            dependencies: ["HippoCore", "HippoUI", "HippoApp"],
-            path: "Sources/Hippo"
+            name: "Gubu",
+            dependencies: ["GubuCore", "GubuUI", "GubuApp"],
+            path: "Sources/Gubu"
         ),
-        // Runs the same checks as Tests/HippoTests without XCTest, which
+        // Runs the same checks as Tests/GubuTests without XCTest, which
         // requires a full Xcode install. Once Xcode is present the XCTest
-        // target in Tests/HippoTests can be re-enabled in this manifest.
+        // target in Tests/GubuTests can be re-enabled in this manifest.
         .executableTarget(
-            name: "HippoSelfTest",
-            dependencies: ["HippoCore"],
-            path: "Tests/HippoSelfTest"
+            name: "GubuSelfTest",
+            dependencies: ["GubuCore"],
+            path: "Tests/GubuSelfTest"
         ),
         .executableTarget(
-            name: "HippoBench",
-            dependencies: ["HippoCore"],
-            path: "Sources/HippoBench"
+            name: "GubuBench",
+            dependencies: ["GubuCore"],
+            path: "Sources/GubuBench"
         )
     ]
 )

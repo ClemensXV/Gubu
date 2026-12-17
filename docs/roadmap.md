@@ -4,7 +4,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 
 ## M0 — Scaffold ✅
 
-- [x] SwiftPM package (`HippoCore`, `HippoUI`, `HippoApp`, `Hippo`)
+- [x] SwiftPM package (`GubuCore`, `GubuUI`, `GubuApp`, `Gubu`)
 - [x] AppKit application bootstrap
 - [x] Main window: sidebar + two panes, split view, toolbar
 - [x] Menu bar
@@ -48,7 +48,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 - [x] Icon view (`NSCollectionView`)
 - [x] Settings window (General, Activity, About)
 - [x] Keyboard shortcut customization (recorder, conflict check, defaults)
-- [x] Shortcut presets (Hippo Default, Classic Commander)
+- [x] Shortcut presets (Gubu Default, Classic Commander)
 
 ## M4 — Stabilization 🚧
 
@@ -89,9 +89,10 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 - [x] Batch rename (template tokens, find/replace, numbering, preview)
 - [x] Themes (System, Graphite, Nord, Solarized light/dark)
 
-## Hippo — on top of OpenLift ✅
+## Gubu — on top of OpenLift ✅
 
 - [x] Rename to Hippo, hippo icon, accent from the logo (now orange #F98110, the sticker logo)
+- [x] Rename to Gubu (from *ngubu*, hippo in Lingala): app, bundle ID dev.gubu.Gubu, modules, repository
 - [x] Localization (English default, German, Settings ▸ Language with System option)
 - [x] Tooltips everywhere; list text size (⌘+ / ⌘− / ⌘0)
 - [x] Import Finder favorites; Network sidebar section; SMB shares (⇧⌘K)
@@ -127,7 +128,7 @@ Not planned yet; to be designed before any work starts.
   - Prior art: Windows Explorer AI actions / Copilot, Google Drive with Gemini,
     Cmdr (macOS), Nextcloud Assistant.
 
-- Hippo button in the bottom-left corner: clicking the hippo icon opens a
+- Gubu button in the bottom-left corner: clicking the hippo icon opens a
   menu with the special features (Compare Files, Compare Folders, preview
   on/off). Unsure whether it is needed.
 
@@ -148,4 +149,4 @@ Not planned yet; to be designed before any work starts.
 - Operations must never run synchronously on the main actor.
 - Every destructive operation needs an inverse recorded for undo.
 - Prefer small, reviewable commits; each milestone should build and pass
-  `swift run HippoSelfTest`.
+  `swift run GubuSelfTest`.

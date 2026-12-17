@@ -12,9 +12,9 @@
     <key>CFBundleExecutable</key>
     <string>Gubu</string>
     <key>CFBundleIdentifier</key>
-    <string>dev.hippo.Hippo</string>
+    <string>dev.gubu.Gubu</string>
     <key>CFBundleIconFile</key>
-    <string>Hippo</string>
+    <string>Gubu</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>

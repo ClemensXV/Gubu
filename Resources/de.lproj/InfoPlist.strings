@@ -1,2 +1,2 @@
 /* Texts from Info.plist, shown by macOS. */
-"NSLocalNetworkUsageDescription" = "Hippo sucht Dateiserver im lokalen Netzwerk und zeigt sie in der Seitenleiste unter „Netzwerk“ an.";
+"NSLocalNetworkUsageDescription" = "Gubu sucht Dateiserver im lokalen Netzwerk und zeigt sie in der Seitenleiste unter „Netzwerk“ an.";

@@ -1,0 +1,2233 @@
+import CoreGraphics
+import ModelIO
+import Foundation
+import GubuCore
+
+// A dependency-free test runner. XCTest and swift-testing both require a full
+// Xcode installation, which is not present on every development machine, so
+// the core checks live here and run with `swift run GubuSelfTest`.
+
+// Tests replace files all the time; those stay out of the real Trash.
+TransferExecutor.trashesReplacedItems = false
+var failures = 0
+var checks = 0
+
+@MainActor
+func check(
+    _ condition: @autoclosure () -> Bool,
+    _ message: String,
+    file: StaticString = #fileID,
+    line: UInt = #line
+) {
+    checks += 1
+    if !condition() {
+        failures += 1
+        print("FAIL [\(file):\(line)] \(message)")
+    }
+}
+
+/// Small lock-free holder for values written from a progress callback.
+final class ValueBox<Value>: @unchecked Sendable {
+    var value: Value
+    init(_ value: Value) { self.value = value }
+}
+
+func item(_ name: String, directory: Bool = false, size: Int64 = 0) -> FileItem {
+    FileItem(
+        url: URL(fileURLWithPath: "/tmp/\(name)"),
+        name: name,
+        isDirectory: directory,
+        size: size
+    )
+}
+
+func makeRoot() throws -> URL {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("gubu-selftest-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    return root
+}
+
+func zipListing(_ url: URL) throws -> String {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+    process.arguments = ["-Z1", url.path]
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = Pipe()
+    try process.run()
+    process.waitUntilExit()
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    return String(decoding: data, as: UTF8.self)
+}
+
+// MARK: - Ordering
+
+let unordered = [item("b.txt"), item("Folder", directory: true), item("a.txt")]
+let foldersFirst = FileItemOrdering.sorted(
+    unordered,
+    by: SortDescriptor(key: .name, ascending: true, foldersFirst: true)
+)
+check(foldersFirst.map(\.name) == ["Folder", "a.txt", "b.txt"], "folders sort first by name")
+
+let bySize = FileItemOrdering.sorted(
+    [item("small", size: 1), item("big", size: 100), item("mid", size: 50)],
+    by: SortDescriptor(key: .size, ascending: false, foldersFirst: false)
+)
+check(bySize.map(\.name) == ["big", "mid", "small"], "size sorts descending")
+
+let groups = FileItemOrdering.grouped(
+    [item("A", directory: true), item("B"), item("C", directory: true)],
+    by: .kind
+)
+check(groups.map(\.title) == ["Document", "Folder"], "group titles are stable")
+check(groups.first(where: { $0.title == "Folder" })?.items.count == 2, "folders group contains both folders")
+
+// MARK: - Favorites
+
+let encoded = try JSONEncoder().encode(Favorite.defaults)
+let decoded = try JSONDecoder().decode([Favorite].self, from: encoded)
+check(decoded == Favorite.defaults, "favorites survive a JSON round trip")
+check(FavoriteRow.flatten(Favorite.defaults).contains { $0.depth == 1 }, "flatten keeps depth")
+
+let missingURL = FileManager.default.temporaryDirectory
+    .appendingPathComponent("gubu-missing-\(UUID().uuidString).json")
+check(FavoritesStore(fileURL: missingURL).load() == Favorite.defaults, "missing favorites fall back to defaults")
+
+let tempFavoritesURL = FileManager.default.temporaryDirectory
+    .appendingPathComponent("gubu-\(UUID().uuidString).json")
+let favoritesStore = FavoritesStore(fileURL: tempFavoritesURL)
+var customFavorites = Favorite.defaults
+customFavorites.append(Favorite(name: "Temp", path: "/tmp"))
+favoritesStore.save(customFavorites)
+check(favoritesStore.load() == customFavorites, "favorites persist to disk")
+try? FileManager.default.removeItem(at: tempFavoritesURL)
+
+// MARK: - Local provider
+
+let provider = LocalFileProvider()
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    try Data("visible".utf8).write(to: root.appendingPathComponent("visible.txt"))
+    try Data("hidden".utf8).write(to: root.appendingPathComponent(".hidden"))
+
+    let visible = try await provider.list(root)
+    check(visible.map(\.name) == ["visible.txt"], "hidden files are skipped by default")
+
+    let all = try await provider.list(root, options: ListOptions(showHidden: true))
+    check(Set(all.map(\.name)) == ["visible.txt", ".hidden"], "showHidden returns everything")
+} catch {
+    failures += 1
+    print("FAIL listing: \(error)")
+}
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let source = root.appendingPathComponent("a.txt")
+    let destination = root.appendingPathComponent("b.txt")
+    try Data("x".utf8).write(to: source)
+
+    try await provider.move(source, to: destination)
+    check(FileManager.default.fileExists(atPath: destination.path), "move writes destination")
+    check(!FileManager.default.fileExists(atPath: source.path), "move removes source")
+
+    try await provider.createDirectory(at: root.appendingPathComponent("sub", isDirectory: true))
+    check(FileManager.default.fileExists(atPath: root.appendingPathComponent("sub").path), "createDirectory")
+
+    try await provider.delete(destination)
+    check(!FileManager.default.fileExists(atPath: destination.path), "delete removes file")
+} catch {
+    failures += 1
+    print("FAIL operations: \(error)")
+}
+
+func collectSearch(
+    _ criteria: SearchCriteria,
+    cancellation: CancellationToken = CancellationToken()
+) async -> (items: [FileItem], summary: SearchSummary?) {
+    var items: [FileItem] = []
+    var summary: SearchSummary?
+    for await event in SearchEngine().search(criteria, cancellation: cancellation) {
+        switch event {
+        case .batch(let batch):
+            items.append(contentsOf: batch)
+        case .finished(let result):
+            summary = result
+        case .progress:
+            break
+        }
+    }
+    return (items, summary)
+}
+
+// MARK: - Transfers
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let sourceDir = root.appendingPathComponent("A", isDirectory: true)
+    let targetDir = root.appendingPathComponent("B", isDirectory: true)
+    try FileManager.default.createDirectory(at: sourceDir, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
+
+    let file = sourceDir.appendingPathComponent("note.txt")
+    try Data("hello".utf8).write(to: file)
+
+    let transfer = FileTransfer()
+
+    let copied = await transfer.transfer([file], to: targetDir, kind: .copy, policy: .replace)
+    check(copied.transferred.count == 1, "copy transfers one item")
+    check(FileManager.default.fileExists(atPath: targetDir.appendingPathComponent("note.txt").path), "copy writes destination")
+    check(FileManager.default.fileExists(atPath: file.path), "copy keeps source")
+
+    let kept = await transfer.transfer([file], to: targetDir, kind: .copy, policy: .keepBoth)
+    check(kept.transferred.first?.lastPathComponent == "note copy.txt", "keepBoth renames the copy")
+
+    let skipped = await transfer.transfer([file], to: targetDir, kind: .copy, policy: .skip)
+    check(skipped.skipped.count == 1, "skip leaves the existing item")
+
+    let moved = await transfer.transfer([file], to: targetDir, kind: .move, policy: .replace)
+    check(moved.transferred.count == 1, "move transfers one item")
+    check(!FileManager.default.fileExists(atPath: file.path), "move removes source")
+} catch {
+    failures += 1
+    print("FAIL transfers: \(error)")
+}
+
+// MARK: - Transfer plan, progress, cancellation
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sourceDir = root.appendingPathComponent("src", isDirectory: true)
+    let targetDir = root.appendingPathComponent("dst", isDirectory: true)
+    try FileManager.default.createDirectory(at: sourceDir, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
+
+    let nested = sourceDir.appendingPathComponent("folder/sub", isDirectory: true)
+    try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+    try Data("deep".utf8).write(to: nested.appendingPathComponent("deep.txt"))
+    let top = sourceDir.appendingPathComponent("top.txt")
+    try Data("top".utf8).write(to: top)
+
+    // Planning: conflicts, per-item policies, sizes.
+    try Data("old".utf8).write(to: targetDir.appendingPathComponent("top.txt"))
+    let planner = TransferPlanner()
+    let plan = planner.plan(
+        sources: [top, sourceDir.appendingPathComponent("folder")],
+        to: targetDir,
+        kind: .copy,
+        policy: .replace
+    )
+    check(plan.conflicts == [top], "planner reports existing destination names")
+    check(plan.itemCount == 2, "planner keeps non-conflicting items")
+    check(plan.totalBytes == Int64(3 + 4), "planner sums file sizes")
+
+    let skipPlan = planner.plan(sources: [top], to: targetDir, kind: .copy, policy: .skip)
+    check(skipPlan.itemCount == 0 && skipPlan.skipped == [top], "planner drops skipped items")
+
+    let keepPlan = planner.plan(sources: [top], to: targetDir, kind: .copy, policy: .keepBoth)
+    check(keepPlan.entries.first?.target.lastPathComponent == "top copy.txt", "planner renames keepBoth copies")
+
+    let mixedPlan = planner.plan(
+        sources: [top],
+        to: targetDir,
+        kind: .copy,
+        policy: .skip,
+        policies: [top: .replace]
+    )
+    check(mixedPlan.itemCount == 1, "per-item policy overrides the batch policy")
+
+    // Copy tree with metadata.
+    try FileManager.default.setAttributes([.posixPermissions: 0o640], ofItemAtPath: top.path)
+    let copyPlan = planner.plan(
+        sources: [sourceDir.appendingPathComponent("folder"), top],
+        to: targetDir,
+        kind: .copy,
+        policy: .replace
+    )
+    let lastFraction = ValueBox<Double>(0)
+    let copyOutcome = TransferExecutor().execute(
+        copyPlan,
+        kind: .copy,
+        progress: { value in lastFraction.value = value.fraction }
+    )
+    let copiedDeep = targetDir.appendingPathComponent("folder/sub/deep.txt")
+    check(FileManager.default.fileExists(atPath: copiedDeep.path), "executor copies a directory tree")
+    check(
+        (try? String(contentsOf: copiedDeep, encoding: .utf8)) == "deep",
+        "executor writes nested contents"
+    )
+    let copiedTop = targetDir.appendingPathComponent("top.txt")
+    check((try? String(contentsOf: copiedTop, encoding: .utf8)) == "top", "executor replaces the target")
+    let permissions = (try? FileManager.default.attributesOfItem(atPath: copiedTop.path)[.posixPermissions]) as? Int
+    check(permissions == 0o640, "executor copies POSIX permissions")
+    check(copyOutcome.transferred.count == 2, "executor reports transferred items")
+    check(lastFraction.value == 1, "progress ends at 100%")
+
+    let leftovers = try FileManager.default.contentsOfDirectory(atPath: targetDir.path)
+        .filter { $0.contains(".gubu-") }
+    check(leftovers.isEmpty, "executor leaves no staging files behind")
+
+    // Move across a volume boundary (forced copy-and-delete path).
+    let moveSource = sourceDir.appendingPathComponent("top.txt")
+    let movePlan = planner.plan(sources: [moveSource], to: targetDir, kind: .move, policy: .replace)
+    let moveOutcome = TransferExecutor(moveStrategy: .copyAndDelete).execute(movePlan, kind: .move)
+    check(moveOutcome.transferred.count == 1, "copy-and-delete move completes")
+    check(!FileManager.default.fileExists(atPath: moveSource.path), "copy-and-delete move removes the source")
+    check((try? String(contentsOf: targetDir.appendingPathComponent("top.txt"), encoding: .utf8)) == "top",
+          "copy-and-delete move writes the target")
+
+    // Cancellation inside a large file: nothing partial is left behind.
+    let bigDir = root.appendingPathComponent("big", isDirectory: true)
+    try FileManager.default.createDirectory(at: bigDir, withIntermediateDirectories: true)
+    let big = bigDir.appendingPathComponent("big.bin")
+    try Data(count: 16 << 20).write(to: big)
+    let bigTargetDir = root.appendingPathComponent("bigdst", isDirectory: true)
+    try FileManager.default.createDirectory(at: bigTargetDir, withIntermediateDirectories: true)
+
+    let token = CancellationToken()
+    let bigPlan = planner.plan(sources: [big], to: bigTargetDir, kind: .copy, policy: .replace)
+    let cancelledOutcome = TransferExecutor().execute(
+        bigPlan,
+        kind: .copy,
+        isCancelled: { token.isCancelled },
+        progress: { value in
+            if value.bytesCompleted > 0 { token.cancel() }
+        }
+    )
+    check(cancelledOutcome.cancelled, "cancellation is reported")
+    check(cancelledOutcome.transferred.isEmpty, "cancelled transfer reports nothing transferred")
+    let bigLeftovers = try FileManager.default.contentsOfDirectory(atPath: bigTargetDir.path)
+    check(bigLeftovers.isEmpty, "cancelled transfer leaves no partial file")
+    check(FileManager.default.fileExists(atPath: big.path), "cancelled copy keeps the source")
+} catch {
+    failures += 1
+    print("FAIL transfer engine: \(error)")
+}
+
+// MARK: - Search filter and archives
+
+do {
+    // In-folder search is a name filter, case- and diacritic-insensitive.
+    let report = item("Report.txt")
+    let photo = item("photo.png", directory: true)
+    let second = item("REPORT-2.pdf")
+    check(FileItemOrdering.filtered([report, photo, second], by: "report").count == 2, "search filters names case-insensitively")
+    check(FileItemOrdering.filtered([report, photo], by: "  ").count == 2, "blank search keeps everything")
+    check(FileItemOrdering.filtered([report, photo], by: "zzz").isEmpty, "search can match nothing")
+
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let folder = root.appendingPathComponent("folder", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data("deep".utf8).write(to: folder.appendingPathComponent("deep.txt"))
+    let single = root.appendingPathComponent("one.txt")
+    try Data("one".utf8).write(to: single)
+
+    let singleDestination = ArchiveCreator.destination(for: [single], in: root)
+    check(singleDestination.lastPathComponent == "one.txt.zip", "single file archive is named name.zip")
+    let folderDestination = ArchiveCreator.destination(for: [folder], in: root)
+    check(folderDestination.lastPathComponent == "folder.zip", "single folder archive is named folder.zip")
+
+    let destination = ArchiveCreator.destination(for: [single, folder], in: root)
+    check(destination.lastPathComponent == "Archive.zip", "multi-item archive is Archive.zip")
+    let result = try await ArchiveCreator().createArchive(containing: [single, folder], to: destination)
+    check(FileManager.default.fileExists(atPath: destination.path), "zip archive is created")
+    check(result.itemCount == 2, "zip archive reports its input count")
+    let listing = try zipListing(destination)
+    check(listing.contains("one.txt"), "zip keeps a selected file at the top level")
+    check(listing.contains("folder/deep.txt"), "zip keeps a selected folder and its contents")
+
+    let nextDestination = ArchiveCreator.destination(for: [single, folder], in: root)
+    check(nextDestination.lastPathComponent == "Archive copy.zip", "zip naming avoids overwriting an archive")
+} catch {
+    failures += 1
+    print("FAIL search/archives: \(error)")
+}
+
+// MARK: - Advanced search
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let folder = root.appendingPathComponent("folder", isDirectory: true)
+    let sub = folder.appendingPathComponent("sub", isDirectory: true)
+    let empty = root.appendingPathComponent("empty", isDirectory: true)
+    for directory in [folder, sub, empty] {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+    try Data("needle in alpha".utf8).write(to: root.appendingPathComponent("alpha.txt"))
+    try Data("other".utf8).write(to: root.appendingPathComponent("beta.md"))
+    try Data("needle in gamma".utf8).write(to: folder.appendingPathComponent("gamma.txt"))
+    try Data("delta".utf8).write(to: sub.appendingPathComponent("delta.txt"))
+    try Data("needle hidden".utf8).write(to: root.appendingPathComponent(".hidden.txt"))
+
+    // Single-level name search.
+    var criteria = SearchCriteria(root: root, nameContains: "alpha", recursive: false)
+    var outcome = await collectSearch(criteria)
+    check(outcome.items.map(\.url.lastPathComponent) == ["alpha.txt"], "search finds a file by name in one level")
+    check(outcome.summary?.matched == 1, "search summary counts matches")
+
+    // Recursive content search skips hidden files by default.
+    criteria = SearchCriteria(root: root, contentContains: "needle", recursive: true)
+    outcome = await collectSearch(criteria)
+    check(Set(outcome.items.map(\.url.lastPathComponent)) == ["alpha.txt", "gamma.txt"], "content search covers subfolders")
+    check(!outcome.items.contains { $0.name == ".hidden.txt" }, "content search skips hidden files by default")
+
+    // Including hidden finds the hidden file too.
+    criteria.includeHidden = true
+    outcome = await collectSearch(criteria)
+    check(outcome.items.contains { $0.name == ".hidden.txt" }, "content search can include hidden files")
+
+    // With Spotlight included, Gubu's own reading still finds text files
+    // that are not indexed yet.
+    criteria = SearchCriteria(root: root, contentContains: "needle", recursive: true, useSpotlight: true)
+    outcome = await collectSearch(criteria)
+    check(Set(outcome.items.map(\.url.lastPathComponent)) == ["alpha.txt", "gamma.txt"], "Spotlight search still reads text files itself")
+    check(SearchEngine.spotlightQuery(for: "two  words") == #"kMDItemTextContent == "two*"cdw && kMDItemTextContent == "words*"cdw"#, "Spotlight query needs every word")
+    check(SearchEngine.spotlightQuery(for: #"a"b*"#) == #"kMDItemTextContent == "a\"b\**"cdw"#, "Spotlight query escapes quotes and wildcards")
+    check(SearchEngine.spotlightQuery(for: "   ").isEmpty, "Spotlight query is empty for blank text")
+    check(SearchEngine.spotlightQuery(for: "Ab", caseSensitive: true) == #"kMDItemTextContent == "Ab*"dw"#, "Spotlight query can match case")
+
+    // Match case: "needle" is lower case in the files.
+    criteria = SearchCriteria(root: root, contentContains: "Needle", recursive: true, caseSensitive: true)
+    outcome = await collectSearch(criteria)
+    check(outcome.items.isEmpty, "case-sensitive content search skips other case")
+    criteria = SearchCriteria(root: root, contentContains: "needle", recursive: true, caseSensitive: true)
+    outcome = await collectSearch(criteria)
+    check(Set(outcome.items.map(\.url.lastPathComponent)) == ["alpha.txt", "gamma.txt"], "case-sensitive content search finds same case")
+    criteria = SearchCriteria(root: root, nameContains: "ALPHA", recursive: true, caseSensitive: true)
+    outcome = await collectSearch(criteria)
+    check(outcome.items.isEmpty, "case-sensitive name search skips other case")
+    criteria = SearchCriteria(root: root, nameContains: "ALPHA", recursive: true)
+    outcome = await collectSearch(criteria)
+    check(outcome.items.map(\.url.lastPathComponent) == ["alpha.txt"], "name search ignores case by default")
+
+    // Single-level content search must not descend.
+    criteria = SearchCriteria(root: root, contentContains: "needle", recursive: false)
+    outcome = await collectSearch(criteria)
+    check(outcome.items.map(\.url.lastPathComponent) == ["alpha.txt"], "single-level content search stays in the folder")
+
+    // Folders-only search.
+    criteria = SearchCriteria(root: root, recursive: true, itemType: .folders)
+    outcome = await collectSearch(criteria)
+    check(outcome.items.allSatisfy(\.isDirectory), "folders-only search returns directories")
+    check(Set(outcome.items.map(\.url.lastPathComponent)) == ["folder", "sub", "empty"], "folders-only search walks the tree")
+
+    // Extension filter.
+    criteria = SearchCriteria(root: root, recursive: true, extensions: ["md"])
+    outcome = await collectSearch(criteria)
+    check(outcome.items.map(\.url.lastPathComponent) == ["beta.md"], "extension filter limits results")
+
+    // Result cap.
+    criteria = SearchCriteria(root: root, recursive: true, maxResults: 1)
+    outcome = await collectSearch(criteria)
+    check(outcome.items.count == 1 && outcome.summary?.truncated == true, "search stops at the result limit")
+
+    // Cancellation before the scan starts.
+    let token = CancellationToken()
+    token.cancel()
+    outcome = await collectSearch(
+        SearchCriteria(root: root, recursive: true),
+        cancellation: token
+    )
+    check(outcome.summary?.cancelled == true, "search reports cancellation")
+    check(outcome.items.isEmpty, "cancelled search returns no items")
+
+    // Search results provider drops entries that disappeared since the search.
+    let providerFiles = [
+        root.appendingPathComponent("alpha.txt"),
+        root.appendingPathComponent("beta.md")
+    ]
+    let providerItems = providerFiles.compactMap { LocalFileProvider().item(at: $0) }
+    let provider = SearchResultsProvider(items: providerItems)
+    var listed = try await provider.list(root, options: ListOptions(showHidden: false))
+    check(listed.count == 2, "results provider lists the captured items")
+    try FileManager.default.removeItem(at: providerFiles[0])
+    listed = try await provider.list(root, options: ListOptions(showHidden: false))
+    check(listed.count == 1, "results provider drops removed items on reload")
+} catch {
+    failures += 1
+    print("FAIL advanced search: \(error)")
+}
+
+// MARK: - Batch rename
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let alpha = root.appendingPathComponent("alpha.txt")
+    let beta = root.appendingPathComponent("beta.txt")
+    let gamma = root.appendingPathComponent("gamma.md")
+    try Data("A".utf8).write(to: alpha)
+    try Data("B".utf8).write(to: beta)
+    try Data("G".utf8).write(to: gamma)
+
+    let planner = BatchRenamePlanner()
+    var plan = planner.plan(
+        urls: [alpha, beta, gamma],
+        options: BatchRenameOptions(template: "{name}-{nn}{ext}", startNumber: 1, numberPadding: 2)
+    )
+    check(plan.entries.map(\.proposedName) == ["alpha-01.txt", "beta-02.txt", "gamma-03.md"], "batch template numbers in name order")
+
+    plan = planner.plan(
+        urls: [alpha],
+        options: BatchRenameOptions(find: "a", replace: "X")
+    )
+    check(plan.entries.first?.proposedName == "XlphX.txt", "batch find/replace is case-insensitive by default")
+
+    plan = planner.plan(
+        urls: [alpha],
+        options: BatchRenameOptions(find: "A", replace: "X", caseSensitive: true)
+    )
+    check(plan.entries.first?.proposedName == "alpha.txt", "case-sensitive find skips lowercase matches")
+    check(plan.hasChanges == false, "an unchanged plan reports no changes")
+
+    let dottedFolder = root.appendingPathComponent("Docs.v1", isDirectory: true)
+    try FileManager.default.createDirectory(at: dottedFolder, withIntermediateDirectories: true)
+    plan = planner.plan(
+        urls: [dottedFolder],
+        options: BatchRenameOptions(template: "{name}-{n}")
+    )
+    check(plan.entries.first?.proposedName == "Docs.v1-1", "folders keep dots in their base name")
+
+    let dirA = root.appendingPathComponent("A", isDirectory: true)
+    let dirB = root.appendingPathComponent("B", isDirectory: true)
+    try FileManager.default.createDirectory(at: dirA, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: dirB, withIntermediateDirectories: true)
+    let fileA = dirA.appendingPathComponent("a.txt")
+    let fileB = dirB.appendingPathComponent("b.txt")
+    try Data("a".utf8).write(to: fileA)
+    try Data("b".utf8).write(to: fileB)
+    plan = planner.plan(
+        urls: [fileA, fileB],
+        options: BatchRenameOptions(template: "same.txt")
+    )
+    check(plan.isValid, "the same new name is allowed in different folders")
+
+    let existing = root.appendingPathComponent("existing.txt")
+    try Data("E".utf8).write(to: existing)
+    plan = planner.plan(
+        urls: [alpha],
+        options: BatchRenameOptions(template: "existing.txt")
+    )
+    check(plan.entries.first?.issue != nil, "batch rename refuses to overwrite an existing name")
+
+    plan = planner.plan(
+        urls: [alpha, beta],
+        options: BatchRenameOptions(template: "same.txt")
+    )
+    check(plan.entries.allSatisfy { $0.issue != nil }, "batch rename refuses duplicate proposed names")
+
+    plan = planner.plan(
+        urls: [alpha],
+        options: BatchRenameOptions(template: "bad/name{ext}")
+    )
+    check(plan.entries.first?.issue != nil, "batch rename rejects slashes")
+
+    let executablePlan = planner.plan(
+        urls: [alpha, beta, gamma],
+        options: BatchRenameOptions(template: "{name}-renamed{ext}")
+    )
+    check(executablePlan.isValid, "a clean plan is valid")
+    let pairs = try BatchRenameExecutor().execute(executablePlan)
+    check(pairs.count == 3, "executor reports one pair per renamed item")
+    check(FileManager.default.fileExists(atPath: root.appendingPathComponent("alpha-renamed.txt").path), "executor writes the new name")
+    check(!FileManager.default.fileExists(atPath: alpha.path), "executor removes the old name")
+    check(
+        (try? String(contentsOf: root.appendingPathComponent("beta-renamed.txt"), encoding: .utf8)) == "B",
+        "executor preserves contents"
+    )
+
+    // Swapping two names must go through staging, not overwrite half-way.
+    let swapA = root.appendingPathComponent("swapA.txt")
+    let swapB = root.appendingPathComponent("swapB.txt")
+    try Data("one".utf8).write(to: swapA)
+    try Data("two".utf8).write(to: swapB)
+    let swapPlan = BatchRenamePlan(entries: [
+        BatchRenameEntry(
+            source: swapA,
+            originalName: "swapA.txt",
+            proposedName: "swapB.txt",
+            issue: nil
+        ),
+        BatchRenameEntry(
+            source: swapB,
+            originalName: "swapB.txt",
+            proposedName: "swapA.txt",
+            issue: nil
+        )
+    ])
+    _ = try BatchRenameExecutor().execute(swapPlan)
+    check(
+        (try? String(contentsOf: swapB, encoding: .utf8)) == "one"
+            && (try? String(contentsOf: swapA, encoding: .utf8)) == "two",
+        "executor swaps names without losing data"
+    )
+} catch {
+    failures += 1
+    print("FAIL batch rename: \(error)")
+}
+
+// MARK: - Remote listings
+
+do {
+    let base = RemoteURL.make(
+        scheme: "sftp",
+        username: "demo",
+        host: "example.com",
+        port: 22,
+        path: "/home/demo"
+    )
+    let parser = UnixListingParser()
+    let listing = """
+    sftp> ls -la "/home/demo"
+    drwx------ 2 demo users          0 Mar 31  2023 pub
+    -rw------- 1 demo users        379 Sep 19  2023 readme.txt
+    lrwxrwxrwx 1 demo users          8 Aug 20  2004 link -> target.txt
+    -rw-r--r-- 1 demo users         12 Oct 27 13:07 .hidden
+    total 4
+    """
+    let items = parser.items(from: listing, base: base, showHidden: false)
+    check(items.count == 3, "remote listing skips prompts, totals and hidden files")
+    check(items.first(where: { $0.name == "pub" })?.isDirectory == true, "remote listing detects folders")
+    check(items.first(where: { $0.name == "readme.txt" })?.size == 379, "remote listing reads sizes")
+    check(items.first(where: { $0.name == "link" })?.isSymlink == true, "remote listing detects symlinks")
+    check(items.first(where: { $0.name == "link" })?.url.lastPathComponent == "link", "symlink targets are stripped from names")
+    check(
+        parser.items(from: listing, base: base, showHidden: true).contains { $0.name == ".hidden" },
+        "remote listing can include hidden files"
+    )
+
+    let ftpListing = """
+    lrwxrwxrwx    1 0        0               8 Aug 20  2004 CRYPTO.README -> .message
+    -rw-r--r--    1 0        0           17864 Oct 23  2003 MISSING-FILES
+    drwxrwxr-x  326 0        3003        12288 Jan 21  2026 gnu
+    """
+    let ftpItems = parser.items(from: ftpListing, base: base, showHidden: false)
+    check(ftpItems.count == 3, "FTP LIST output is parsed with the same parser")
+    check(ftpItems.first(where: { $0.name == "gnu" })?.isDirectory == true, "FTP folders are recognized")
+
+    check(base.host == "example.com" && base.user == "demo", "remote URLs keep host and user")
+    check(RemoteURL.child(base, "file name.txt").lastPathComponent == "file name.txt", "remote children keep spaces")
+
+    let connection = RemoteConnection(
+        proto: .sftp,
+        host: "example.com",
+        username: "demo",
+        password: "secret"
+    )
+    check(connection.displayName.contains("demo@example.com"), "remote connections have a display name")
+    check(RemoteProtocol.ftps.defaultPort == 21, "FTPS uses the FTP port")
+}
+
+// MARK: - WebDAV listings
+
+do {
+    let base = URL(string: "http://example.com/dav/")!
+    let xml = """
+    <?xml version="1.0" encoding="utf-8"?>
+    <D:multistatus xmlns:D="DAV:">
+      <D:response>
+        <D:href>/dav/</D:href>
+        <D:propstat><D:prop>
+          <D:displayname>dav</D:displayname>
+          <D:resourcetype><D:collection/></D:resourcetype>
+        </D:prop></D:propstat>
+      </D:response>
+      <D:response>
+        <D:href>/dav/Notes/</D:href>
+        <D:propstat><D:prop>
+          <D:displayname>Notes</D:displayname>
+          <D:resourcetype><D:collection/></D:resourcetype>
+        </D:prop></D:propstat>
+      </D:response>
+      <D:response>
+        <D:href>/dav/readme.txt</D:href>
+        <D:propstat><D:prop>
+          <D:displayname>readme.txt</D:displayname>
+          <D:resourcetype/>
+          <D:getcontentlength>42</D:getcontentlength>
+          <D:getcontenttype>text/plain</D:getcontenttype>
+          <D:getlastmodified>Mon, 27 Oct 2026 12:00:00 GMT</D:getlastmodified>
+        </D:prop></D:propstat>
+      </D:response>
+      <D:response>
+        <D:href>/dav/.hidden</D:href>
+        <D:propstat><D:prop>
+          <D:displayname>.hidden</D:displayname>
+          <D:resourcetype/>
+          <D:getcontentlength>1</D:getcontentlength>
+        </D:prop></D:propstat>
+      </D:response>
+    </D:multistatus>
+    """
+    let parser = WebDAVListingParser()
+    let items = parser.items(from: Data(xml.utf8), base: base, showHidden: false)
+    check(items.count == 2, "WebDAV parser skips the collection itself and hidden entries")
+    check(items.first(where: { $0.name == "Notes" })?.isDirectory == true, "WebDAV collections become folders")
+    check(items.first(where: { $0.name == "readme.txt" })?.size == 42, "WebDAV parser reads content lengths")
+    check(items.first(where: { $0.name == "readme.txt" })?.modified != nil, "WebDAV parser reads modification dates")
+    check(
+        parser.items(from: Data(xml.utf8), base: base, showHidden: true).contains { $0.name == ".hidden" },
+        "WebDAV parser can include hidden entries"
+    )
+
+    let connection = RemoteConnection(proto: .webdav, host: "example.com")
+    check(connection.rootURL.scheme == "http", "WebDAV uses HTTP URLs")
+    check(connection.proto.defaultPort == 80, "WebDAV defaults to port 80")
+    check(RemoteProtocol.webdavs.defaultPort == 443 && RemoteProtocol.webdavs.urlScheme == "https",
+          "WebDAV over TLS uses HTTPS and port 443")
+}
+
+// MARK: - Cloud drives
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let home = root.appendingPathComponent("home", isDirectory: true)
+    let cloudStorage = home.appendingPathComponent("Library/CloudStorage", isDirectory: true)
+    for path in [
+        "Library/Mobile Documents/com~apple~CloudDocs",
+        "Dropbox",
+        "Library/CloudStorage/GoogleDrive-me@example.com",
+        "Library/CloudStorage/OneDrive-Personal",
+        "Library/CloudStorage/Box-Box"
+    ] {
+        try FileManager.default.createDirectory(
+            at: home.appendingPathComponent(path, isDirectory: true),
+            withIntermediateDirectories: true
+        )
+    }
+
+    let drives = CloudDriveLocator().locate(home: home, cloudStorage: cloudStorage)
+    let names = drives.map(\.name)
+    check(names.contains("iCloud Drive"), "cloud locator finds iCloud Drive")
+    check(names.contains("Google Drive (me@example.com)"), "cloud locator labels Google Drive accounts")
+    check(names.contains("OneDrive (Personal)"), "cloud locator labels OneDrive accounts")
+    check(names.contains("Box (Box)") || names.contains("Box"), "cloud locator finds Box")
+    check(Set(drives.map(\.url.path)).count == drives.count, "cloud drives are de-duplicated")
+} catch {
+    failures += 1
+    print("FAIL cloud drives: \(error)")
+}
+
+// MARK: - Remote bookmarks
+
+do {
+    let suite = "GubuSelfTest.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite) ?? .standard
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let store = RemoteBookmarkStore(defaults: defaults, storageKey: "bookmarks")
+    let connection = RemoteConnection(
+        proto: .ftp,
+        host: "example.com",
+        port: 2121,
+        username: "demo",
+        password: "secret",
+        path: "/files"
+    )
+    let bookmark = RemoteBookmark(connection: connection)
+    check(bookmark.name.contains("demo@example.com"), "bookmarks have a readable name")
+    check(bookmark.connection.password.isEmpty, "bookmarks never keep passwords")
+
+    store.add(bookmark)
+    check(store.load().count == 1, "a server bookmark is saved")
+
+    var replacement = RemoteBookmark(connection: connection)
+    replacement.name = "Renamed server"
+    store.add(replacement)
+    check(store.load().count == 1, "saving the same server/path replaces the bookmark")
+    check(store.load().first?.name == "Renamed server", "replacement keeps the new label")
+
+    var other = RemoteBookmark(connection: connection)
+    other.path = "/other"
+    store.add(other)
+    check(store.load().count == 2, "different paths create separate bookmarks")
+
+    store.remove(replacement.id)
+    check(store.load().count == 1, "bookmarks can be removed")
+    store.removeAll()
+    check(store.load().isEmpty, "all bookmarks can be forgotten")
+
+    let sftp = RemoteConnection(
+        proto: .sftp,
+        host: "sftp.example.com",
+        username: "demo",
+        identityFile: "~/.ssh/id_ed25519"
+    )
+    check(sftp.identityFile == "~/.ssh/id_ed25519", "connections carry an SSH key path")
+    let sftpBookmark = RemoteBookmark(connection: sftp)
+    check(sftpBookmark.identityFile == "~/.ssh/id_ed25519", "bookmarks keep the SSH key path")
+    check(sftpBookmark.connection.identityFile == "~/.ssh/id_ed25519", "bookmarks restore the SSH key path")
+    check(sftpBookmark.connection.password.isEmpty, "restored connections still omit passwords")
+
+    let legacy = #"[{"id":"8E2F0A1C-6B3D-4A3F-9C2E-6D0B1A5E7C11","name":"Old","proto":"sftp","host":"h","port":22,"username":"u","path":"/"}]"#
+    check(
+        (try? JSONDecoder().decode([RemoteBookmark].self, from: Data(legacy.utf8)))?.first?.identityFile == nil,
+        "older bookmarks without a key path still decode"
+    )
+}
+
+// MARK: - Folder comparison and sync
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let left = root.appendingPathComponent("left", isDirectory: true)
+    let right = root.appendingPathComponent("right", isDirectory: true)
+    for directory in [left, right, left.appendingPathComponent("sub", isDirectory: true)] {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    try Data("same".utf8).write(to: left.appendingPathComponent("same.txt"))
+    try Data("same".utf8).write(to: right.appendingPathComponent("same.txt"))
+    try Data("left-only".utf8).write(to: left.appendingPathComponent("left.txt"))
+    try Data("right-only".utf8).write(to: right.appendingPathComponent("right.txt"))
+    try Data("old".utf8).write(to: left.appendingPathComponent("changed.txt"))
+    try Data("new value".utf8).write(to: right.appendingPathComponent("changed.txt"))
+    try Data("nested".utf8).write(to: left.appendingPathComponent("sub/nested.txt"))
+
+    let comparator = FolderComparator()
+    let result = try comparator.compare(left: left, right: right)
+    check(result.leftOnlyCount == 3, "folder compare counts left-only files and folders")
+    check(result.rightOnlyCount == 1, "folder compare counts right-only files")
+    check(result.differentCount == 1, "folder compare finds changed files")
+    check(result.sameCount == 1, "folder compare counts identical files")
+    check(
+        result.entries.first(where: { $0.relativePath == "changed.txt" })?.status == .different,
+        "changed files are marked different"
+    )
+
+    let sync = FolderSync()
+    let leftToRight = sync.copy(
+        result.entries.filter { $0.left != nil },
+        direction: .leftToRight,
+        leftRoot: left,
+        rightRoot: right
+    )
+    check(leftToRight.failures.isEmpty, "left-to-right sync succeeds")
+    check(
+        (try? String(contentsOf: right.appendingPathComponent("left.txt"), encoding: .utf8)) == "left-only",
+        "sync copies a left-only file"
+    )
+    check(
+        (try? String(contentsOf: right.appendingPathComponent("sub/nested.txt"), encoding: .utf8)) == "nested",
+        "sync recreates nested folders"
+    )
+    check(
+        (try? String(contentsOf: right.appendingPathComponent("changed.txt"), encoding: .utf8)) == "old",
+        "sync replaces a changed file"
+    )
+
+    let after = try comparator.compare(left: left, right: right)
+    check(after.leftOnlyCount == 0, "nothing remains only on the left after sync")
+    check(after.differentCount == 0, "no differences remain after sync")
+
+    let rightToLeft = sync.copy(
+        after.entries.filter { $0.right != nil },
+        direction: .rightToLeft,
+        leftRoot: left,
+        rightRoot: right
+    )
+    check(rightToLeft.failures.isEmpty, "right-to-left sync succeeds")
+    check(
+        (try? String(contentsOf: left.appendingPathComponent("right.txt"), encoding: .utf8)) == "right-only",
+        "sync can copy in the other direction"
+    )
+} catch {
+    failures += 1
+    print("FAIL folder comparison: \(error)")
+}
+
+// MARK: - Archive browsing
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let payload = root.appendingPathComponent("payload", isDirectory: true)
+    let sub = payload.appendingPathComponent("sub", isDirectory: true)
+    try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+    try Data("deep".utf8).write(to: sub.appendingPathComponent("deep.txt"))
+    try Data("top".utf8).write(to: payload.appendingPathComponent("top.txt"))
+
+    let zip = root.appendingPathComponent("payload.zip")
+    _ = try await ArchiveCreator().createArchive(containing: [payload], to: zip)
+    let reader = try ArchiveReader(url: zip)
+    let entries = try await reader.entries()
+    check(entries.contains { $0.path == "payload/top.txt" && !$0.isDirectory }, "zip reader lists files")
+    check(entries.contains { $0.path == "payload/sub" && $0.isDirectory }, "zip reader synthesizes folders")
+    check(entries.first(where: { $0.path == "payload/top.txt" })?.size == 3, "zip reader reads sizes")
+
+    let provider = ArchiveFileProvider(reader: reader, entries: entries)
+    let roots = try await provider.list(provider.root, options: ListOptions())
+    check(roots.first(where: { $0.name == "payload" })?.isDirectory == true, "archive provider lists the root folder")
+    let payloadURL = provider.root.appendingPathComponent("payload")
+    let children = try await provider.list(payloadURL, options: ListOptions())
+    check(children.contains { $0.name == "sub" && $0.isDirectory }, "archive provider browses nested folders")
+
+    let extracted = root.appendingPathComponent("extracted.txt")
+    try await provider.extract("payload/top.txt", to: extracted)
+    check((try? String(contentsOf: extracted, encoding: .utf8)) == "top", "archive provider extracts a file")
+
+    let tar = root.appendingPathComponent("payload.tar")
+    let tarProcess = Process()
+    tarProcess.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+    tarProcess.currentDirectoryURL = root
+    tarProcess.arguments = ["-cf", tar.path, "payload"]
+    try tarProcess.run()
+    tarProcess.waitUntilExit()
+    let tarEntries = try await ArchiveReader(url: tar).entries()
+    check(tarEntries.contains { $0.path == "payload/top.txt" }, "tar reader lists files")
+} catch {
+    failures += 1
+    print("FAIL archive browsing: \(error)")
+}
+
+// MARK: - Editor preference
+
+do {
+    let suite = "dev.gubu.selftest.editor-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.removePersistentDomain(forName: suite)
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let store = EditorStore(defaults: defaults, storageKey: "editor")
+    check(store.applicationPath == nil, "no custom editor is stored by default")
+    check(store.displayName == "TextEdit", "the default editor is TextEdit")
+    check(!store.isCustomized, "the default editor is not customized")
+
+    let custom = FileManager.default.temporaryDirectory
+        .appendingPathComponent("GubuEditor-\(UUID().uuidString).app", isDirectory: true)
+    try FileManager.default.createDirectory(at: custom, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: custom) }
+    store.setApplicationPath(custom.path)
+    check(store.resolvedApplicationPath == custom.path, "a chosen editor is used")
+    check(store.displayName == custom.deletingPathExtension().lastPathComponent, "the editor name is shown")
+    check(store.isCustomized, "a chosen editor is marked as customized")
+
+    let reloaded = EditorStore(defaults: defaults, storageKey: "editor")
+    check(reloaded.resolvedApplicationPath == custom.path, "the editor choice persists")
+
+    reloaded.setApplicationPath("/missing/Nowhere.app")
+    check(
+        reloaded.resolvedApplicationPath == EditorStore.defaultApplicationPath,
+        "a missing editor falls back to TextEdit"
+    )
+
+    reloaded.resetToDefault()
+    check(reloaded.applicationPath == nil, "reset forgets the custom editor")
+    check(!reloaded.isCustomized, "reset returns to the default")
+}
+
+// MARK: - Themes
+
+do {
+    check(Set(Theme.builtIn.map(\.id)).count == Theme.builtIn.count, "theme identifiers are unique")
+    check(Theme.theme(withID: "nord")?.name == "Nord", "theme lookup resolves built-ins")
+    check(Theme.theme(withID: "does-not-exist") == nil, "unknown theme identifiers do not resolve")
+    check(Theme.gubu.background == nil && Theme.gubu.selection == nil && Theme.gubu.accent == nil, "the Gubu theme leaves colors to AppKit and the logo orange")
+    check(Theme.system.accent == "system:accent" && SystemColorName(reference: "system:accent") == .accent, "the System theme takes the system accent")
+    check(Theme.gubu.id == "system", "the Gubu theme keeps the old identifier")
+    check(Theme.nord.appearance == .dark, "nord is a dark theme")
+    check(Theme.solarizedLight.appearance == .light, "solarized light is a light theme")
+    check(Theme.graphite.background != nil && Theme.graphite.selection != nil, "graphite defines row colors")
+
+    let suite = "dev.gubu.selftest.theme-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.removePersistentDomain(forName: suite)
+
+    let store = ThemeStore(defaults: defaults, storageKey: "theme")
+    check(store.current.id == Theme.gubu.id, "theme store defaults to Gubu")
+    store.select(Theme.nord)
+    check(store.current.id == Theme.nord.id, "theme store updates the current theme")
+
+    let reloaded = ThemeStore(defaults: defaults, storageKey: "theme")
+    check(reloaded.current.id == Theme.nord.id, "theme store persists the selection")
+
+    defaults.set("missing-theme", forKey: "theme")
+    let unknown = ThemeStore(defaults: defaults, storageKey: "theme")
+    check(unknown.current.id == Theme.gubu.id, "unknown stored theme falls back to Gubu")
+
+    unknown.select(Theme.graphite)
+    check(defaults.string(forKey: "theme") == Theme.graphite.id, "theme selection is written back")
+
+    // Custom themes: saved, found, edited, persisted, deleted.
+    var mine = Theme.crazy.customCopy(named: "Mine")
+    mine.accent = "112233"
+    unknown.save(mine)
+    check(!mine.isBuiltIn && unknown.theme(withID: mine.id)?.accent == "112233", "a custom theme is saved and found")
+    unknown.select(mine)
+    mine.selection = "system:blue"
+    mine.previewBackground = "101010"
+    mine.sidebarBackground = "system:window"
+    mine.windowBackground = "202020"
+    mine.tabBackground = "system:purple"
+    unknown.save(mine)
+    check(unknown.current.selection == "system:blue", "editing the selected custom theme updates the current theme")
+    let again = ThemeStore(defaults: defaults, storageKey: "theme")
+    check(again.custom.count == 1 && again.current.id == mine.id && again.current.selection == "system:blue", "custom themes and their selection survive a relaunch")
+    check(again.current.previewBackground == "101010" && again.current.sidebarBackground == "system:window", "preview and sidebar colors are saved with a theme")
+    check(again.current.windowBackground == "202020" && again.current.tabBackground == "system:purple", "window and tab colors are saved with a theme")
+    check(Theme.gubu.previewBackground == nil && Theme.gubu.sidebarBackground == nil && Theme.crazy.sidebarBackground != nil, "Gubu keeps the system preview and sidebar; Crazy colors them")
+    again.delete(id: mine.id)
+    check(again.custom.isEmpty && again.current.id == Theme.gubu.id, "deleting the selected custom theme falls back to Gubu")
+    defaults.removePersistentDomain(forName: suite)
+}
+
+// MARK: - Git integration
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    func git(_ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-C", root.path] + arguments
+        let errors = Pipe()
+        process.standardError = errors
+        process.standardOutput = Pipe()
+        try process.run()
+        process.waitUntilExit()
+        if process.terminationStatus != 0 {
+            let message = String(
+                decoding: errors.fileHandleForReading.readDataToEndOfFile(),
+                as: UTF8.self
+            )
+            throw NSError(domain: "git", code: Int(process.terminationStatus), userInfo: [
+                NSLocalizedDescriptionKey: message
+            ])
+        }
+    }
+
+    try git(["init", "-q"])
+    try git(["config", "user.email", "selftest@example.com"])
+    try git(["config", "user.name", "Self Test"])
+
+    let file = root.appendingPathComponent("tracked.txt")
+    try Data("one".utf8).write(to: file)
+    try Data("loose".utf8).write(to: root.appendingPathComponent("untracked.txt"))
+
+    let detected = await GitClient.repositoryRoot(containing: root)
+    check(detected?.standardizedFileURL.path == root.standardizedFileURL.path, "git locates the repository root")
+    let outside = await GitClient.repositoryRoot(containing: FileManager.default.temporaryDirectory)
+    check(outside == nil, "git reports non-repositories as nil")
+
+    let initial = try await GitClient.snapshot(at: root)
+    check(initial.isDirty, "snapshot reports untracked files")
+    check(initial.entriesByPath["untracked.txt"]?.isUntracked == true, "untracked file is flagged")
+    check(initial.branch == "main" || initial.branch == "master", "snapshot reads the branch name")
+    check(initial.relativePath(of: file) == "tracked.txt", "snapshot maps paths inside the repository")
+    check(initial.relativePath(of: URL(fileURLWithPath: "/tmp/elsewhere.txt")) == nil, "snapshot rejects paths outside the repository")
+
+    try await GitClient.stage(["tracked.txt", "untracked.txt"], at: root)
+    let staged = try await GitClient.snapshot(at: root)
+    check(staged.entriesByPath["tracked.txt"]?.hasStagedChanges == true, "staging marks a file as staged")
+    check(staged.entriesByPath["tracked.txt"]?.badgeLetter == "A", "staged file gets an added badge")
+
+    try await GitClient.unstage(["tracked.txt"], at: root)
+    let unstaged = try await GitClient.snapshot(at: root)
+    check(unstaged.entriesByPath["tracked.txt"]?.hasStagedChanges == false, "unstaging clears the staged flag")
+
+    try await GitClient.stageAll(at: root)
+    let hash = try await GitClient.commit(message: "Initial commit", at: root)
+    check(!hash.isEmpty, "commit returns a short hash")
+    let clean = try await GitClient.snapshot(at: root)
+    check(!clean.isDirty, "commit leaves a clean tree")
+    check(clean.summaryText.contains("clean"), "clean summary mentions clean")
+
+    let log = try await GitClient.recentCommits(at: root)
+    check(log.first?.subject == "Initial commit", "recent commits are parsed")
+
+    try Data("two".utf8).write(to: file)
+    let modified = try await GitClient.snapshot(at: root)
+    check(modified.entriesByPath["tracked.txt"]?.hasUnstagedChanges == true, "modification appears as unstaged")
+    check(modified.entriesByPath["tracked.txt"]?.badgeLetter == "M", "modified file gets a modified badge")
+    check(modified.entriesByPath["tracked.txt"]?.summary.contains("Modified") == true, "status summary describes the change")
+
+    try await GitClient.discardChanges(["tracked.txt"], at: root)
+    check((try? String(contentsOf: file, encoding: .utf8)) == "one", "discard restores tracked content")
+
+    try git(["mv", "tracked.txt", "renamed.txt"])
+    let renamed = try await GitClient.snapshot(at: root)
+    check(renamed.entriesByPath["renamed.txt"]?.originalPath == "tracked.txt", "rename records the original path")
+    check(renamed.entriesByPath["renamed.txt"]?.badgeLetter == "R", "renamed file gets a renamed badge")
+
+    try await GitClient.stageAll(at: root)
+    try await GitClient.commit(message: "Rename", at: root)
+    try git(["checkout", "-q", "-b", "feature"])
+    let feature = try await GitClient.snapshot(at: root)
+    check(feature.branch == "feature", "branch switch is reflected")
+
+    let parsed = GitClient.parseStatus("R  renamed.txt\0tracked.txt\0 M other.txt\0?? new.txt\0")
+    check(parsed.count == 3, "porcelain parser splits records")
+    check(parsed.first(where: { $0.path == "renamed.txt" })?.originalPath == "tracked.txt", "porcelain parser reads rename sources")
+    check(parsed.first(where: { $0.path == "new.txt" })?.isUntracked == true, "porcelain parser flags untracked files")
+} catch {
+    failures += 1
+    print("FAIL git integration: \(error)")
+}
+
+// MARK: - Folder sizes
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    try Data("abc".utf8).write(to: root.appendingPathComponent("a.txt"))
+    let sub = root.appendingPathComponent("sub", isDirectory: true)
+    let deep = sub.appendingPathComponent("deep", isDirectory: true)
+    try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
+    try Data("12345".utf8).write(to: sub.appendingPathComponent("b.txt"))
+    try Data("1234567".utf8).write(to: deep.appendingPathComponent("c.txt"))
+    let empty = root.appendingPathComponent("empty", isDirectory: true)
+    try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+
+    let total = await FolderSizer.size(of: root)
+    check(total == 15, "folder sizes add every nested file")
+    let emptySize = await FolderSizer.size(of: empty)
+    check(emptySize == 0, "empty folders have a zero size")
+    let subSize = await FolderSizer.size(of: sub)
+    check(subSize == 12, "subfolder sizes only include their own contents")
+
+    try FileManager.default.createSymbolicLink(
+        at: sub.appendingPathComponent("link"),
+        withDestinationURL: root.appendingPathComponent("a.txt")
+    )
+    let withLink = await FolderSizer.size(of: root)
+    check(withLink == 15, "symlinks are not followed or counted")
+
+    let missing = root.appendingPathComponent("missing", isDirectory: true)
+    let missingSize = await FolderSizer.size(of: missing)
+    check(missingSize == nil, "missing folders have no size")
+}
+
+// MARK: - Unique destinations
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appendingPathComponent("report.txt")
+    try Data("one".utf8).write(to: file)
+
+    let free = root.appendingPathComponent("fresh.txt")
+    check(FileTransfer.uniqueDestination(for: free) == free, "a free name is kept as is")
+    check(FileTransfer.uniqueDestination(for: file).lastPathComponent == "report copy.txt", "an existing name becomes a copy")
+    try Data("two".utf8).write(to: root.appendingPathComponent("report copy.txt"))
+    check(FileTransfer.uniqueDestination(for: file).lastPathComponent == "report copy 2.txt", "later copies are numbered")
+}
+
+// MARK: - Undo records
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let performer = OperationUndo()
+
+    // Move: undoing puts the item back where it came from.
+    let from = root.appendingPathComponent("from.txt")
+    let to = root.appendingPathComponent("to.txt")
+    try Data("payload".utf8).write(to: from)
+    try FileManager.default.moveItem(at: from, to: to)
+    let moveRecord = FileOperationRecord(kind: .move, pairs: [.init(source: from, target: to)])
+    check(moveRecord.title == "Move “from.txt”", "move record has a menu title")
+    let moveBack = try await performer.perform(moveRecord, forward: false)
+    check(FileManager.default.fileExists(atPath: from.path), "undoing a move restores the source")
+    check(!FileManager.default.fileExists(atPath: to.path), "undoing a move removes the target")
+    check(moveBack.kind == .move && moveBack.pairs.first?.source == to, "undoing a move yields the reverse move")
+
+    // Redo applies the stored inverse backwards, which moves it forward again.
+    let moveForward = try await performer.perform(moveBack, forward: false)
+    check(FileManager.default.fileExists(atPath: to.path), "redoing a move writes the target again")
+    check(moveForward.pairs.first?.source == from, "redoing a move yields the original move")
+    _ = try await performer.perform(moveForward, forward: false)
+
+    // Copy: undoing trashes what was created.
+    let copyTarget = root.appendingPathComponent("copy.txt")
+    try FileManager.default.copyItem(at: from, to: copyTarget)
+    let copyRecord = FileOperationRecord(kind: .copy, pairs: [.init(source: from, target: copyTarget)])
+    let copyUndo = try await performer.perform(copyRecord, forward: false)
+    check(!FileManager.default.fileExists(atPath: copyTarget.path), "undoing a copy removes the copy")
+    check(copyUndo.kind == .trash, "undoing a copy remembers the trashed item")
+    if let trashURL = copyUndo.pairs.first?.target {
+        check(FileManager.default.fileExists(atPath: trashURL.path), "the copy landed in the Trash")
+        try? FileManager.default.removeItem(at: trashURL)
+    }
+
+    // Trash: undoing restores the item from the Trash.
+    let doomed = root.appendingPathComponent("doomed.txt")
+    try Data("bye".utf8).write(to: doomed)
+    let trashed = try await LocalFileProvider().trash(doomed)
+    let trashRecord = FileOperationRecord(kind: .trash, pairs: [.init(source: doomed, target: trashed)])
+    let restoreRecord = try await performer.perform(trashRecord, forward: false)
+    check(FileManager.default.fileExists(atPath: doomed.path), "undoing a trash restores the item")
+    check(!FileManager.default.fileExists(atPath: trashed.path), "the trashed copy is gone after restore")
+    check(restoreRecord.kind == .move, "undoing a trash yields a move out of the Trash")
+    let reTrashed = try await performer.perform(restoreRecord, forward: false)
+    check(FileManager.default.fileExists(atPath: doomed.path) == false, "redoing a trash removes the item again")
+    if let trashURL = reTrashed.pairs.first?.target {
+        try? FileManager.default.removeItem(at: trashURL)
+    }
+
+    // New folder: undoing removes the folder.
+    let folder = root.appendingPathComponent("fresh", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    let folderRecord = FileOperationRecord(kind: .createDirectory, pairs: [.init(source: folder, target: folder)])
+    let folderUndo = try await performer.perform(folderRecord, forward: false)
+    check(!FileManager.default.fileExists(atPath: folder.path), "undoing a new folder removes it")
+    if let trashURL = folderUndo.pairs.first?.target {
+        try? FileManager.default.removeItem(at: trashURL)
+    }
+} catch {
+    failures += 1
+    print("FAIL undo records: \(error)")
+}
+
+// MARK: - Activity log
+
+do {
+    let log = await MainActor.run { ActivityLog() }
+    let first = await MainActor.run {
+        log.begin(title: "Copy “a.txt”", detail: "to “Desktop”")
+    }
+    await MainActor.run {
+        log.update(first, detail: "“a.txt” → “Desktop”", fraction: 0.42)
+    }
+    let running = await MainActor.run { log.entries.first }
+    check(running?.status == .running, "activity entry starts running")
+    check(running?.fraction == 0.42, "activity entry reports live progress")
+    check(running?.detail.hasPrefix("“a.txt”") == true, "activity update changes the detail")
+    let runningCount = await MainActor.run { log.runningCount }
+    check(runningCount == 1, "activity counts running entries")
+
+    await MainActor.run { log.finish(first, status: .completed) }
+    let finished = await MainActor.run { log.entries.first }
+    check(finished?.status == .completed, "activity entry can finish")
+    check(finished?.fraction == nil, "finished entries drop their progress")
+    check(finished?.finishedAt != nil, "finished entries keep a timestamp")
+
+    // Late progress for a finished entry must not resurrect it.
+    await MainActor.run { log.update(first, fraction: 0.9) }
+    let lateFraction = await MainActor.run { log.entries.first?.fraction }
+    check(lateFraction == nil, "finished entries ignore further progress")
+
+    // Newest first, and failures keep their message.
+    let second = await MainActor.run { log.begin(title: "Move “b.txt”", detail: "to “Desktop”") }
+    await MainActor.run { log.finish(second, status: .failed, message: "Permission denied") }
+    let top = await MainActor.run { log.entries.first }
+    check(top?.title == "Move “b.txt”", "newest activity entry comes first")
+    check(top?.message == "Permission denied", "failed entries keep the reason")
+
+    await MainActor.run { log.clear() }
+    let isEmpty = await MainActor.run { log.entries.isEmpty }
+    check(isEmpty, "activity log can be cleared")
+}
+
+// MARK: - App settings and activity limits
+
+do {
+    let suite = "GubuSelfTest.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite) ?? .standard
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let store = await MainActor.run { AppSettingsStore(defaults: defaults, storageKey: "settings") }
+    let initial = await MainActor.run { store.settings }
+    check(initial.undoLimit == 50 && initial.activityLimit == 200, "app settings start with defaults")
+
+    await MainActor.run {
+        store.update(AppSettings(undoLimit: 25, activityLimit: 80))
+    }
+    let reloaded = await MainActor.run { AppSettingsStore(defaults: defaults, storageKey: "settings") }
+    let persisted = await MainActor.run { reloaded.settings }
+    check(persisted.undoLimit == 25, "undo limit persists")
+    check(persisted.activityLimit == 80, "activity limit persists")
+
+    let log = await MainActor.run { ActivityLog() }
+    await MainActor.run { log.limit = 1 }
+    _ = await MainActor.run { log.begin(title: "One", detail: "") }
+    _ = await MainActor.run { log.begin(title: "Two", detail: "") }
+    let count = await MainActor.run { log.entries.count }
+    check(count == 1, "lowering the activity limit trims old entries")
+    let newest = await MainActor.run { log.entries.first?.title }
+    check(newest == "Two", "trimming keeps the newest entries")
+}
+
+// MARK: - Keyboard shortcuts
+
+do {
+    let suite = "GubuSelfTest.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite) ?? .standard
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = ShortcutStore(defaults: defaults, storageKey: "shortcuts")
+
+    check(
+        store.shortcut(for: .newFolder) == KeyboardShortcut(key: "n", modifiers: [.command, .shift]),
+        "new folder has its default shortcut"
+    )
+    check(
+        store.shortcut(for: .rename) == KeyboardShortcut(key: "\r", modifiers: []),
+        "rename has its default Return shortcut"
+    )
+
+    let custom = KeyboardShortcut(key: "k", modifiers: [.command, .option])
+    store.set(custom, for: .newFolder)
+    check(store.shortcut(for: .newFolder) == custom, "a custom shortcut replaces the default")
+    check(store.isCustomized(.newFolder), "customized commands are marked")
+    check(
+        store.conflictingCommand(for: KeyboardShortcut(key: "r", modifiers: [.command]), excluding: .newFolder) == .refresh,
+        "shortcut conflicts are detected"
+    )
+    check(
+        store.conflictingCommand(for: custom, excluding: .newFolder) == nil,
+        "a unique shortcut has no conflict"
+    )
+
+    store.set(nil, for: .refresh)
+    check(store.shortcut(for: .refresh) == nil, "a shortcut can be removed")
+    let reloaded = ShortcutStore(defaults: defaults, storageKey: "shortcuts")
+    check(reloaded.shortcut(for: .refresh) == nil, "a removed shortcut stays removed")
+    check(reloaded.shortcut(for: .newFolder) == custom, "custom shortcuts persist")
+
+    reloaded.resetAll()
+    check(
+        reloaded.shortcut(for: .refresh) == KeyboardShortcut(key: "r", modifiers: [.command]),
+        "reset restores defaults"
+    )
+    check(!reloaded.isCustomized(.newFolder), "reset forgets overrides")
+
+    let defaultsList = ShortcutCommand.allCases.compactMap(\.defaultShortcut)
+    check(Set(defaultsList).count == defaultsList.count, "default shortcuts are unique")
+    check(
+        Set(ShortcutCommand.allCases.map(\.title)).count == ShortcutCommand.allCases.count,
+        "shortcut command titles are unique"
+    )
+
+    // Presets.
+    let presetStore = ShortcutStore(defaults: defaults, storageKey: "presets")
+    check(presetStore.preset == .standard, "the default preset is Gubu Default")
+    check(
+        presetStore.shortcut(for: .newFolder) == KeyboardShortcut(key: "n", modifiers: [.command, .shift]),
+        "the default preset uses the standard new-folder key"
+    )
+
+    presetStore.setPreset(.classicCommander)
+    check(presetStore.preset == .classicCommander, "the classic preset can be selected")
+    check(
+        presetStore.shortcut(for: .newFolder) == KeyboardShortcut(key: ShortcutKey.f7, modifiers: []),
+        "classic new folder is F7"
+    )
+    check(
+        presetStore.shortcut(for: .copyToOtherPane) == KeyboardShortcut(key: ShortcutKey.f5, modifiers: []),
+        "classic copy is F5"
+    )
+    check(
+        presetStore.shortcut(for: .moveToTrash) == KeyboardShortcut(key: ShortcutKey.f8, modifiers: []),
+        "classic delete is F8"
+    )
+    check(ShortcutKey.isFunctionKey(ShortcutKey.f5), "function-key spellings are recognized")
+    check(
+        presetStore.shortcut(for: .openItem) == KeyboardShortcut(key: ShortcutKey.returnKey, modifiers: []),
+        "classic Enter opens the selection"
+    )
+    check(
+        presetStore.shortcut(for: .goUp) == KeyboardShortcut(key: ShortcutKey.backspace, modifiers: []),
+        "classic Backspace goes to the enclosing folder"
+    )
+    check(
+        ShortcutCommand.openItem.defaultShortcut == KeyboardShortcut(key: "o", modifiers: [.command]),
+        "the standard preset keeps Command-O for open"
+    )
+    check(
+        ShortcutCommand.goUp.defaultShortcut
+            == KeyboardShortcut(key: ShortcutKey.upArrow, modifiers: [.command]),
+        "the standard preset keeps Command-Up for the enclosing folder"
+    )
+    check(
+        ShortcutCommand.calculateFolderSize.defaultShortcut
+            == KeyboardShortcut(key: "s", modifiers: [.command, .shift]),
+        "folder sizes are on Command-Shift-S"
+    )
+    check(
+        ShortcutCommand.editSelection.defaultShortcut
+            == KeyboardShortcut(key: "e", modifiers: [.command]),
+        "edit is on Command-E"
+    )
+    check(
+        ShortcutCommand.editSelection.shortcut(in: .classicCommander)
+            == KeyboardShortcut(key: ShortcutKey.f4, modifiers: []),
+        "classic edit is F4"
+    )
+    check(
+        ShortcutCommand.swapPanes.defaultShortcut
+            == KeyboardShortcut(key: "x", modifiers: [.command, .shift]),
+        "swap panes moved off Command-Shift-S"
+    )
+    check(
+        ShortcutCommand.calculateFolderSize.shortcut(in: .classicCommander)
+            == KeyboardShortcut(key: "s", modifiers: [.command, .shift]),
+        "classic layout keeps Command-Shift-S for folder sizes"
+    )
+
+    let classicShortcuts = ShortcutCommand.allCases.compactMap { $0.shortcut(in: .classicCommander) }
+    check(Set(classicShortcuts).count == classicShortcuts.count, "classic shortcuts are unique")
+
+    let persistedPreset = ShortcutStore(defaults: defaults, storageKey: "presets")
+    check(persistedPreset.preset == .classicCommander, "the preset choice persists")
+
+    persistedPreset.set(custom, for: .newFolder)
+    check(persistedPreset.shortcut(for: .newFolder) == custom, "a custom key overrides the preset")
+    persistedPreset.setPreset(.standard)
+    check(
+        persistedPreset.shortcut(for: .newFolder) == KeyboardShortcut(key: "n", modifiers: [.command, .shift]),
+        "switching preset clears custom overrides"
+    )
+    check(!persistedPreset.isCustomized(.newFolder), "switching preset forgets overrides")
+}
+
+// MARK: - Per-folder view settings
+
+do {
+    let suite = "GubuSelfTest.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite) ?? .standard
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let store = ViewSettingsStore(defaults: defaults)
+    var folderSettings = ViewSettings.default
+    folderSettings.sort = SortDescriptor(key: .size, ascending: false, foldersFirst: true)
+    folderSettings.group = .kind
+    folderSettings.showHidden = true
+
+    store.set(folderSettings, for: "/tmp/gubu-a")
+    check(store.settings(for: "/tmp/gubu-a") == folderSettings, "view settings persist per path")
+    check(store.settings(for: "/tmp/gubu-b") == nil, "an unseen folder has no stored settings")
+
+    let model = BrowserModel(
+        provider: LocalFileProvider(),
+        directory: URL(fileURLWithPath: "/tmp/gubu-a", isDirectory: true),
+        settings: .default,
+        settingsStore: store
+    )
+    check(model.settings == folderSettings, "browser model adopts stored folder settings")
+
+    store.remove(for: "/tmp/gubu-a")
+    check(store.settings(for: "/tmp/gubu-a") == nil, "settings can be removed")
+}
+
+// MARK: - Window state with tabs
+
+do {
+    let first = PaneState(path: "/tmp", settings: .default)
+    let second = PaneState(path: "/Users")
+    let state = WindowState(
+        frame: CGRect(x: 0, y: 0, width: 900, height: 600),
+        left: first,
+        right: second,
+        leftTabs: [first, second],
+        rightTabs: [second],
+        leftActiveTab: 1,
+        rightActiveTab: 0
+    )
+
+    let data = try JSONEncoder().encode(state)
+    let decoded = try JSONDecoder().decode(WindowState.self, from: data)
+    check(decoded == state, "window state with tabs survives a JSON round trip")
+    check(decoded.leftTabs?.count == 2, "both tabs are preserved")
+
+    // Older builds wrote no tab keys at all; those states must still load.
+    if var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+        for key in ["leftTabs", "rightTabs", "leftActiveTab", "rightActiveTab"] {
+            object.removeValue(forKey: key)
+        }
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let legacy = try JSONDecoder().decode(WindowState.self, from: legacyData)
+        check(legacy.leftTabs == nil, "legacy window state without tab keys decodes")
+        check(legacy.left.path == "/tmp", "legacy window state keeps the pane path")
+    } else {
+        check(false, "window state encodes as a JSON object")
+    }
+}
+
+// MARK: - Directory watcher
+
+do {
+    let root = try makeRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let fired = DispatchSemaphore(value: 0)
+    let watcher = DirectoryWatcher(debounceInterval: 0.05) { fired.signal() }
+    watcher.watch(root)
+    // Stream creation is asynchronous, so give the control queue a moment.
+    try await Task.sleep(for: .milliseconds(500))
+
+    try Data("change".utf8).write(to: root.appendingPathComponent("created.txt"))
+    check(fired.wait(timeout: .now() + 3) == .success, "directory watcher reports a created file")
+    watcher.stop()
+}
+
+// FSEvents is recursive; a listing only cared about its own level.
+do {
+    let watched = "/Users/example"
+    check(DirectoryWatcher.isRelevantChange(watched, for: watched), "a change to the watched folder itself is relevant")
+    check(
+        DirectoryWatcher.isRelevantChange("/Users/example/file.txt", for: watched),
+        "a change to a direct child is relevant"
+    )
+    check(
+        !DirectoryWatcher.isRelevantChange("/Users/example/Library/Caches/x", for: watched),
+        "a change deeper in the tree is ignored"
+    )
+}
+
+// MARK: - List text size
+
+check(ListTextSize.clamped(3) == ListTextSize.minimum, "list text size has a lower bound")
+check(ListTextSize.clamped(99) == ListTextSize.maximum, "list text size has an upper bound")
+check(ListTextSize.bigger(than: ListTextSize.maximum) == ListTextSize.maximum, "bigger stops at the maximum")
+check(ListTextSize.smaller(than: 13) == 12, "smaller steps down by one point")
+
+// MARK: - Finder favorites import
+
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-finder-fav-\(UUID().uuidString)", isDirectory: true)
+    let projects = root.appendingPathComponent("Projects", isDirectory: true)
+    try? FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+    let file = root.appendingPathComponent("note.txt")
+    FileManager.default.createFile(atPath: file.path, contents: Data())
+    let folderBookmark = (try? projects.bookmarkData()) ?? Data()
+    let fileBookmark = (try? file.bookmarkData()) ?? Data()
+    let archive: NSDictionary = [
+        "items": [
+            ["Bookmark": folderBookmark] as NSDictionary,
+            ["Bookmark": fileBookmark] as NSDictionary,
+            ["Bookmark": Data([1, 2, 3])] as NSDictionary,
+            ["Name": "no bookmark"] as NSDictionary
+        ] as NSArray
+    ]
+    let data = (try? NSKeyedArchiver.archivedData(withRootObject: archive, requiringSecureCoding: false)) ?? Data()
+    let urls = (try? FinderFavorites.folderURLs(fromArchive: data)) ?? []
+    check(urls.map(\.lastPathComponent) == ["Projects"], "finder favorites keep only existing folders")
+    check((try? FinderFavorites.folderURLs(fromArchive: Data("junk".utf8))) == nil, "a non-archive is rejected")
+
+    let merged = FinderFavorites.merge(urls, into: Favorite.defaults)
+    check(merged.added == 1, "an unknown folder is imported")
+    check(merged.favorites.first?.children?.last?.path == projects.standardizedFileURL.path, "imported folders go into Favorites")
+    let again = FinderFavorites.merge(urls, into: merged.favorites)
+    check(again.added == 0, "importing twice adds nothing")
+    let home = FinderFavorites.merge([FileManager.default.homeDirectoryForCurrentUser], into: Favorite.defaults)
+    check(home.added == 0, "folders already in the sidebar are skipped")
+    try? FileManager.default.removeItem(at: root)
+}
+
+// MARK: - File comparison
+
+do {
+    let same = FileComparison.rows(left: ["a", "b"], right: ["a", "b"])
+    check(same.allSatisfy { $0.kind == .same } && same.count == 2, "identical lines compare as same")
+
+    let edited = FileComparison.rows(left: ["a", "b", "c"], right: ["a", "B", "c"])
+    check(edited.map(\.kind) == [.same, .changed, .same], "an edited line is shown as changed")
+    check(edited[1].leftText == "b" && edited[1].rightText == "B", "changed rows pair the old and new line")
+
+    let added = FileComparison.rows(left: ["a", "c"], right: ["a", "b", "c"])
+    check(added.map(\.kind) == [.same, .added, .same], "an inserted line is shown as added")
+    check(added[1].leftNumber == nil && added[1].rightNumber == 2, "added rows only have a right line number")
+
+    let removed = FileComparison.rows(left: ["a", "b", "c", "d"], right: ["a", "d"])
+    check(removed.map(\.kind) == [.same, .removed, .removed, .same], "deleted lines are shown as removed")
+    check(FileComparison.summarize(removed).removed == 2, "the summary counts removed lines")
+
+    let spans = FileComparison.changedSpans(old: "let size = 12", new: "let size = 14")
+    check(spans.old == 12..<13 && spans.new == 12..<13, "only the differing characters are highlighted")
+    let grown = FileComparison.changedSpans(old: "abc", new: "abXc")
+    check(grown.old.isEmpty && grown.new == 2..<3, "an insertion inside a line highlights only the new text")
+    let repeated = FileComparison.changedSpans(old: "aa", new: "aaa")
+    check(repeated.new.count == 1 && repeated.old.isEmpty, "prefix and suffix never overlap")
+    let empty = FileComparison.rows(left: [], right: ["x"])
+    check(empty.map(\.kind) == [.added], "comparing against an empty file adds every line")
+    check(FileComparison.lines(of: "a\r\nb\n") == ["a", "b"], "lines split on any line ending")
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-file-compare-\(UUID().uuidString)", isDirectory: true)
+    try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let one = root.appendingPathComponent("one.txt")
+    let two = root.appendingPathComponent("two.txt")
+    let blob = root.appendingPathComponent("blob.bin")
+    try? Data("hello\nworld\n".utf8).write(to: one)
+    try? Data("hello\nthere\n".utf8).write(to: two)
+    try? Data([0, 1, 2, 3]).write(to: blob)
+    if case .text(_, let summary)? = try? FileComparison.compare(left: one, right: two) {
+        check(summary.changed == 1 && !summary.isIdentical, "text files are diffed line by line")
+    } else {
+        check(false, "text files are diffed line by line")
+    }
+    check((try? FileComparison.compare(left: blob, right: blob)) == .binary(identical: true, leftSize: 4, rightSize: 4), "binary files are compared byte for byte")
+    try? FileManager.default.removeItem(at: root)
+}
+
+// MARK: - SMB addresses
+
+check(NetworkShares.smbURL(from: "smb://nas.local/Media")?.absoluteString == "smb://nas.local/Media", "a full smb URL is kept")
+check(NetworkShares.smbURL(from: "nas.local/Public Share")?.absoluteString == "smb://nas.local/Public%20Share", "a bare server/share gets the smb scheme")
+check(NetworkShares.smbURL(from: "\\\\server\\share")?.absoluteString == "smb://server/share", "the Windows form is accepted")
+check(NetworkShares.smbURL(from: "  server  ")?.absoluteString == "smb://server", "a server without a share is allowed")
+check(NetworkShares.smbURL(from: "bob@nas:4455/x")?.absoluteString == "smb://bob@nas:4455/x", "user and port are kept")
+check(NetworkShares.smbURL(from: "smb://") == nil, "an address without a host is rejected")
+check(NetworkShares.smbURL(from: "ftp://server") == nil, "other schemes are rejected")
+check(NetworkShares.smbURL(forBonjourService: "Bob’s Mac")?.absoluteString == "smb://Bob%E2%80%99s%20Mac._smb._tcp.local", "Bonjour names become service URLs")
+
+// MARK: - Text preview
+
+do {
+    check(TextPreview.lineCount(of: "") == 1, "empty text has one line")
+    check(TextPreview.lineCount(of: "a\nb") == 2, "two lines")
+    check(TextPreview.lineCount(of: "a\nb\n") == 3, "final newline starts a new line")
+    check(TextPreview.lineCount(of: "a\r\nb\r\n") == 3, "CRLF counts once")
+    check(TextPreview.lineCount(of: "a\rb") == 2, "lone CR is a line break")
+    check(TextPreview.wordCount(of: "Hello, big world") == 3, "word count")
+    if case .text(let doc) = TextPreview.document(from: Data("# Title\nText\n".utf8), markdown: true) {
+        check(doc.isMarkdown && doc.lineCount == 3 && doc.encodingName == "UTF-8", "markdown document stats")
+    } else { check(false, "markdown text loads") }
+    if case .binary = TextPreview.document(from: Data([0x41, 0x00, 0x42]), markdown: false) {
+        check(true, "NUL byte means binary")
+    } else { check(false, "NUL byte means binary") }
+    if case .text(let doc) = TextPreview.document(from: Data([0xEF, 0xBB, 0xBF, 0x68, 0x69]), markdown: false) {
+        check(doc.text == "hi", "UTF-8 BOM is dropped")
+    } else { check(false, "UTF-8 BOM text loads") }
+    if case .text(let doc) = TextPreview.document(from: Data([0x47, 0x72, 0xFC, 0xDF]), markdown: false) {
+        check(doc.text == "Grüß" && doc.encodingName == "ISO Latin 1", "Latin-1 fallback")
+    } else { check(false, "Latin-1 text loads") }
+    check(TextPreview.isMarkdown(URL(fileURLWithPath: "/x/README.MD")), "markdown extension check is case-insensitive")
+    check(!TextPreview.isMarkdown(URL(fileURLWithPath: "/x/notes.txt")), "txt is not markdown")
+}
+
+
+// MARK: - Folder sync plan
+do {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-syncplan-\(UUID().uuidString)")
+    let left = base.appendingPathComponent("L"), right = base.appendingPathComponent("R")
+    for d in [left, right, left.appendingPathComponent("sub"), right.appendingPathComponent("extra")] {
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+    }
+    func write(_ text: String, _ url: URL, age: TimeInterval) throws {
+        try Data(text.utf8).write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: url.path)
+    }
+    try write("new", left.appendingPathComponent("leftnew.txt"), age: 10)
+    try write("nested", left.appendingPathComponent("sub/n.txt"), age: 10)
+    try write("newer left", left.appendingPathComponent("a.txt"), age: 10)
+    try write("older right", right.appendingPathComponent("a.txt"), age: 1000)
+    try write("older left", left.appendingPathComponent("b.txt"), age: 1000)
+    try write("newer right", right.appendingPathComponent("b.txt"), age: 10)
+    try write("x", right.appendingPathComponent("extra/x.txt"), age: 10)
+    try write("only right", right.appendingPathComponent("r.txt"), age: 10)
+
+    let compared = try FolderComparator().compare(left: left, right: right)
+    let update = FolderSyncPlan(result: compared, mode: .updateRight)
+    check(update.copyCount == 3, "update right copies left-only folder, nested file and file")
+    check(update.replaceCount == 1 && update.skipped.count == 1, "update right replaces only the older right file")
+    check(update.trashCount == 0, "update right never removes anything")
+    let both = FolderSyncPlan(result: compared, mode: .bothWays)
+    check(both.replaceCount == 2 && both.copyCount == 6, "both ways: newer wins and new items go both directions")
+    let mirror = FolderSyncPlan(result: compared, mode: .mirrorRight)
+    check(mirror.trashCount == 2, "mirror trashes only the outermost extra folder and the extra file")
+    check(mirror.replaceCount == 2, "mirror replaces every different file")
+
+    let synced = FolderSync().run(mirror, leftRoot: left, rightRoot: right)
+    check(synced.failures.isEmpty, "mirror sync runs without failures")
+    let after = try FolderComparator().compare(left: left, right: right)
+    check(after.entries.isEmpty, "after mirroring both folders are identical")
+    try? FileManager.default.removeItem(at: base)
+} catch {
+    check(false, "folder sync plan test threw \(error)")
+}
+
+
+// MARK: - Network and cloud folders
+do {
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    check(FolderSizer.isNetworkOrCloud(home.appendingPathComponent("Library/CloudStorage/OneDrive-Test/Docs")), "OneDrive-style folders count as cloud")
+    check(FolderSizer.isNetworkOrCloud(home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")), "iCloud Drive counts as cloud")
+    check(!FolderSizer.isNetworkOrCloud(FileManager.default.temporaryDirectory), "a local folder is not network or cloud")
+}
+
+
+// MARK: - More archive formats
+do {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-arch-\(UUID().uuidString)")
+    let source = base.appendingPathComponent("src/inner")
+    try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+    try Data("hello".utf8).write(to: source.appendingPathComponent("a.txt"))
+    let archive = base.appendingPathComponent("test.tar.xz")
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+    process.arguments = ["-cJf", archive.path, "-C", base.appendingPathComponent("src").path, "inner"]
+    try process.run(); process.waitUntilExit()
+    check(ArchiveFormat.detect(archive) != nil, "tar.xz is recognised as an archive")
+    check(ArchiveFormat.detect(URL(fileURLWithPath: "/x/y.7z")) != nil && ArchiveFormat.detect(URL(fileURLWithPath: "/x/y.rar")) != nil, "7z and rar are recognised")
+    let entries = try await ArchiveReader(url: archive).entries()
+    check(entries.contains { $0.path.hasSuffix("inner/a.txt") && $0.size == 5 }, "tar.xz entries are listed with sizes")
+    try? FileManager.default.removeItem(at: base)
+} catch {
+    check(false, "archive format test threw \(error)")
+}
+
+
+// MARK: - Archive extraction
+do {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-extract-\(UUID().uuidString)")
+    let src = base.appendingPathComponent("src")
+    try FileManager.default.createDirectory(at: src.appendingPathComponent("one"), withIntermediateDirectories: true)
+    try Data("a".utf8).write(to: src.appendingPathComponent("one/a.txt"))
+    try Data("b".utf8).write(to: src.appendingPathComponent("b.txt"))
+    func tar(_ args: [String]) throws {
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/tar"); p.arguments = args
+        try p.run(); p.waitUntilExit()
+    }
+    let out = base.appendingPathComponent("out")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    let many = out.appendingPathComponent("many.tar.gz")
+    try tar(["-czf", many.path, "-C", src.path, "one", "b.txt"])
+    let single = out.appendingPathComponent("single.tar.xz")
+    try tar(["-cJf", single.path, "-C", src.path, "one"])
+    let zipped = out.appendingPathComponent("z.zip")
+    let d = Process(); d.executableURL = URL(fileURLWithPath: "/usr/bin/ditto"); d.arguments = ["-c", "-k", "--sequesterRsrc", src.appendingPathComponent("b.txt").path, zipped.path]
+    try d.run(); d.waitUntilExit()
+
+    check(ArchiveExtractor.baseName(of: many) == "many", "base name drops .tar.gz")
+    let manyOut = try ArchiveExtractor.extractHere(many)
+    check(manyOut.lastPathComponent == "many" && FileManager.default.fileExists(atPath: manyOut.appendingPathComponent("one/a.txt").path), "several top-level items go into a folder named after the archive")
+    let singleOut = try ArchiveExtractor.extractHere(single)
+    check(singleOut.lastPathComponent == "one 2" || singleOut.lastPathComponent == "one", "a single top-level folder comes out as it is")
+    let again = try ArchiveExtractor.extractHere(many)
+    check(again.lastPathComponent == "many 2", "extracting again never overwrites: numbered name")
+    let custom = try ArchiveExtractor.extract(zipped, into: out.appendingPathComponent("Chosen"))
+    check(FileManager.default.fileExists(atPath: custom.appendingPathComponent("b.txt").path), "zip extracts into a chosen folder")
+    let leftovers = try FileManager.default.contentsOfDirectory(atPath: out.path).filter { $0.hasPrefix(".gubu-extract") }
+    check(leftovers.isEmpty, "no staging folders are left behind")
+    try? FileManager.default.removeItem(at: base)
+} catch {
+    check(false, "archive extraction test threw \(error)")
+}
+
+
+// MARK: - Finder tags
+do {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-tags-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+    let a = base.appendingPathComponent("a.txt"), b = base.appendingPathComponent("b.txt")
+    try Data("a".utf8).write(to: a); try Data("b".utf8).write(to: b)
+    let red = FileTags.standard[0]
+    try FileTags.toggle(red, on: [a])
+    check(FileTags.tags(of: a) == [red], "a tag is written with its color")
+    check((try? a.resourceValues(forKeys: [.tagNamesKey]).tagNames) == ["Red"], "macOS reads the written tag")
+    try FileTags.toggle(red, on: [a, b])
+    check(FileTags.tags(of: b) == [red] && FileTags.tags(of: a) == [red], "toggling on a mixed selection adds the tag to all")
+    try FileTags.toggle(red, on: [a, b])
+    check(FileTags.tags(of: a).isEmpty && FileTags.tags(of: b).isEmpty, "toggling again removes it from all")
+    try FileTags.setTags([FileTag(name: "Projekt X", color: 0), FileTags.standard[4]], on: a)
+    check(FileTags.tags(of: a).map(\.name) == ["Projekt X", "Blue"], "custom tags keep their order")
+    check(FileTags.parse("Green") == FileTag(name: "Green", color: 2), "a standard tag without color number gets its color")
+    let listed = try await LocalFileProvider().list(base, options: ListOptions())
+    check(listed.first { $0.name == "a.txt" }?.tags.count == 2, "listings carry the tags")
+    try? FileManager.default.removeItem(at: base)
+} catch {
+    check(false, "tags test threw \(error)")
+}
+
+
+// MARK: - Drop rules
+do {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-drop-\(UUID().uuidString)")
+    let target = base.appendingPathComponent("target")
+    try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+    let file = base.appendingPathComponent("doc.txt")
+    try Data("x".utf8).write(to: file)
+    check(DropRules.action(sources: [file], destination: target, option: false, command: false) == .move, "same volume without keys moves")
+    check(DropRules.action(sources: [file], destination: target, option: true, command: false) == .copy, "Option copies")
+    check(DropRules.action(sources: [file], destination: target, option: false, command: true) == .move, "Command moves")
+    check(DropRules.action(sources: [file], destination: target, option: true, command: true) == .alias, "Option-Command makes an alias")
+    let aliases = try DropRules.makeAliases(for: [file], in: target)
+    let resolved = try? URL(resolvingAliasFileAt: aliases[0])
+    check(resolved?.resolvingSymlinksInPath().path == file.resolvingSymlinksInPath().path, "the alias points to the original")
+    check((try? aliases[0].resourceValues(forKeys: [.isAliasFileKey]).isAliasFile) == true, "macOS sees an alias file")
+    try? FileManager.default.removeItem(at: base)
+} catch {
+    check(false, "drop rules test threw \(error)")
+}
+
+
+// MARK: - Favorites editing
+do {
+    let roots = Favorite.defaults
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-fav-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+    let added = FavoritesEditing.add([tmp], at: 1, in: roots)
+    let children = added[0].children ?? []
+    check(children.count == 6 && children[1].path == tmp.standardizedFileURL.path, "a dropped folder becomes a favorite at the drop position")
+    let again = FavoritesEditing.add([tmp], at: 0, in: added)
+    check(again[0].children?.count == 6 && again[0].children?[0].path == tmp.standardizedFileURL.path, "dropping an existing favorite moves it instead of adding it twice")
+    let firstID = children[0].id
+    let moved = FavoritesEditing.move(firstID, to: 3, in: added)
+    check(moved[0].children?[2].id == firstID, "moving a favorite down lands before the drop gap")
+    let removed = FavoritesEditing.remove(children[1].id, in: added)
+    check(removed[0].children?.count == 5 && !(removed[0].children?.contains { $0.path == tmp.standardizedFileURL.path } ?? true), "removing a favorite takes it out of the sidebar")
+    try? FileManager.default.removeItem(at: tmp)
+} catch {
+    check(false, "favorites editing test threw \(error)")
+}
+
+
+// MARK: - Sidebar order
+do {
+    let suite = "gubu-sidebar-test-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    let order = SidebarOrder(defaults: defaults)
+    order.sections = ["tags", "favorites"]
+    let sorted = SidebarOrder.sorted(["favorites", "locations", "network", "tags"], key: { $0 }, order: order.sections)
+    check(sorted == ["tags", "favorites", "locations", "network"], "stored sections come first in their order, new ones keep their place after them")
+    check(SidebarOrder.moving(["a", "b", "c", "d"], from: 0, to: 3) == ["b", "c", "a", "d"], "moving down lands before the drop gap")
+    check(SidebarOrder.moving(["a", "b", "c", "d"], from: 3, to: 1) == ["a", "d", "b", "c"], "moving up lands at the drop gap")
+    order.setItems(["/Volumes/B", "/"], in: "locations")
+    check(SidebarOrder.sorted(["/", "/Volumes/A", "/Volumes/B"], key: { $0 }, order: order.items(in: "locations")) == ["/Volumes/B", "/", "/Volumes/A"], "a section's items follow their saved order")
+    defaults.removePersistentDomain(forName: suite)
+}
+
+
+// MARK: - 3D model preview
+do {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-model-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    // A 20 × 10 × 5 box corner: two triangles in ASCII STL.
+    let stl = """
+    solid test
+    facet normal 0 0 1
+     outer loop
+      vertex 0 0 0
+      vertex 20 0 0
+      vertex 20 10 5
+     endloop
+    endfacet
+    facet normal 0 0 1
+     outer loop
+      vertex 0 0 0
+      vertex 20 10 5
+      vertex 0 10 0
+     endloop
+    endfacet
+    endsolid test
+    """
+    let url = dir.appendingPathComponent("part.stl")
+    try stl.write(to: url, atomically: true, encoding: .utf8)
+    check(ModelPreview.isModel(url), "STL files are recognized as 3D models")
+    check(!ModelPreview.isModel(dir.appendingPathComponent("notes.txt")), "text files are not 3D models")
+    let info = ModelPreview.info(of: MDLAsset(url: url))
+    check(info.triangles == 2, "the triangle count of an STL is read")
+    check(abs(info.size.x - 20) < 0.01 && abs(info.size.y - 10) < 0.01 && abs(info.size.z - 5) < 0.01, "the size of an STL is read")
+    try? FileManager.default.removeItem(at: dir)
+} catch {
+    check(false, "3D model test threw \(error)")
+}
+
+
+// MARK: - Tagging by drop
+do {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-tagdrop-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let a = dir.appendingPathComponent("a.txt"), b = dir.appendingPathComponent("b.txt")
+    try "a".write(to: a, atomically: true, encoding: .utf8)
+    try "b".write(to: b, atomically: true, encoding: .utf8)
+    let red = FileTag(name: "Red", color: 6)
+    try FileTags.setTags([red], on: a)
+    try FileTags.add(red, to: [a, b])
+    check(FileTags.tags(of: a).map(\.name) == ["Red"], "adding a tag a file has keeps it once")
+    check(FileTags.tags(of: b).map(\.name) == ["Red"], "adding a tag tags files without it")
+    try? FileManager.default.removeItem(at: dir)
+} catch {
+    check(false, "tag drop test threw \(error)")
+}
+
+
+// MARK: - Color tags in any language
+do {
+    check(FileTags.isColorTag(FileTag(name: "Lila", color: 3)), "a German color tag is a color tag")
+    check(FileTags.isColorTag(FileTag(name: "Rouge", color: 6)), "a French color tag is a color tag")
+    check(!FileTags.isColorTag(FileTag(name: "Büro", color: 6)), "an own tag with a color is not a color tag")
+    check(FileTags.isColorTag(FileTag(name: "Rosso", color: 0), extra: [:]), "a color name without a stored color is a color tag")
+    check(FileTags.same(FileTag(name: "Purple", color: 3), FileTag(name: "Lila", color: 3)), "Purple and Lila are the same tag")
+    check(!FileTags.same(FileTag(name: "Red", color: 6), FileTag(name: "Büro", color: 6)), "a color tag differs from an own tag of that color")
+    check(FileTags.colorNames(for: 3, extra: ["Viola-X"]).contains("Viola-X"), "the system's own color names are added")
+}
+
+
+// MARK: - CSV preview
+do {
+    let semicolon = CSVTable(text: "Name;Ort;Betrag\nAnna;Berlin;12,50\nBen;\"Köln; Mitte\";3,00\n")
+    check(semicolon.delimiter == ";", "semicolon CSV is detected even with decimal commas")
+    check(semicolon.rows.count == 3 && semicolon.columnCount == 3, "semicolon CSV has 3 rows and 3 columns")
+    check(semicolon.rows[2][1] == "Köln; Mitte", "a quoted field keeps its separator")
+    let comma = CSVTable(text: "a,b,c\r\n1,\"x \"\"quoted\"\"\",3\r\n4,\"two\nlines\",6")
+    check(comma.delimiter == ",", "comma CSV is detected")
+    check(comma.rows[1][1] == "x \"quoted\"", "doubled quotes become one quote")
+    check(comma.rows[2][1] == "two\nlines", "a quoted field may span lines")
+    check(CSVTable(text: "a\tb\n1\t2\n").delimiter == "\t", "tab separated text is detected")
+    check(CSVTable(text: "a|b|c\n1|2|3\n").delimiter == "|", "pipe separated text is detected")
+    check(CSVTable.isTable(URL(fileURLWithPath: "/x/Data.CSV")), "CSV files are recognized")
+}
+
+
+// MARK: - JSON and XML formatting
+do {
+    let json = StructuredText.json("{\"b\":1,\"a\":[1,2,{}],\"s\":\"x, {y}: \\\"z\\\"\"}")
+    check(json == "{\n  \"b\": 1,\n  \"a\": [\n    1,\n    2,\n    {}\n  ],\n  \"s\": \"x, {y}: \\\"z\\\"\"\n}", "JSON is indented in its own order, strings untouched")
+    check(StructuredText.json("{nope") == nil, "invalid JSON is not formatted")
+    let xml = StructuredText.xml("<a><b x=\"1\">t</b><c/></a>")
+    check(xml?.contains("\n    <b x=\"1\">t</b>") == true, "XML is indented")
+    check(StructuredText.xml("<a><b></a>") == nil, "broken XML is not formatted")
+    check(StructuredText.kind(for: URL(fileURLWithPath: "/x/data.json")) == .json, "JSON files are recognized")
+    check(StructuredText.kind(for: URL(fileURLWithPath: "/x/feed.xml")) == .xml, "XML files are recognized")
+}
+
+// MARK: - Named shortcut layouts
+
+do {
+    let suite = "GubuSelfTest.layouts.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = ShortcutStore(defaults: defaults, storageKey: "s")
+    let builtIn = KeyboardShortcut(key: "d", modifiers: [.command, .shift])
+    check(store.shortcut(forID: "goToStandardFolder:desktop", builtIn: builtIn) == builtIn, "any menu item starts with its built-in key")
+    let mine = KeyboardShortcut(key: "j", modifiers: [.command, .option])
+    store.set(mine, forID: "goToStandardFolder:desktop")
+    check(store.shortcut(forID: "goToStandardFolder:desktop", builtIn: builtIn) == mine, "any menu item can get its own key")
+    check(store.hasUnsavedChanges, "changed keys count as unsaved until a layout is saved")
+    store.saveLayout(named: "Mine")
+    check(store.activeLayoutName == "Mine" && store.layoutNames == ["Mine"], "a layout is saved under its name and used")
+    check(!store.hasUnsavedChanges, "a saved layout has no unsaved changes")
+    store.set(nil, forID: "refresh:")
+    store.setPreset(.standard)
+    check(store.activeLayoutName == nil, "choosing a preset leaves the saved layout")
+    check(store.shortcut(forID: "goToStandardFolder:desktop", builtIn: builtIn) == builtIn, "a preset brings the built-in keys back")
+    check(store.useLayout(named: "Mine"), "a saved layout can be chosen again")
+    check(store.shortcut(forID: "goToStandardFolder:desktop", builtIn: builtIn) == mine, "a chosen layout brings its keys back")
+    check(store.shortcut(forID: "refresh:", builtIn: KeyboardShortcut(key: "r", modifiers: [.command])) == nil, "changes made while a layout is in use are saved into it")
+    store.renameLayout("Mine", to: "Work")
+    check(store.activeLayoutName == "Work" && store.layoutNames == ["Work"], "a layout can be renamed")
+    store.deleteLayout(named: "Work")
+    check(store.layoutNames.isEmpty && store.activeLayoutName == nil, "a layout can be deleted")
+    check(store.shortcut(forID: "goToStandardFolder:desktop", builtIn: builtIn) == mine, "deleting a layout keeps the keys in use")
+    store.setPreset(.classicCommander)
+    check(store.shortcut(forID: ShortcutCommand.newFolder.menuID, builtIn: builtIn) == KeyboardShortcut(key: ShortcutKey.f7, modifiers: []), "a preset's keys apply to their menu items")
+}
+
+// MARK: - Terminal
+
+do {
+    check(TerminalSupport.shellQuote("it's") == "'it'\\''s'", "shell quoting keeps an apostrophe inside one word")
+    let script = URL(fileURLWithPath: "/tmp/my dir/hello.py")
+    check(TerminalSupport.isRunnable(script, isExecutable: false), "a Python file can be run")
+    check(!TerminalSupport.isRunnable(URL(fileURLWithPath: "/tmp/notes.txt"), isExecutable: false), "a text file cannot be run")
+    check(TerminalSupport.isRunnable(URL(fileURLWithPath: "/tmp/tool"), isExecutable: true), "an executable file can be run")
+    check(TerminalSupport.runCommand(for: script, isExecutable: false) == "cd '/tmp/my dir' && python3 'hello.py'", "a script runs with its interpreter from its own folder")
+    check(TerminalSupport.runCommand(for: script, isExecutable: true) == "cd '/tmp/my dir' && './hello.py'", "an executable script starts by itself")
+    check(TerminalSupport.runCommand(for: URL(fileURLWithPath: "/tmp/notes.txt"), isExecutable: false) == nil, "no command for a file that cannot run")
+    check(TerminalSupport.appleScriptString("say \"hi\"") == "\"say \\\"hi\\\"\"", "AppleScript strings escape quotes")
+    check(TerminalSupport.app(bundleID: "com.googlecode.iterm2")?.supportsTabs == true, "iTerm can open tabs")
+    check(TerminalSupport.app(bundleID: "dev.warp.Warp-Stable")?.canRunCommands == false, "Warp hands scripts to Terminal")
+    let suite = "GubuSelfTest.terminal.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let settings = TerminalSettings(defaults: defaults)
+    check(settings.bundleID == "com.apple.Terminal" && settings.confirmsRun && !settings.opensTabs, "terminal settings start with Terminal, asking, no tabs")
+    settings.bundleID = "com.googlecode.iterm2"
+    settings.opensTabs = true
+    check(TerminalSettings(defaults: defaults).bundleID == "com.googlecode.iterm2" && TerminalSettings(defaults: defaults).opensTabs, "terminal settings persist")
+}
+
+// MARK: - Workspaces
+
+do {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-ws-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir.appendingPathComponent("a/b"), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = WorkspaceStore(fileURL: dir.appendingPathComponent("workspaces.json"))
+    check(store.load().isEmpty, "no workspaces at first")
+    let first = store.add(Workspace(name: "Project", leftTabs: [PaneState(path: "/tmp")], rightTabs: [PaneState(path: "/usr")]))
+    store.add(Workspace(name: "Photos", leftTabs: [PaneState(path: "/a")], rightTabs: [PaneState(path: "/b")]))
+    check(store.load().map(\.name) == ["Project", "Photos"], "workspaces keep their order")
+    store.add(Workspace(name: "project", leftTabs: [PaneState(path: "/x"), PaneState(path: "/y")], rightTabs: [PaneState(path: "/z")], leftActiveTab: 1))
+    let replaced = store.load()
+    check(replaced.count == 2 && replaced[0].id == first.id && replaced[0].name == "Project" && replaced[0].leftTabs.count == 2 && replaced[0].leftActiveTab == 1, "saving under an existing name replaces its tabs")
+    store.rename(first.id, to: "  Work  ")
+    check(store.load()[0].name == "Work", "renaming trims the name")
+    store.rename(first.id, to: "   ")
+    check(store.load()[0].name == "Work", "an empty name is refused")
+    store.update(first.id, with: Workspace(name: "ignored", leftTabs: [PaneState(path: "/q")], rightTabs: [PaneState(path: "/r")]))
+    check(store.load()[0].name == "Work" && store.load()[0].leftTabs.map(\.path) == ["/q"], "updating keeps the name, takes the tabs")
+    store.move(from: 1, to: 0)
+    check(store.load().map(\.name) == ["Photos", "Work"], "workspaces can be reordered")
+    store.delete(first.id)
+    check(store.load().map(\.name) == ["Photos"], "deleting removes only that workspace")
+
+    let deep = dir.appendingPathComponent("a/b").path
+    check(FolderFallback.existingFolder(for: deep) == (deep as NSString).standardizingPath, "an existing folder stays")
+    check(FolderFallback.existingFolder(for: deep + "/gone/too") == (deep as NSString).standardizingPath, "a missing folder falls back to its nearest parent")
+    check(FolderFallback.existingFolder(for: "/Volumes/NoSuchDrive/x", home: "/home-x") == "/home-x", "a missing drive falls back to home")
+}
+
+// MARK: - Folder history
+
+do {
+    let suite = "GubuSelfTest.recent.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let recent = RecentFolders(defaults: defaults)
+    recent.add("/usr", home: "/home-x")
+    recent.add("/tmp", home: "/home-x")
+    recent.add("/usr/", home: "/home-x")
+    recent.add("/home-x", home: "/home-x")
+    recent.add("/", home: "/home-x")
+    check(recent.paths == ["/usr", "/tmp"], "recent folders: newest first, no duplicates, no home or /")
+    for index in 0..<30 { recent.add("/tmp/r\(index)", home: "/home-x") }
+    check(recent.paths.count == RecentFolders.limit && recent.paths.first == "/tmp/r29", "recent folders keep the newest \(RecentFolders.limit)")
+    check(recent.existing().isEmpty, "recent folders leave out folders that are gone")
+    recent.clear()
+    check(recent.paths.isEmpty, "recent folders can be cleared")
+
+    let history = await MainActor.run { () -> (String, [String], [String], String, Int) in
+        let model = BrowserModel(
+            provider: LocalFileProvider(),
+            directory: URL(fileURLWithPath: "/", isDirectory: true),
+            settings: .default,
+            settingsStore: nil
+        )
+        for path in ["/usr", "/usr/bin", "/tmp"] {
+            model.navigate(to: URL(fileURLWithPath: path, isDirectory: true))
+        }
+        model.goBack(steps: 2)
+        let afterBack = model.directory.path
+        let back = model.backStack.map(\.path)
+        let forward = model.forwardStack.map(\.path)
+        model.goForward(steps: 2)
+        model.goBack(steps: 9)
+        return (afterBack, back, forward, model.directory.path, model.backStack.count)
+    }
+    check(history.0 == "/usr", "going back two steps lands two folders back")
+    check(history.1 == ["/"] && history.2 == ["/tmp", "/usr/bin"], "skipped folders move onto the forward stack")
+    check(history.3 == "/tmp" && history.4 == 3, "going further back than the history does nothing")
+}
+
+// MARK: - Select by pattern
+
+do {
+    let images = SelectionPattern("*.jpg; *.PNG , IMG_2024*")
+    check(images.patterns.count == 3, "patterns split at semicolons and commas")
+    check(images.matches("Beach.JPG") && images.matches("icon.png") && images.matches("IMG_2024_01.heic"), "patterns match ignoring case")
+    check(!images.matches("notes.txt") && !images.matches("photo.jpeg"), "patterns leave other names out")
+    let plain = SelectionPattern("report")
+    check(plain.matches("Q3 Report final.pdf") && !plain.matches("summary.pdf"), "text without wildcards matches names containing it")
+    check(SelectionPattern(" ; ").isEmpty, "an empty pattern matches nothing")
+    check(SelectionPattern("file?.txt").matches("file1.txt") && !SelectionPattern("file?.txt").matches("file10.txt"), "? stands for one character")
+}
+
+// MARK: - Checksums
+
+do {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-sum-\(UUID().uuidString).txt")
+    try? Data("abc".utf8).write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    check((try? Checksum.compute(.md5, of: file)) == "900150983cd24fb0d6963f7d28e17f72", "MD5 of abc")
+    check((try? Checksum.compute(.sha1, of: file)) == "a9993e364706816aba3e25717850c26c9cd0d89d", "SHA-1 of abc")
+    check((try? Checksum.compute(.sha256, of: file)) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 of abc")
+    check((try? Checksum.compute(.sha512, of: file))?.count == 128, "SHA-512 has 128 hex digits")
+    check(Checksum.matches("  BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD  file.txt\n", digest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"), "a pasted shasum line matches ignoring case")
+    check(!Checksum.matches("", digest: "abc"), "an empty clipboard does not match")
+    check((try? Checksum.compute(.md5, of: URL(fileURLWithPath: "/no/such/file"))) == nil, "a missing file throws")
+}
+
+// MARK: - Cloud files
+
+do {
+    check(CloudFiles.isInCloudFolder(URL(fileURLWithPath: "/Users/x/Library/Mobile Documents/com~apple~CloudDocs/a.txt"), home: "/Users/x"), "iCloud Drive is a cloud folder")
+    check(CloudFiles.isInCloudFolder(URL(fileURLWithPath: "/Users/x/Library/CloudStorage/OneDrive-Personal/b.docx"), home: "/Users/x"), "OneDrive in CloudStorage is a cloud folder")
+    check(!CloudFiles.isInCloudFolder(URL(fileURLWithPath: "/Users/x/Documents/c.txt"), home: "/Users/x"), "Documents is not a cloud folder")
+    check(!CloudFiles.isCloudOnly(URL(fileURLWithPath: "/tmp")), "a local folder is not cloud-only")
+}
+
+// MARK: - Merging folders
+
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-merge-\(UUID().uuidString)")
+    let fm = FileManager.default
+    func write(_ path: String, _ text: String, age: TimeInterval = 0) {
+        let url = root.appendingPathComponent(path)
+        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? text.write(to: url, atomically: true, encoding: .utf8)
+        try? fm.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: url.path)
+    }
+    func read(_ path: String) -> String? { try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) }
+    defer { try? fm.removeItem(at: root) }
+    // Source "A" and target "dst/A" share a file four levels down.
+    write("src/A/only-src.txt", "s")
+    write("src/A/b/c/d/deep.txt", "new", age: 0)
+    write("src/A/b/c/d/new-here.txt", "n")
+    write("dst/A/only-dst.txt", "d")
+    write("dst/A/b/c/d/deep.txt", "old", age: 3600)
+    let source = root.appendingPathComponent("src/A"), dst = root.appendingPathComponent("dst")
+    let conflicts = FileTransfer.mergeFileConflicts(source: source, target: dst.appendingPathComponent("A"))
+    check(conflicts.map(\.lastPathComponent) == ["deep.txt"], "a merge finds the files that exist on both sides, at any depth")
+    let plan = TransferPlanner().plan(sources: [source], to: dst, kind: .copy, policy: .merge, mergeFiles: .keepNewer)
+    check(plan.conflicts == [source] && plan.mergedFolders.count == 4, "a merge goes into every shared folder")
+    let outcome = await FileTransfer().transfer([source], to: dst, kind: .copy, policy: .merge, mergeFiles: .keepNewer)
+    check(outcome.failures.isEmpty, "a merging copy succeeds")
+    check(read("dst/A/only-dst.txt") == "d" && read("dst/A/only-src.txt") == "s", "a merge keeps what only one side has")
+    check(read("dst/A/b/c/d/deep.txt") == "new" && read("dst/A/b/c/d/new-here.txt") == "n", "a merge keeps the newer file deep inside")
+    write("src/A/b/c/d/deep.txt", "older", age: 7200)
+    _ = await FileTransfer().transfer([source], to: dst, kind: .copy, policy: .merge, mergeFiles: .keepNewer)
+    check(read("dst/A/b/c/d/deep.txt") == "new", "keep newer does not overwrite with an older file")
+    _ = await FileTransfer().transfer([source], to: dst, kind: .copy, policy: .merge, mergeFiles: .keepBoth)
+    check(read("dst/A/b/c/d/deep copy.txt") == "older", "a merge can keep both versions of a file")
+    let moved = await FileTransfer().transfer([source], to: dst, kind: .move, policy: .merge, mergeFiles: .replace)
+    check(moved.failures.isEmpty && !fm.fileExists(atPath: source.path), "a merging move leaves no empty source folders")
+    check(read("dst/A/b/c/d/deep.txt") == "older", "a merging move can replace files")
+}
+
+// MARK: - Cancelling a move
+
+do {
+    TransferExecutor.trashesReplacedItems = true
+    defer { TransferExecutor.trashesReplacedItems = false }
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("gubu-cancel-\(UUID().uuidString)")
+    let src = root.appendingPathComponent("src"), dst = root.appendingPathComponent("dst")
+    try? fm.createDirectory(at: src, withIntermediateDirectories: true)
+    try? fm.createDirectory(at: dst, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    func write(_ url: URL, _ text: String) { try? text.write(to: url, atomically: true, encoding: .utf8) }
+    func read(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+
+    final class Counter: @unchecked Sendable {
+        private let lock = NSLock(); private var n = 0; let limit: Int
+        init(limit: Int) { self.limit = limit }
+        func tick() -> Bool { lock.lock(); defer { lock.unlock() }; n += 1; return n > limit }
+        var count: Int { lock.lock(); defer { lock.unlock() }; return n }
+    }
+    // How many cancellation checks one file takes on the copy-and-delete path.
+    let probeSource = root.appendingPathComponent("probe.txt")
+    write(probeSource, "p")
+    let probe = Counter(limit: .max)
+    let probePlan = TransferPlanner().plan(sources: [probeSource], to: dst, kind: .move, policy: .replace)
+    _ = TransferExecutor(moveStrategy: .copyAndDelete).execute(probePlan, kind: .move, isCancelled: { probe.tick() })
+    let perFile = probe.count
+
+    let a = src.appendingPathComponent("a.txt"), b = src.appendingPathComponent("b.txt"), c = src.appendingPathComponent("c.txt")
+    write(a, "A"); write(b, "B"); write(c, "C")
+    write(dst.appendingPathComponent("a.txt"), "old A")   // a replaces an existing file
+    // Cancel right inside b: after a's checks and b's first loop check.
+    let cancel = Counter(limit: perFile + 1)
+    let plan = TransferPlanner().plan(sources: [a, b, c], to: dst, kind: .move, policy: .replace)
+    let outcome = TransferExecutor(moveStrategy: .copyAndDelete).execute(plan, kind: .move, isCancelled: { cancel.tick() })
+    check(outcome.cancelled && outcome.pairs.count == 1, "a move cancelled inside the second file reports one moved item")
+    check(read(b) == "B" && !fm.fileExists(atPath: dst.appendingPathComponent("b.txt").path), "the file being moved when cancelled stays in its old place")
+    let leftovers = ((try? fm.contentsOfDirectory(atPath: dst.path)) ?? []).filter { $0.contains("gubu") || $0.hasPrefix(".") }
+    check(leftovers.isEmpty, "a cancelled move leaves no half-written file behind")
+    check(outcome.replaced.count == 1 && fm.fileExists(atPath: outcome.replaced[0].trashed.path), "a replaced file goes to the Trash, not away for good")
+    check(outcome.replaced.first?.trashed.lastPathComponent.hasPrefix("a") == true, "a replaced file keeps its real name in the Trash")
+
+    let failures = FileTransfer.undoMove(outcome)
+    check(failures.isEmpty, "undoing a cancelled move succeeds")
+    check(read(a) == "A" && read(b) == "B" && read(c) == "C", "undo puts the moved items back")
+    check(read(dst.appendingPathComponent("a.txt")) == "old A", "undo brings the replaced file back from the Trash")
+}
+
+// MARK: - Transfer speed
+
+do {
+    var meter = TransferSpeedMeter(window: 3)
+    meter.add(bytes: 0, at: 100)
+    check(meter.bytesPerSecond == nil, "speed is unknown with one reading")
+    meter.add(bytes: 100_000_000, at: 101)
+    meter.add(bytes: 200_000_000, at: 102)
+    check(meter.bytesPerSecond == 100_000_000, "speed averages the readings")
+    check(meter.secondsLeft(totalBytes: 500_000_000) == 3, "time left follows the speed")
+    meter.add(bytes: 210_000_000, at: 110)
+    check((meter.bytesPerSecond ?? 0) < 10_000_000, "old readings drop out of the average")
+    let progress = TransferProgress(itemsCompleted: 2, itemCount: 10, bytesCompleted: 1_000_000_000, totalBytes: 4_000_000_000, currentName: "x", finished: false)
+    let text = progress.detailText(bytesPerSecond: 200_000_000, secondsLeft: 15)
+    check(text.contains("3 of 10 items") && text.contains("/s") && text.contains("15"), "the status line shows items, speed and time left")
+}
+
+// MARK: - Date Added column
+
+do {
+    let older = FileItem(url: URL(fileURLWithPath: "/a"), name: "a", isDirectory: false, added: Date(timeIntervalSince1970: 100))
+    let newer = FileItem(url: URL(fileURLWithPath: "/b"), name: "b", isDirectory: false, added: Date(timeIntervalSince1970: 200))
+    let sorted = FileItemOrdering.sorted([newer, older], by: SortDescriptor(key: .added, ascending: true))
+    check(sorted.map(\.name) == ["a", "b"], "Date Added sorts oldest first")
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-added-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: folder.appendingPathComponent("x.txt").path, contents: Data("x".utf8))
+    let listed = try? await LocalFileProvider().list(folder, options: ListOptions())
+    check(listed?.first?.added != nil, "local files carry their Date Added")
+    try? FileManager.default.removeItem(at: folder)
+}
+
+// MARK: - Treemap
+
+do {
+    let bounds = CGRect(x: 0, y: 0, width: 300, height: 200)
+    let values: [Double] = [600, 300, 100, 0]
+    let rects = TreemapLayout.rects(for: values, in: bounds)
+    let area = { (r: CGRect) in Double(r.width * r.height) }
+    check(abs(area(rects[0]) - 36_000) < 1 && abs(area(rects[1]) - 18_000) < 1 && abs(area(rects[2]) - 6_000) < 1,
+          "treemap areas follow the sizes")
+    check(rects[3] == .zero && rects.prefix(3).allSatisfy { bounds.insetBy(dx: -0.01, dy: -0.01).contains($0) },
+          "treemap rectangles stay inside, an empty entry gets none")
+    var overlaps = false
+    for i in 0..<3 { for j in (i + 1)..<3 where rects[i].insetBy(dx: 0.01, dy: 0.01).intersects(rects[j].insetBy(dx: 0.01, dy: 0.01)) { overlaps = true } }
+    check(!overlaps, "treemap rectangles do not overlap")
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-treemap-\(UUID().uuidString)")
+    let fm = FileManager.default
+    try? fm.createDirectory(at: root.appendingPathComponent("big/inner"), withIntermediateDirectories: true)
+    fm.createFile(atPath: root.appendingPathComponent("big/inner/a.bin").path, contents: Data(count: 400_000))
+    fm.createFile(atPath: root.appendingPathComponent("big/b.bin").path, contents: Data(count: 100_000))
+    fm.createFile(atPath: root.appendingPathComponent("small.txt").path, contents: Data(count: 10_000))
+    try? fm.createSymbolicLink(at: root.appendingPathComponent("link"), withDestinationURL: root.appendingPathComponent("big"))
+    let tree = SizeTree.scan(root)
+    check(tree?.children.first?.name == "big" && tree?.children.count == 2, "treemap scan sorts largest first and skips symbolic links")
+    check(tree?.fileCount == 3 && tree?.folderCount == 2, "treemap scan counts files and folders")
+    let bigSize = tree?.children.first?.size ?? 0
+    check(bigSize >= 500_000 && (tree?.size ?? 0) >= bigSize, "treemap folder sizes add up their contents")
+    let cancelled = FolderSizer.CancelFlag()
+    cancelled.cancel()
+    check(SizeTree.scan(root, cancel: cancelled) == nil, "a cancelled treemap scan returns nothing")
+    try? fm.removeItem(at: root)
+}
+
+// MARK: - Case-sensitive filter
+
+do {
+    let names = ["Report.pdf", "report-old.pdf", "Résumé.txt"]
+    let items = names.map { FileItem(url: URL(fileURLWithPath: "/" + $0), name: $0, isDirectory: false) }
+    check(FileItemOrdering.filtered(items, by: "report").count == 2, "the filter ignores case by default")
+    check(FileItemOrdering.filtered(items, by: "Report", caseSensitive: true).map(\.name) == ["Report.pdf"], "Match Case keeps only exact upper and lower case")
+    check(FileItemOrdering.filtered(items, by: "Resume", caseSensitive: true).count == 1, "Match Case still ignores accents")
+}
+
+// MARK: - Summary
+
+print("")
+print(failures == 0
+    ? "PASS — \(checks) checks"
+    : "FAILED — \(failures) of \(checks) checks")
+if failures > 0 {
+    exit(1)
+}

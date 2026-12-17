@@ -8,7 +8,7 @@ built on macOS's own frameworks, so it starts fast, stays fast with 100,000
 files in a folder, and feels at home on macOS.
 
 The name comes from *ngubu*, the hippo in Lingala, spoken in Kinshasa. Gubu
-was called Hippo before; you will still find that name inside the code.
+was called Hippo before.
 
 ```
 ┌ Sidebar ─┬ Left pane ─────────────────┬ Right pane ────────────────┐
@@ -316,30 +316,30 @@ open /Applications/Gubu.app
 ```
 
 For a quick debug run: `./Scripts/make-app.sh debug && open build/Gubu.app`,
-or `swift run Hippo`.
+or `swift run Gubu`.
 
 ### Signing (keeps macOS permissions across builds)
 
-`make-app.sh` signs with a certificate named **Hippo Local Signing** when the
+`make-app.sh` signs with a certificate named **Gubu Local Signing** when the
 keychain has one, and ad-hoc otherwise. An ad-hoc signature changes with every
 build, so macOS forgets the folder access it granted and asks again. To create
 the certificate once, open Keychain Access ▸ Certificate Assistant ▸
-Create a Certificate…, enter the name `Hippo Local Signing`, and choose the
+Create a Certificate…, enter the name `Gubu Local Signing`, and choose the
 certificate type **Code Signing**. The first build after that may ask for
 keychain access; choose “Always Allow”.
 
-`HIPPO_SIGN_IDENTITY` picks another identity, and `HIPPO_SIGN_IDENTITY=-`
+`GUBU_SIGN_IDENTITY` picks another identity, and `GUBU_SIGN_IDENTITY=-`
 forces ad-hoc signing.
 
 ### Icon
 
-The icon is `Resources/Hippo.icns`, made from `Resources/hippo-logo.png` (the logo in full size, 1024 px): the sticker is cut out and placed on an anthracite body in the macOS icon shape.
+The icon is `Resources/Gubu.icns`, made from `Resources/gubu-logo.png` (the logo in full size, 1024 px): the sticker is cut out and placed on an anthracite body in the macOS icon shape.
 After changing the logo, run `./Scripts/make-icon.sh`.
 
 ## Tests
 
 ```sh
-swift run -c release HippoSelfTest
+swift run -c release GubuSelfTest
 ```
 
 A dependency-free runner with 495 checks, from sorting and transfers to
@@ -404,8 +404,8 @@ The language then shows up in Settings ▸ Language. No code changes are needed.
 ## Under the hood
 
 Swift and AppKit, with one third-party package: Highlightr (with
-highlight.js) for syntax colors in the preview. `HippoCore` holds the model
-and all file logic, `HippoUI` the AppKit views, and `HippoApp` the window and
+highlight.js) for syntax colors in the preview. `GubuCore` holds the model
+and all file logic, `GubuUI` the AppKit views, and `GubuApp` the window and
 menus. Anything slow runs in the background, and destructive operations go
 to the Trash or can be undone. The roadmap and open ideas are in
 [`docs/roadmap.md`](docs/roadmap.md).

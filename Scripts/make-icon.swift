@@ -1,6 +1,6 @@
 import AppKit
 
-// Builds the Hippo app icon from the sticker artwork in Resources/hippo-logo.png.
+// Builds the Gubu app icon from the sticker artwork in Resources/gubu-logo.png.
 // The dark background around the sticker is removed by a flood fill from the
 // image edges (the sticker's yellow border keeps its own black outlines out
 // of reach) and the sticker is cropped. It then sits, with a soft shadow, on
@@ -10,11 +10,11 @@ import AppKit
 //
 //   swift Scripts/make-icon.swift
 //
-// The generated 1024 px PNG is then sliced into Resources/Hippo.icns by
+// The generated 1024 px PNG is then sliced into Resources/Gubu.icns by
 // Scripts/make-icon.sh.
 
 let size = 1024
-let logoPath = "Resources/hippo-logo.png"
+let logoPath = "Resources/gubu-logo.png"
 
 guard let source = NSImage(contentsOfFile: logoPath),
       let cg = source.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
