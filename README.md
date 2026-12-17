@@ -1,3 +1,5 @@
+<p align="center"><img src="Resources/icon-1024.png" alt="Gubu app icon: a blue hippo" width="160"></p>
+
 # Gubu
 
 **A dual-pane file manager for the Mac that moves files around without getting in the way.**
