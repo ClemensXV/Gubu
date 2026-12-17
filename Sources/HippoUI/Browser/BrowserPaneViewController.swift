@@ -269,6 +269,15 @@ public final class BrowserPaneViewController: NSViewController {
         // Long paths shorten in the middle instead of keeping the window wide.
         pathControl.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         pathControl.onEditRequest = { [weak self] in self?.beginPathEditing() }
+        // Files dropped on a folder of the path bar go into that folder.
+        pathControl.onDragOperation = { [weak self] info, folder in
+            guard let self, self.acceptsFileDrops else { return [] }
+            return self.dropOperation(for: info, into: folder)
+        }
+        pathControl.onDrop = { [weak self] info, folder in
+            guard let self, self.acceptsFileDrops else { return false }
+            return self.acceptDrop(info, into: folder)
+        }
         pathControl.toolTip = NSLocalizedString("Click a folder to open it, or click the current folder to type a path", comment: "Tooltip of the path bar")
 
         pathEditField.isHidden = true
@@ -2757,6 +2766,74 @@ private final class PathBarControl: NSPathControl, NSMenuDelegate {
     func menuDidClose(_ menu: NSMenu) {
         menuHighlight.isHidden = true
     }
+
+    // MARK: Dropping files on a folder of the path
+
+    /// Which operation a folder of the path takes for the dragged files.
+    var onDragOperation: ((NSDraggingInfo, URL) -> NSDragOperation)?
+    /// Files dropped on a folder of the path.
+    var onDrop: ((NSDraggingInfo, URL) -> Bool)?
+    private var dropFolder: URL?
+
+    private let dropHighlight: NSView = {
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.cornerRadius = 5
+        view.layer?.borderWidth = 2
+        view.isHidden = true
+        return view
+    }()
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        registerForDraggedTypes([.fileURL])
+    }
+
+    /// The folder of the path under the mouse, and where it is drawn.
+    private func component(at info: NSDraggingInfo) -> (URL, NSRect)? {
+        guard let cell = cell as? NSPathCell else { return nil }
+        let point = convert(info.draggingLocation, from: nil)
+        guard let component = cell.pathComponentCell(at: point, withFrame: bounds, in: self),
+              let url = component.url else { return nil }
+        return (url, cell.rect(of: component, withFrame: bounds, in: self))
+    }
+
+    private func updateDrop(_ info: NSDraggingInfo) -> NSDragOperation {
+        guard let (url, rect) = component(at: info) else {
+            endDrop()
+            return []
+        }
+        let operation = onDragOperation?(info, url) ?? []
+        guard !operation.isEmpty else {
+            endDrop()
+            return []
+        }
+        dropFolder = url
+        if dropHighlight.superview == nil { addSubview(dropHighlight, positioned: .below, relativeTo: nil) }
+        dropHighlight.layer?.borderColor = NSColor.hippoAccent.cgColor
+        dropHighlight.layer?.backgroundColor = NSColor.hippoAccent.withAlphaComponent(0.18).cgColor
+        dropHighlight.frame = rect.insetBy(dx: -1, dy: 1)
+        dropHighlight.isHidden = false
+        return operation
+    }
+
+    private func endDrop() {
+        dropFolder = nil
+        dropHighlight.isHidden = true
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { updateDrop(sender) }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { updateDrop(sender) }
+    override func draggingExited(_ sender: NSDraggingInfo?) { endDrop() }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { dropFolder != nil }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let folder = dropFolder else { return false }
+        endDrop()
+        return onDrop?(sender, folder) ?? false
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) { endDrop() }
 
     /// Called when a click should turn the bar into an editable path field:
     /// on empty space or on the current (last) folder. Clicking a parent
