@@ -1,10 +1,12 @@
 #!/bin/bash
 # Builds Hippo and assembles a runnable .app bundle.
 #
-# Usage: Scripts/make-app.sh [debug|release]
+# Usage: Scripts/make-app.sh [debug|release] [--universal]
+#   --universal  one app for Apple silicon and Intel Macs (arm64 + x86_64)
 set -euo pipefail
 
 CONFIG="${1:-debug}"
+UNIVERSAL="${2:-}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
@@ -14,7 +16,19 @@ APP="$ROOT/build/Hippo.app"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN_PATH/Hippo" "$APP/Contents/MacOS/Hippo"
+if [ "$UNIVERSAL" = "--universal" ]; then
+    # The minimum macOS comes from Package.swift (.macOS(.v14)).
+    # Each architecture gets its own build folder; sharing one confuses SwiftPM.
+    for arch in arm64 x86_64; do
+        swift build -c "$CONFIG" --triple "$arch-apple-macosx14.0" --product Hippo --scratch-path "$ROOT/.build-$arch"
+    done
+    lipo -create \
+        "$ROOT/.build-arm64/$CONFIG/Hippo" \
+        "$ROOT/.build-x86_64/$CONFIG/Hippo" \
+        -output "$APP/Contents/MacOS/Hippo"
+else
+    cp "$BIN_PATH/Hippo" "$APP/Contents/MacOS/Hippo"
+fi
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 if [ -f "$ROOT/Resources/Hippo.icns" ]; then
     cp "$ROOT/Resources/Hippo.icns" "$APP/Contents/Resources/Hippo.icns"
