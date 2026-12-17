@@ -1885,8 +1885,15 @@ public final class BrowserPaneViewController: NSViewController {
         let record = FileOperationRecord(kind: .rename, pairs: [.init(source: item.url, target: destination)])
         let recordsUndo = !model.isRemote
         let activityID = ActivityLog.shared.begin(title: record.title, detail: String(format: NSLocalizedString("to “%@”", comment: "Activity detail; %@ is the new name or destination folder"), newName))
+        let isRemote = model.isRemote
+        let caseOnly = newName.lowercased() == item.name.lowercased()
         Task {
             do {
+                // Servers rename over an existing item without a word; a
+                // local rename refuses on its own.
+                if isRemote, !caseOnly, (try? await provider.metadata(for: destination)) != nil {
+                    throw FileProviderError.alreadyExists(destination)
+                }
                 try await provider.move(item.url, to: destination)
                 if recordsUndo {
                     onOperation?(record)

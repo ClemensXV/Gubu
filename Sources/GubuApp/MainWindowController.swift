@@ -1534,11 +1534,15 @@ public final class MainWindowController: NSWindowController {
 
     // MARK: - Undo
 
+    // While the user types (search field, path field, a sheet), ⌘Z belongs
+    // to the text, not to the last file operation.
     @objc func undo(_ sender: Any?) {
+        if let text = editingTextView, text.isEditable { text.undoManager?.undo(); return }
         history.undo()
     }
 
     @objc func redo(_ sender: Any?) {
+        if let text = editingTextView, text.isEditable { text.undoManager?.redo(); return }
         history.redo()
     }
 
@@ -2245,9 +2249,17 @@ extension MainWindowController: NSMenuItemValidation {
         case #selector(goUp(_:)):
             return !isEditingText && !activePane.model.isSearchResults && activePane.model.canGoUp
         case #selector(undo(_:)):
+            if let text = editingTextView, text.isEditable {
+                menuItem.title = NSLocalizedString("Undo", comment: "Edit menu item")
+                return text.undoManager?.canUndo ?? false
+            }
             menuItem.title = history.undoTitle
             return history.canUndo
         case #selector(redo(_:)):
+            if let text = editingTextView, text.isEditable {
+                menuItem.title = NSLocalizedString("Redo", comment: "Edit menu item")
+                return text.undoManager?.canRedo ?? false
+            }
             menuItem.title = history.redoTitle
             return history.canRedo
         // `where` binds only to the last pattern of a case, so each clipboard
@@ -2271,7 +2283,9 @@ extension MainWindowController: NSMenuItemValidation {
         case #selector(newFolder(_:)):
             return !activePane.model.isSearchResults && !activePane.model.isArchive
         case #selector(renameSelection(_:)), #selector(moveToTrash(_:)):
-            return !activePane.model.isArchive && !activePane.selectedItems.isEmpty
+            // Not while typing: ⌘⌫ in a text field deletes text, not files.
+            return editingTextView?.isEditable != true
+                && !activePane.model.isArchive && !activePane.selectedItems.isEmpty
         case #selector(editSelection(_:)):
             return !activePane.model.isRemote
                 && !activePane.model.isArchive

@@ -229,8 +229,10 @@ public struct FolderSync: Sendable {
                         .appendingPathComponent(".gubu-sync-\(UUID().uuidString.prefix(8)).tmp")
                     defer { try? manager.removeItem(at: staged) }
                     try manager.copyItem(at: source.url, to: staged)
+                    // The version being replaced goes to the Trash, never
+                    // away for good: it may be the newer one, or a whole folder.
                     if manager.fileExists(atPath: target.path) {
-                        try manager.removeItem(at: target)
+                        try manager.trashItem(at: target, resultingItemURL: nil)
                     }
                     try manager.moveItem(at: staged, to: target)
                 }

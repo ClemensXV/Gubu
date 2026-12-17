@@ -132,7 +132,6 @@ public struct FileTransfer: Sendable {
         }
     }
 
-    /// Returns the subset of `sources` whose name already exists in `destination`.
     /// Puts a (cancelled) move back the way it was: every moved item returns
     /// to where it came from, its folders are made again if a merge removed
     /// them, and items it replaced come back out of the Trash. Returns the
@@ -232,6 +231,7 @@ public struct FileTransfer: Sendable {
             && FileManager.default.fileExists(atPath: target.path, isDirectory: &b) && b.boolValue
     }
 
+    /// Returns the subset of `sources` whose name already exists in `destination`.
     public static func conflicts(for sources: [URL], in destination: URL) -> [URL] {
         sources.filter { source in
             FileManager.default.fileExists(
