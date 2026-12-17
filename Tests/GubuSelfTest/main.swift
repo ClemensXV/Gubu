@@ -2444,6 +2444,48 @@ check(LocalFileProvider.volumeHasTrash(for: URL(fileURLWithPath: NSHomeDirectory
 check(LocalFileProvider.volumeHasTrash(for: FileManager.default.temporaryDirectory), "the temporary folder's volume has a Trash")
 check(FileProviderError.noTrash(URL(fileURLWithPath: "/x/a.txt")).errorDescription?.contains("a.txt") == true, "the no-Trash error names the item")
 
+// MARK: - SSH host keys
+
+do {
+    let fm = FileManager.default
+    let root = try makeRoot()
+    defer { try? fm.removeItem(at: root) }
+
+    // What ssh-keyscan prints, with a comment line and a broken line.
+    let scan = """
+    # github.com:22 SSH-2.0-babeld
+    github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+    github.com not-a-key
+    """
+    let keys = SSHHostKeys.parse(scanOutput: scan)
+    check(keys.count == 1, "a host key scan keeps only real key lines")
+    check(keys.first?.type == "ED25519", "the key type is named as ssh names it")
+    check(keys.first?.fingerprint == "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU", "the fingerprint is the one ssh shows")
+
+    check(SSHHostKeys.knownHostsName(host: "example.com", port: 22) == "example.com", "port 22 is known by the plain host name")
+    check(SSHHostKeys.knownHostsName(host: "example.com", port: 2222) == "[example.com]:2222", "other ports are known as [host]:port")
+
+    // Trusting writes known_hosts so that ssh finds the server afterwards.
+    let known = root.appendingPathComponent("ssh/known_hosts")
+    check(!SSHHostKeys.isKnown(host: "github.com", port: 22, in: known), "a server is unknown before it is trusted")
+    try SSHHostKeys.trust(keys, in: known)
+    check(SSHHostKeys.isKnown(host: "github.com", port: 22, in: known), "a trusted server is known")
+    check(!SSHHostKeys.isKnown(host: "other.example", port: 22, in: known), "trusting one server does not trust another")
+    check(!SSHHostKeys.isKnown(host: "github.com", port: 2222, in: known), "another port of the same host is still unknown")
+    let mode = (try fm.attributesOfItem(atPath: known.path)[.posixPermissions] as? NSNumber)?.intValue
+    check(mode == 0o600, "a new known_hosts is readable by its owner only")
+
+    // A second server is appended; the first stays, also without a final line break.
+    try Data("old.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl".utf8).write(to: known)
+    try SSHHostKeys.trust(SSHHostKeys.parse(scanOutput: "[new.example]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"), in: known)
+    check(SSHHostKeys.isKnown(host: "old.example", port: 22, in: known), "trusting keeps the servers already known")
+    check(SSHHostKeys.isKnown(host: "new.example", port: 2222, in: known), "a server on another port is found under [host]:port")
+    check(!SSHHostKeys.isKnown(host: "-oProxyCommand=x", port: 22, in: known), "a host that looks like an option is never looked up")
+} catch {
+    failures += 1
+    print("FAIL ssh host keys: \(error)")
+}
+
 // MARK: - Summary
 
 print("")

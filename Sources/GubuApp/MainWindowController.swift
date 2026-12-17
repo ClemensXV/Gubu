@@ -1285,14 +1285,18 @@ public final class MainWindowController: NSWindowController {
             let controller = RemoteConnectionWindowController()
             controller.onConnect = { [weak self] connection, save in
                 guard let self else { return }
-                if save {
-                    self.bookmarkStore.add(RemoteBookmark(connection: connection))
+                Task { [weak self] in
+                    // A new SFTP server: its fingerprint has to be confirmed first.
+                    guard await SSHHostKeyPrompt.confirm(connection), let self else { return }
+                    if save {
+                        self.bookmarkStore.add(RemoteBookmark(connection: connection))
+                    }
+                    let provider = RemoteProviderFactory.make(connection)
+                    self.activeTabs.newRemoteTab(
+                        provider: provider,
+                        directory: connection.rootURL
+                    )
                 }
-                let provider = RemoteProviderFactory.make(connection)
-                self.activeTabs.newRemoteTab(
-                    provider: provider,
-                    directory: connection.rootURL
-                )
             }
             remoteConnectionController = controller
         }

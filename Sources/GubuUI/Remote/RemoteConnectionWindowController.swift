@@ -261,7 +261,7 @@ public final class RemoteConnectionWindowController: NSWindowController {
         identityRow.isHidden = selectedProtocol != .sftp
         switch selectedProtocol {
         case .sftp:
-            hintLabel.stringValue = NSLocalizedString("SFTP uses SSH. Leave the password empty to use the SSH agent, or choose a private key file. The host key is trusted on first use.", comment: "Connect to Server hint")
+            hintLabel.stringValue = NSLocalizedString("SFTP uses SSH. Leave the password empty to use the SSH agent, or choose a private key file. On the first connection Gubu shows the server’s fingerprint for you to confirm.", comment: "Connect to Server hint")
         case .ftp, .ftps:
             hintLabel.stringValue = NSLocalizedString("FTP/FTPS credentials are used for this session only and are not saved.", comment: "Connect to Server hint")
         case .webdav, .webdavs:

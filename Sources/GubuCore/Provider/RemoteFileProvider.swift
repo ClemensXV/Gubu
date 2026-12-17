@@ -362,7 +362,10 @@ public struct SFTPRemoteProvider: FileProvider, RemoteFileTransferring {
         var sftpArguments = [
             "-q",
             "-P", String(connection.port),
-            "-oStrictHostKeyChecking=accept-new",
+            // Only servers whose key is in known_hosts. A new server is put
+            // there by `SSHHostKeys.trust` after the user has confirmed its
+            // fingerprint; sftp itself never accepts a key on its own.
+            "-oStrictHostKeyChecking=yes",
             "-oConnectTimeout=20",
             "-oNumberOfPasswordPrompts=1"
         ]
@@ -481,8 +484,12 @@ private final class PTYReader {
                 continue
             }
             if marker == "yes/no" {
-                write("yes\n")
-                continue
+                // Never answer a host key question unseen.
+                write("no\n")
+                throw FileProviderError.ioFailure(
+                    URL(fileURLWithPath: "/"),
+                    underlying: NSLocalizedString("The server’s host key is not known. Connect again and confirm its fingerprint.", comment: "Remote error")
+                )
             }
             if marker == "sftp>" {
                 return

@@ -420,7 +420,7 @@
 "SFTP login timed out" = "Zeitüberschreitung bei der SFTP-Anmeldung";
 "SFTP read failed" = "SFTP-Lesefehler";
 "SFTP timed out waiting for %@" = "SFTP-Zeitüberschreitung beim Warten auf %@";
-"SFTP uses SSH. Leave the password empty to use the SSH agent, or choose a private key file. The host key is trusted on first use." = "SFTP verwendet SSH. Das Passwort leer lassen, um den SSH-Agent zu verwenden, oder eine private Schlüsseldatei auswählen. Dem Host-Schlüssel wird bei der ersten Verbindung vertraut.";
+"SFTP uses SSH. Leave the password empty to use the SSH agent, or choose a private key file. On the first connection Gubu shows the server’s fingerprint for you to confirm." = "SFTP verwendet SSH. Das Passwort leer lassen, um den SSH-Agent zu verwenden, oder eine private Schlüsseldatei auswählen. Bei der ersten Verbindung zeigt Gubu den Fingerabdruck des Servers zur Bestätigung.";
 "Shell script" = "Shell-Skript";
 "Shortcut" = "Kurzbefehl";
 "Shortcut for “%@”" = "Tastaturkurzbefehl für „%@“";
@@ -971,3 +971,10 @@
 "This volume has no Trash. Deleting here is final and cannot be undone." = "Dieses Volume hat keinen Papierkorb. Löschen ist hier endgültig und lässt sich nicht widerrufen.";
 "“%@” is on a volume without a Trash." = "„%@“ liegt auf einem Volume ohne Papierkorb.";
 "Delete Permanently" = "Endgültig löschen";
+
+/* SFTP host keys */
+"“%@” is a new server" = "„%@“ ist ein neuer Server";
+"Gubu has not connected to this server before. Compare its fingerprint with the one your provider or administrator gave you. Your password is only sent after you trust it." = "Gubu war mit diesem Server noch nicht verbunden. Vergleiche den Fingerabdruck mit dem, den dein Anbieter oder Administrator dir genannt hat. Dein Passwort wird erst gesendet, wenn du dem Server vertraust.";
+"Trust and Connect" = "Vertrauen und verbinden";
+"The server’s host key is not known. Connect again and confirm its fingerprint." = "Der Host-Schlüssel des Servers ist nicht bekannt. Verbinde dich erneut und bestätige den Fingerabdruck.";
+"The name contains characters that cannot be sent to the server" = "Der Name enthält Zeichen, die nicht an den Server gesendet werden können";
