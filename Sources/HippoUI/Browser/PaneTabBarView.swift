@@ -152,17 +152,16 @@ final class TabItemView: NSView, NSDraggingSource {
         isSelectedTab = selected
         if let fill = HippoAccent.tab {
             // A theme fill for the tabs: the selected one blends in the
-            // accent (active side) or a touch of gray (other side).
+            // accent, strongly on the active side and lightly on the other.
             let color = !selected ? fill
-                : paneIsActive ? (fill.blended(withFraction: 0.30, of: .hippoAccent) ?? fill)
-                : (fill.blended(withFraction: 0.12, of: .labelColor) ?? fill)
+                : (fill.blended(withFraction: paneIsActive ? 0.30 : 0.12, of: .hippoAccent) ?? fill)
             highlight.layer?.backgroundColor = color.cgColor
         } else {
             highlight.layer?.backgroundColor = !selected
                 ? NSColor.clear.cgColor
                 : paneIsActive
                     ? NSColor.hippoAccent.withAlphaComponent(0.20).cgColor
-                    : NSColor.labelColor.withAlphaComponent(0.07).cgColor
+                    : NSColor.hippoAccent.withAlphaComponent(0.08).cgColor
         }
         titleLabel.textColor = selected ? .labelColor : .secondaryLabelColor
         titleLabel.font = .systemFont(

@@ -310,9 +310,9 @@ final class TreemapPromptView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         icon.image = NSImage(systemSymbolName: "square.grid.3x3.square", accessibilityDescription: nil)
-        icon.symbolConfiguration = .init(pointSize: 30, weight: .light)
+        icon.symbolConfiguration = .init(pointSize: 22, weight: .light)
         icon.contentTintColor = .secondaryLabelColor
-        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        title.font = .systemFont(ofSize: 13, weight: .medium)
         subtitle.font = .systemFont(ofSize: 11)
         subtitle.textColor = .secondaryLabelColor
         // A narrow preview truncates the text instead of widening the panes.
@@ -351,14 +351,20 @@ final class TreemapPromptView: NSView {
         let rect = bounds.insetBy(dx: 1, dy: 1)
         let path = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
         let accent = NSColor.hippoAccent
-        let fill: CGFloat = isScanning ? 0.04 : pressed ? 0.20 : hovering ? 0.12 : 0.06
-        accent.withAlphaComponent(fill).setFill()
-        path.fill()
-        accent.withAlphaComponent(isScanning ? 0.3 : hovering ? 0.9 : 0.5).setStroke()
-        path.lineWidth = 1.5
-        path.setLineDash([6, 4], count: 2, phase: 0)
+        // Quiet at rest (a faint outline in the text colour); the accent
+        // colour appears only under the mouse.
+        let active = hovering && !isScanning
+        if active || pressed {
+            accent.withAlphaComponent(pressed ? 0.16 : 0.08).setFill()
+            path.fill()
+        }
+        (active ? accent.withAlphaComponent(0.7) : NSColor.labelColor.withAlphaComponent(0.12)).setStroke()
+        path.lineWidth = 1
+        path.setLineDash([5, 4], count: 2, phase: 0)
         path.stroke()
-        icon.contentTintColor = hovering && !isScanning ? accent : .secondaryLabelColor
+        icon.contentTintColor = active ? accent : .tertiaryLabelColor
+        title.textColor = active ? .labelColor : .secondaryLabelColor
+        subtitle.textColor = active ? .secondaryLabelColor : .tertiaryLabelColor
     }
 
     override func updateTrackingAreas() {
