@@ -278,9 +278,27 @@ Hippo runs on **macOS 14 Sonoma or newer**, on Apple silicon and Intel Macs
 [Releases](../../releases) page, unzip it and move Hippo to Applications.
 
 Hippo is not notarized by Apple (that needs a paid developer account), so
-macOS blocks the first start: open Hippo once, then go to System Settings ›
-Privacy & Security, scroll down and click **Open Anyway**. On macOS 14 a
-right-click on Hippo › Open does the same. After that it starts normally.
+macOS blocks the first start. Clicking the warning away is not enough. Do
+this once:
+
+1. Open Hippo. macOS says it can't check it; click **Done** (not Move to Trash).
+2. Open System Settings › Privacy & Security and scroll down to Security.
+   There is a line about Hippo: click **Open Anyway**.
+3. Confirm with your password or Touch ID, then click **Open Anyway** once more.
+
+After that Hippo starts normally, also after updates installed the same way.
+On macOS 14 Sonoma a right-click on Hippo › Open does the same; from macOS 15
+Sequoia on that no longer works.
+
+If you are at home in Terminal, this does the same in one step (it removes
+the "downloaded from the internet" mark from the app):
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Hippo.app
+```
+
+Only do this for an app you trust and got from this repository's Releases
+page.
 
 ### Build it yourself
 
