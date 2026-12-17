@@ -46,6 +46,10 @@ was called Hippo before.
 
 ### Browsing
 
+- Select with the mouse as in Finder: drag from an empty spot (beside a
+  name, or below the last file) to draw a selection frame; with ⌘ it toggles
+  the files it touches, with ⇧ it adds them. Dragging a name or icon still
+  moves the files.
 - Two panes with a sidebar, a clickable path bar and a status bar per side
   (`1 of 15 selected (91 bytes), 28,75 GB available`).
 - Single Pane (⌘\ or the toolbar button next to New Folder) hides the right

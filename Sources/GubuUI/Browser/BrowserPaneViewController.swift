@@ -3079,7 +3079,96 @@ private final class ActivatingTableView: NSTableView {
 
     override func mouseDown(with event: NSEvent) {
         onActivate?()
-        super.mouseDown(with: event)
+        // As in Finder's list: dragging from a file's name or icon moves the
+        // files; dragging from anywhere else draws a selection frame.
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let point = convert(event.locationInWindow, from: nil)
+        guard event.clickCount == 1, flags.isSubset(of: [.command, .shift]), !isOnItem(point) else {
+            super.mouseDown(with: event)
+            return
+        }
+        trackSelectionFrame(from: point, mouseDown: event, flags: flags)
+    }
+
+    /// The point is on a file's icon or the text of its name (or on a
+    /// group header), where a press keeps its usual meaning.
+    private func isOnItem(_ point: NSPoint) -> Bool {
+        let row = row(at: point)
+        guard row >= 0 else { return false }
+        if delegate?.tableView?(self, shouldSelectRow: row) == false { return true }
+        let column = column(at: point)
+        guard column >= 0, tableColumns[column].identifier.rawValue == "name",
+              let cell = view(atColumn: column, row: row, makeIfNecessary: false) as? NSTableCellView else { return false }
+        if let image = cell.imageView, image.convert(image.bounds, to: self).insetBy(dx: -2, dy: -2).contains(point) {
+            return true
+        }
+        if let field = cell.textField {
+            var text = field.convert(field.bounds, to: self)
+            text.size.width = min(text.width, field.attributedStringValue.size().width + 4)
+            return text.insetBy(dx: -2, dy: -2).contains(point)
+        }
+        return false
+    }
+
+    private func trackSelectionFrame(from start: NSPoint, mouseDown: NSEvent, flags: NSEvent.ModifierFlags) {
+        guard let window else { return }
+        let initial = selectedRowIndexes
+        var frameView: SelectionFrameView?
+        NSEvent.startPeriodicEvents(afterDelay: 0.1, withPeriod: 0.05)
+        defer {
+            NSEvent.stopPeriodicEvents()
+            frameView?.removeFromSuperview()
+        }
+        var lastLocation = mouseDown.locationInWindow
+        while let event = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp, .periodic]) {
+            if event.type == .leftMouseUp {
+                if frameView == nil {
+                    // Only a click: let the table handle it as one.
+                    window.postEvent(event, atStart: true)
+                    super.mouseDown(with: mouseDown)
+                }
+                return
+            }
+            if event.type == .leftMouseDragged {
+                lastLocation = event.locationInWindow
+                autoscroll(with: event)
+            } else if frameView != nil, let drag = NSEvent.mouseEvent(
+                with: .leftMouseDragged, location: lastLocation, modifierFlags: [], timestamp: event.timestamp,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                // Held still at the edge: keep scrolling.
+                autoscroll(with: drag)
+            }
+            let current = convert(lastLocation, from: nil)
+            if frameView == nil {
+                guard hypot(current.x - start.x, current.y - start.y) > 3 else { continue }
+                let view = SelectionFrameView()
+                addSubview(view)
+                frameView = view
+                window.makeFirstResponder(self)
+            }
+            let rect = NSRect(x: min(start.x, current.x), y: min(start.y, current.y),
+                              width: abs(current.x - start.x), height: abs(current.y - start.y))
+            frameView?.frame = rect
+            var touched = IndexSet()
+            let range = rows(in: rect)
+            if range.length > 0 {
+                for row in range.location..<(range.location + range.length)
+                where delegate?.tableView?(self, shouldSelectRow: row) != false {
+                    touched.insert(row)
+                }
+            }
+            let selection: IndexSet
+            if flags.contains(.command) {
+                selection = initial.symmetricDifference(touched)
+            } else if flags.contains(.shift) {
+                selection = initial.union(touched)
+            } else {
+                selection = touched
+            }
+            if selection != selectedRowIndexes {
+                selectRowIndexes(selection, byExtendingSelection: false)
+            }
+        }
     }
 
     var onOpen: (() -> Void)?
@@ -3105,6 +3194,22 @@ private final class ActivatingTableView: NSTableView {
         if MenuKeyRouting.performPatternKey(event, from: self) { return }
         super.keyDown(with: event)
     }
+}
+
+/// The rectangle drawn while selecting files by dragging.
+private final class SelectionFrameView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.borderWidth = 1
+        layer?.borderColor = NSColor.gubuAccent.withAlphaComponent(0.8).cgColor
+        layer?.backgroundColor = NSColor.gubuAccent.withAlphaComponent(0.15).cgColor
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    // Clicks go through to the table.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// Sends keys with ⌥ or ⌃ (and F-keys) to the menu first. AppKit only
