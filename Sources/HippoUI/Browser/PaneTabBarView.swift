@@ -222,6 +222,19 @@ public final class PaneTabBarView: NSView {
     /// The + button's tooltip.
     public func setNewButtonToolTip(_ tip: String) { newButton.toolTip = tip }
 
+    /// The + adds a terminal (the bottom area): it reads "+ [terminal]".
+    public func showNewButtonAsAddTerminal() {
+        let label = NSLocalizedString("Add Terminal", comment: "Bottom area + button")
+        let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
+        newButton.image = NSImage(systemSymbolName: "terminal", accessibilityDescription: label)?
+            .withSymbolConfiguration(config)
+        newButton.title = "+"
+        newButton.font = .systemFont(ofSize: 14, weight: .regular)
+        newButton.imagePosition = .imageTrailing
+        newButton.setAccessibilityLabel(label)
+        newButtonWidth.constant = 40
+    }
+
     public override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true

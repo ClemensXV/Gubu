@@ -592,6 +592,7 @@ public final class BrowserTabsViewController: NSViewController {
         bottomBar.acceptsFileDrops = false
         bottomBar.tabHint = NSLocalizedString("Drag a terminal to the other side's bottom area to move it there", comment: "Bottom area tab tooltip")
         bottomBar.setNewButtonToolTip(NSLocalizedString("Add a terminal", comment: "Bottom area + tooltip"))
+        bottomBar.showNewButtonAsAddTerminal()
         bottomBar.onNew = { [weak self] in self?.addTerminal() }
         bottomBar.onSelect = { [weak self] index in self?.selectBottomTab(index) }
         bottomBar.onClose = { [weak self] index in self?.closeBottomTab(index) }
