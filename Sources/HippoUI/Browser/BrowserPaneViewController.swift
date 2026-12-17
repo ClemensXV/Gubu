@@ -3613,6 +3613,16 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
 
     // MARK: - Drag & drop
 
+    /// While files are dragged from a list, the tab bars widen their +
+    /// button into a target for "open as a new tab".
+    public func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+        NotificationCenter.default.post(name: .hippoFileDragChanged, object: nil, userInfo: ["active": true])
+    }
+
+    public func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        NotificationCenter.default.post(name: .hippoFileDragChanged, object: nil, userInfo: ["active": false])
+    }
+
     public func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
         let rows = self.rows
         guard row < rows.count, case .item(let item) = rows[row] else { return nil }
@@ -3923,6 +3933,8 @@ public extension Notification.Name {
     /// Shows `userInfo["url"]` in the other pane: opens its folder and
     /// selects it (or, with `openFolder`, opens the URL itself).
     static let hippoRevealInOtherPane = Notification.Name("hippoRevealInOtherPane")
+    /// A file drag from a pane began ("active": true) or ended.
+    static let hippoFileDragChanged = Notification.Name("hippoFileDragChanged")
     /// Requests the Get Info panel for the URLs in `userInfo["urls"]`.
     static let hippoGetInfo = Notification.Name("hippoGetInfo")
     /// Opens the advanced search window; `userInfo` carries the root folder,

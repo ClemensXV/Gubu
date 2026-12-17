@@ -272,8 +272,8 @@ public final class PaneTabBarView: NSView {
 
             newButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             newButton.centerYAnchor.constraint(equalTo: stack.centerYAnchor),
-            newButton.widthAnchor.constraint(equalToConstant: 20),
-            newButton.heightAnchor.constraint(equalToConstant: 20),
+            newButtonWidth,
+            newButton.heightAnchor.constraint(equalToConstant: 22),
 
             dropHighlight.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             dropHighlight.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
@@ -384,6 +384,73 @@ public final class PaneTabBarView: NSView {
     public var onFileDragOperation: ((NSDraggingInfo, Int) -> NSDragOperation)?
     /// Files dropped onto a tab.
     public var onFileDrop: ((NSDraggingInfo, Int) -> Bool)?
+    /// Files dropped onto the + button: each opens as a new tab (a folder
+    /// itself, a file in its folder).
+    public var onOpenAsTabs: (([URL]) -> Void)?
+    private var overNewButton = false
+    private lazy var newButtonWidth = newButton.widthAnchor.constraint(equalToConstant: 20)
+    private lazy var newButtonWideWidth = newButton.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.25)
+    private var newButtonIsWide = false
+
+    /// During a file drag the + grows to a quarter of the bar and says
+    /// "New Tab", a target for opening the dragged folders as tabs.
+    /// A drag from one of Hippo's panes is under way: the + stays wide
+    /// until it ends, also when the mouse leaves the bar.
+    public func setPaneDragActive(_ active: Bool) {
+        paneDragActive = active
+        setNewTabDropTargetShown(active)
+    }
+    private var paneDragActive = false
+
+    public override func draggingEnded(_ sender: NSDraggingInfo) {
+        if !paneDragActive { setNewTabDropTargetShown(false) }
+    }
+
+    public func setNewTabDropTargetShown(_ shown: Bool) {
+        guard shown != newButtonIsWide else { return }
+        newButtonIsWide = shown
+        newButton.wantsLayer = true
+        newButton.layer?.cornerRadius = 6
+        newButton.layer?.borderWidth = shown ? 1 : 0
+        newButton.layer?.borderColor = NSColor.hippoAccent.withAlphaComponent(0.6).cgColor
+        newButton.layer?.backgroundColor = shown ? NSColor.hippoAccent.withAlphaComponent(0.10).cgColor : nil
+        newButton.title = shown ? NSLocalizedString("New Tab", comment: "Drop target on the tab bar while dragging files") : ""
+        newButton.imagePosition = shown ? .imageLeading : .imageOnly
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            context.allowsImplicitAnimation = true
+            newButtonWidth.isActive = !shown
+            newButtonWideWidth.isActive = shown
+            layoutSubtreeIfNeeded()
+        }
+        if !shown { setOverNewButton(false) }
+    }
+
+    /// The file URLs on the pasteboard of a drag.
+    private func draggedFileURLs(_ info: NSDraggingInfo) -> [URL] {
+        (info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+    }
+
+    /// The drag is over the + button, past the last tab.
+    private func isOverNewButton(_ info: NSDraggingInfo) -> Bool {
+        let point = convert(info.draggingLocation, from: nil)
+        return point.x >= stack.frame.maxX
+    }
+
+    private func setOverNewButton(_ over: Bool) {
+        guard over != overNewButton else { return }
+        overNewButton = over
+        newButton.contentTintColor = over ? .hippoAccent : .secondaryLabelColor
+        if newButtonIsWide {
+            newButton.layer?.backgroundColor = NSColor.hippoAccent.withAlphaComponent(over ? 0.25 : 0.10).cgColor
+        }
+        if over {
+            insertionX?.constant = stack.bounds.width
+            insertionLine.isHidden = false
+        } else {
+            insertionLine.isHidden = true
+        }
+    }
     private var fileDropIndex: Int?
     private var springTimer: Timer?
 
@@ -411,6 +478,14 @@ public final class PaneTabBarView: NSView {
 
     private func updateDropFeedback(_ info: NSDraggingInfo) -> NSDragOperation {
         guard let (bar, index) = draggedTab(info) else {
+            // A drag from outside Hippo widens the + once it reaches the bar.
+            if !draggedFileURLs(info).isEmpty { setNewTabDropTargetShown(true) }
+            if isOverNewButton(info), !draggedFileURLs(info).isEmpty {
+                setFileDropIndex(nil)
+                setOverNewButton(true)
+                return .link
+            }
+            setOverNewButton(false)
             guard let tab = tabIndex(at: info) else {
                 setFileDropIndex(nil)
                 return []
@@ -451,6 +526,8 @@ public final class PaneTabBarView: NSView {
     }
 
     public override func draggingExited(_ sender: NSDraggingInfo?) {
+        setOverNewButton(false)
+        if !paneDragActive { setNewTabDropTargetShown(false) }
         setFileDropIndex(nil)
         dropHighlight.isHidden = true
         insertionLine.isHidden = true
@@ -460,6 +537,13 @@ public final class PaneTabBarView: NSView {
         dropHighlight.isHidden = true
         insertionLine.isHidden = true
         guard let (bar, index) = draggedTab(sender) else {
+            if overNewButton {
+                setOverNewButton(false)
+                let urls = draggedFileURLs(sender)
+                guard !urls.isEmpty else { return false }
+                DispatchQueue.main.async { [weak self] in self?.onOpenAsTabs?(urls) }
+                return true
+            }
             let tab = fileDropIndex ?? tabIndex(at: sender)
             setFileDropIndex(nil)
             guard let tab else { return false }

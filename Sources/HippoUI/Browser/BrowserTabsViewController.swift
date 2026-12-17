@@ -113,7 +113,19 @@ public final class BrowserTabsViewController: NSViewController {
             guard let self, self.panes.indices.contains(index), self.panes[index].acceptsFileDrops else { return false }
             return self.activePane.acceptDrop(info, into: self.panes[index].model.directory)
         }
+        tabBar.onOpenAsTabs = { [weak self] urls in
+            guard let self else { return }
+            for url in urls {
+                let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                self.newTab(at: isFolder ? url : url.deletingLastPathComponent())
+                if !isFolder { self.activePane.reveal(url) }
+            }
+        }
         tabBar.onTabMenu = { [weak self] index in self?.tabMenu(for: index) }
+        NotificationCenter.default.addObserver(forName: .hippoFileDragChanged, object: nil, queue: .main) { [weak self] note in
+            let active = note.userInfo?["active"] as? Bool == true
+            MainActor.assumeIsolated { self?.tabBar.setPaneDragActive(active) }
+        }
         root.addSubview(tabBar)
 
         // The pane on top, and below it an optional preview of the selected file.

@@ -49,7 +49,9 @@ files in a folder, and feels at home on macOS.
   pane; it keeps its folder and tabs, and the divider returns where it was.
 - Tabs on each side: drag a tab to the other side or reorder it within its
   bar. Drop files on a tab to move or copy them into that tab's
-  folder (same rules as any drop); resting on a tab opens it. The folders of the
+  folder (same rules as any drop); resting on a tab opens it. While you drag,
+  the + at the end of each tab bar widens into a New Tab area: drop a folder
+  there to open it as a new tab on that side (a file opens in its folder). The folders of the
   path bar take drops the same way. A side that loses its last tab opens a fresh one in your home folder.
   Tabs come back after a relaunch; a folder that is gone opens its nearest
   existing parent.
