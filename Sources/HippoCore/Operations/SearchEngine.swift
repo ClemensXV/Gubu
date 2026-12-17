@@ -161,6 +161,14 @@ public struct SearchEngine: Sendable {
             return spotlightMatches(content, in: criteria.root, caseSensitive: criteria.caseSensitive)
         }()
 
+        var lastFlush = Date()
+        func flush() {
+            lastFlush = Date()
+            guard !batch.isEmpty else { return }
+            continuation.yield(.batch(batch))
+            batch.removeAll()
+        }
+
         func finish(cancelled: Bool) {
             if !batch.isEmpty {
                 continuation.yield(.batch(batch))
@@ -227,9 +235,10 @@ public struct SearchEngine: Sendable {
                let item = provider.item(at: url) {
                 batch.append(item)
                 matched += 1
-                if batch.count >= 200 {
-                    continuation.yield(.batch(batch))
-                    batch.removeAll()
+                // Hand results over in batches, but at least every quarter
+                // second, so they show while a large tree is still scanned.
+                if batch.count >= 200 || Date().timeIntervalSince(lastFlush) > 0.25 {
+                    flush()
                 }
                 if matched >= criteria.maxResults {
                     truncated = true
@@ -238,6 +247,8 @@ public struct SearchEngine: Sendable {
             }
 
             if scanned % 500 == 0 {
+                // Matches found so far appear together with the count.
+                flush()
                 continuation.yield(.progress(SearchProgress(
                     scanned: scanned,
                     matched: matched,
