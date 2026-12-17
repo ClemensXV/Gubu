@@ -8,6 +8,8 @@ import GubuCore
 /// the others stay alive so their FSEvents watchers keep the listings warm.
 @MainActor
 public final class BrowserTabsViewController: NSViewController {
+    /// Notification observers; they go away with this object.
+    private let observers = ObserverBag()
     public var onActivate: (() -> Void)?
     /// Forwarded from every pane in this tab container.
     public var onOperation: ((FileOperationRecord) -> Void)?
@@ -109,7 +111,7 @@ public final class BrowserTabsViewController: NSViewController {
             }
         }
         tabBar.onMoveTab = { [weak self] from, to in self?.moveTab(from: from, to: to) }
-        NotificationCenter.default.addObserver(forName: .gubuShowTreemap, object: nil, queue: .main) { [weak self] note in
+        observers.add(NotificationCenter.default.addObserver(forName: .gubuShowTreemap, object: nil, queue: .main) { [weak self] note in
             let url = note.userInfo?["url"] as? URL
             let sender = (note.object as AnyObject?).map(ObjectIdentifier.init)
             MainActor.assumeIsolated {
@@ -119,7 +121,7 @@ public final class BrowserTabsViewController: NSViewController {
                 if self.preview.url != url { self.preview.show(url) }
                 self.preview.startTreemap()
             }
-        }
+        })
         // Files dropped on a tab go into that tab's folder, as Finder's tabs do.
         tabBar.onFileDragOperation = { [weak self] info, index in
             guard let self, self.panes.indices.contains(index), self.panes[index].acceptsFileDrops else { return [] }
@@ -138,10 +140,10 @@ public final class BrowserTabsViewController: NSViewController {
             }
         }
         tabBar.onTabMenu = { [weak self] index in self?.tabMenu(for: index) }
-        NotificationCenter.default.addObserver(forName: .gubuFileDragChanged, object: nil, queue: .main) { [weak self] note in
+        observers.add(NotificationCenter.default.addObserver(forName: .gubuFileDragChanged, object: nil, queue: .main) { [weak self] note in
             let active = note.userInfo?["active"] as? Bool == true
             MainActor.assumeIsolated { self?.tabBar.setPaneDragActive(active) }
-        }
+        })
         root.addSubview(tabBar)
 
         // The pane on top, and below it an optional preview of the selected file.

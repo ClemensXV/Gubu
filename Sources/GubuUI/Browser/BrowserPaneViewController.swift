@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 /// settings and auxiliary panels, where it is a better fit.
 @MainActor
 public final class BrowserPaneViewController: NSViewController {
+    /// Notification observers; they go away with this object.
+    private let observers = ObserverBag()
     public let model: BrowserModel
     /// Whether this pane owns the cursor. The inactive pane hides its cursor
     /// completely, as classic two-pane managers do.
@@ -394,6 +396,7 @@ public final class BrowserPaneViewController: NSViewController {
         collectionView.menu = makeContextMenu()
         collectionView.onActivate = { [weak self] in self?.activate() }
         collectionView.onQuickLook = { [weak self] in self?.performQuickLook() }
+        collectionView.onContextMenu = { [weak self] in self?.updateContextMenuItems() }
         collectionView.onOpen = { [weak self] in self?.openSelection() }
 
         let doubleClick = NSClickGestureRecognizer(
@@ -427,6 +430,7 @@ public final class BrowserPaneViewController: NSViewController {
         tableView.delegate = self
         tableView.onActivate = { [weak self] in self?.activate() }
         tableView.onQuickLook = { [weak self] in self?.performQuickLook() }
+        tableView.onContextMenu = { [weak self] in self?.updateContextMenuItems() }
         tableView.onOpen = { [weak self] in self?.openSelection() }
         tableView.target = self
         tableView.doubleAction = #selector(tableDoubleClicked(_:))
@@ -452,13 +456,13 @@ public final class BrowserPaneViewController: NSViewController {
         headerMenu.delegate = columnMenuDelegate
         columnMenuDelegate.pane = self
         tableView.headerView?.menu = headerMenu
-        NotificationCenter.default.addObserver(forName: .gubuListColumnsDidChange, object: nil, queue: .main) { [weak self] note in
+        observers.add(NotificationCenter.default.addObserver(forName: .gubuListColumnsDidChange, object: nil, queue: .main) { [weak self] note in
             let reset = note.userInfo?["reset"] as? Bool == true
             MainActor.assumeIsolated {
                 if reset { self?.restoreDefaultColumnLayout() }
                 self?.applyHiddenColumns()
             }
-        }
+        })
 
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
@@ -563,6 +567,24 @@ public final class BrowserPaneViewController: NSViewController {
         setPreviewButtonState(false)
     }
 
+    private static let cloudSeparatorTag = 9_401
+
+    /// Called right before a context menu opens, with the selection final.
+    private func updateContextMenuItems() {
+        let canRun = runnableSelection != nil
+        let hasCloud = !cloudSelection.isEmpty
+        for menu in [tableView.menu, collectionView.menu].compactMap({ $0 }) {
+            for item in menu.items {
+                if item.action == #selector(runInTerminalAction) {
+                    item.isHidden = !canRun
+                } else if item.action == #selector(downloadCloudAction) || item.action == #selector(removeCloudDownloadAction)
+                            || item.tag == Self.cloudSeparatorTag {
+                    item.isHidden = !hasCloud
+                }
+            }
+        }
+    }
+
     private func makeContextMenu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(withTitle: NSLocalizedString("Open", comment: "Context menu item"), action: #selector(openSelection), keyEquivalent: "")
@@ -594,14 +616,15 @@ public final class BrowserPaneViewController: NSViewController {
         menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("Reveal in Finder", comment: "Context menu item"), action: #selector(revealInFinderAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Open in Terminal", comment: "Context menu item"), action: #selector(openInTerminalAction), keyEquivalent: "")
-        if runnableSelection != nil {
-            menu.addItem(withTitle: NSLocalizedString("Run in Terminal", comment: "Context menu item"), action: #selector(runInTerminalAction), keyEquivalent: "")
-        }
-        if !cloudSelection.isEmpty {
-            menu.addItem(.separator())
-            menu.addItem(withTitle: NSLocalizedString("Download Now", comment: "Context menu item for cloud files"), action: #selector(downloadCloudAction), keyEquivalent: "")
-            menu.addItem(withTitle: NSLocalizedString("Remove Download", comment: "Context menu item for cloud files"), action: #selector(removeCloudDownloadAction), keyEquivalent: "")
-        }
+        // These three depend on what is selected. The menu is built once, so
+        // they are always in it and `updateContextMenuItems` shows or hides
+        // them each time the menu opens.
+        menu.addItem(withTitle: NSLocalizedString("Run in Terminal", comment: "Context menu item"), action: #selector(runInTerminalAction), keyEquivalent: "")
+        let cloudSeparator = NSMenuItem.separator()
+        cloudSeparator.tag = Self.cloudSeparatorTag
+        menu.addItem(cloudSeparator)
+        menu.addItem(withTitle: NSLocalizedString("Download Now", comment: "Context menu item for cloud files"), action: #selector(downloadCloudAction), keyEquivalent: "")
+        menu.addItem(withTitle: NSLocalizedString("Remove Download", comment: "Context menu item for cloud files"), action: #selector(removeCloudDownloadAction), keyEquivalent: "")
         menu.items.forEach { $0.target = self }
 
         // Window-level commands: no target, so they travel the responder chain
@@ -2080,8 +2103,6 @@ public final class BrowserPaneViewController: NSViewController {
         }
     }
 
-    /// Moves require explicit confirmation: trashing from a two-pane manager is
-    /// easy to trigger by accident.
     /// For volumes without a Trash: deleting is final and has to be confirmed.
     private func confirmPermanentDelete(_ items: [FileItem]) -> Bool {
         let alert = NSAlert()
@@ -2096,6 +2117,8 @@ public final class BrowserPaneViewController: NSViewController {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
+    /// Trashing requires explicit confirmation: from a two-pane manager it is
+    /// easy to trigger by accident.
     private func confirmTrash(_ items: [FileItem]) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -2444,19 +2467,28 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     @objc func downloadCloudAction() {
-        let failures = CloudFiles.download(cloudSelection)
-        reportCloudFailures(failures, title: NSLocalizedString("Some items could not be downloaded", comment: "Cloud download error title"))
-        // The sync client updates the files over the next moments.
-        for delay in [1.0, 4.0] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.model.reload() }
+        let urls = cloudSelection
+        // Off the main thread: a folder is walked through item by item.
+        Task { [weak self] in
+            let failures = await Task.detached(priority: .userInitiated) { CloudFiles.download(urls) }.value
+            guard let self else { return }
+            self.reportCloudFailures(failures, title: NSLocalizedString("Some items could not be downloaded", comment: "Cloud download error title"))
+            // The sync client updates the files over the next moments.
+            for delay in [1.0, 4.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.model.reload() }
+            }
         }
     }
 
     @objc func removeCloudDownloadAction() {
-        let failures = CloudFiles.removeDownloads(cloudSelection)
-        reportCloudFailures(failures, title: NSLocalizedString("Some downloads could not be removed", comment: "Cloud evict error title"))
-        for delay in [0.5, 3.0] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.model.reload() }
+        let urls = cloudSelection
+        Task { [weak self] in
+            let failures = await Task.detached(priority: .userInitiated) { CloudFiles.removeDownloads(urls) }.value
+            guard let self else { return }
+            self.reportCloudFailures(failures, title: NSLocalizedString("Some downloads could not be removed", comment: "Cloud evict error title"))
+            for delay in [0.5, 3.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.model.reload() }
+            }
         }
     }
 
@@ -2581,8 +2613,7 @@ public final class BrowserPaneViewController: NSViewController {
                 mergeFiles: mergeFiles,
                 isCancelled: { token.isCancelled },
                 progress: { value in
-                    Task { @MainActor [weak self] in
-                        _ = self
+                    Task { @MainActor in
                         row.show(value)
                         let current = value.currentName.isEmpty
                             ? initialDetail
@@ -3204,6 +3235,7 @@ private final class ThemedRowView: NSTableRowView {
 /// already selected row. Without this, clicking a row in a pane that is not
 /// active leaves commands (copy, trash, paste) pointed at the other pane.
 private final class ActivatingTableView: NSTableView {
+    var onContextMenu: (() -> Void)?
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
 
@@ -3231,6 +3263,7 @@ private final class ActivatingTableView: NSTableView {
         } else if !selectedRowIndexes.contains(row), delegate?.tableView?(self, shouldSelectRow: row) != false {
             selectRowIndexes([row], byExtendingSelection: false)
         }
+        onContextMenu?()
         return super.menu(for: event)
     }
 
@@ -3423,6 +3456,7 @@ final class ArchivePromiseWriter: NSObject, NSFilePromiseProviderDelegate, @unch
 /// Collection view that reports activation, open-on-double-click and Space
 /// the same way the table does.
 private final class BrowserCollectionView: NSCollectionView {
+    var onContextMenu: (() -> Void)?
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
     var onOpen: (() -> Void)?
@@ -3445,6 +3479,7 @@ private final class BrowserCollectionView: NSCollectionView {
             if !old.isEmpty { delegate?.collectionView?(self, didDeselectItemsAt: old) }
             if !new.isEmpty { delegate?.collectionView?(self, didSelectItemsAt: new) }
         }
+        onContextMenu?()
         return super.menu(for: event)
     }
 

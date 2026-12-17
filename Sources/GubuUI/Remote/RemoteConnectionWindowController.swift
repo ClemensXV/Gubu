@@ -276,8 +276,8 @@ public final class RemoteConnectionWindowController: NSWindowController {
     }
 
     private func dismiss() {
-        if let parent = window?.sheetParent {
-            parent.endSheet(window!)
+        if let window, let parent = window.sheetParent {
+            parent.endSheet(window)
         } else {
             window?.close()
         }

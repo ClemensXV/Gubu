@@ -968,6 +968,13 @@ public final class MainWindowController: NSWindowController {
         return pane.selectedItems.map(\.url).filter(\.isFileURL)
     }
 
+    /// The tags of the items to tag, as the listing read them.
+    private var itemsToTagTags: [[FileTag]] {
+        let pane = activePane
+        guard !pane.model.isRemote, !pane.model.isArchive else { return [] }
+        return pane.selectedItems.filter { $0.url.isFileURL }.map(\.tags)
+    }
+
     @objc func toggleTag(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String else { return }
         changeTags { try FileTags.toggle(FileTags.parse(raw), on: $0) }
@@ -1953,12 +1960,18 @@ public final class MainWindowController: NSWindowController {
         alert.addButton(withTitle: NSLocalizedString("Empty Trash", comment: "Alert button"))
         alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        var failed: Error?
-        for item in items {
-            do { try manager.removeItem(at: item) } catch { failed = failed ?? error }
+        // A full Trash can take a while: delete off the main thread.
+        Task { [weak self] in
+            let failed = await Task.detached(priority: .userInitiated) { () -> Error? in
+                var failed: Error?
+                for item in items {
+                    do { try FileManager.default.removeItem(at: item) } catch { failed = failed ?? error }
+                }
+                return failed
+            }.value
+            if let failed { NSAlert(error: failed).runModal() }
+            self?.allPanes.forEach { $0.model.reload() }
         }
-        if let failed { NSAlert(error: failed).runModal() }
-        allPanes.forEach { $0.model.reload() }
     }
 
     /// Ejects a volume. Panes showing something on it move to the home
@@ -2368,11 +2381,13 @@ extension MainWindowController: NSMenuItemValidation {
             let urls = itemsToTag
             guard !urls.isEmpty, let raw = menuItem.representedObject as? String else { return false }
             let tag = FileTags.parse(raw)
-            let having = urls.filter { url in FileTags.tags(of: url).contains { $0.name.caseInsensitiveCompare(tag.name) == .orderedSame } }.count
+            // From the listing, not from the disk: this runs for every tag
+            // item each time the menu opens.
+            let having = itemsToTagTags.filter { tags in tags.contains { $0.name.caseInsensitiveCompare(tag.name) == .orderedSame } }.count
             menuItem.state = having == 0 ? .off : (having == urls.count ? .on : .mixed)
             return true
         case #selector(removeAllTags(_:)):
-            return !itemsToTag.isEmpty && !FileTags.union(of: itemsToTag).isEmpty
+            return !itemsToTag.isEmpty && itemsToTagTags.contains { !$0.isEmpty }
         case #selector(addCustomTag(_:)):
             return !itemsToTag.isEmpty
         case #selector(extractHere(_:)):

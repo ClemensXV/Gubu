@@ -2,7 +2,6 @@
    To add a language: copy this file to Resources/<code>.lproj/, translate the
    right-hand side, and add <code> to CFBundleLocalizations in Info.plist. */
 
-" preview" = " Vorschau";
 " · limit reached" = " · Limit erreicht";
 " · scanned %@" = " · %@ durchsucht";
 " · stopped" = " · gestoppt";
@@ -10,8 +9,6 @@
 "%1$@ of %2$@ selected" = "%1$@ von %2$@ ausgewählt";
 "%1$@ · %2$ld changes" = "%1$@ · %2$ld Änderungen";
 "%1$@ — %2$ld items" = "%1$@ — %2$ld Objekte";
-"%1$@ — %2$ld%%" = "%1$@ — %2$ld %%";
-"%1$@ “%2$@” — %3$ld%%" = "%1$@ „%2$@“ — %3$ld %%";
 "%1$ld items to “%2$@”" = "%1$ld Objekte nach „%2$@“";
 "%1$ld items → “%2$@”" = "%1$ld Objekte → „%2$@“";
 "%1$ld of %2$ld items to “%3$@”" = "%1$ld von %2$ld Objekten nach „%3$@“";
@@ -35,7 +32,6 @@
 "%ld items in place" = "%ld Objekte am selben Ort";
 "%ld Items Info" = "Informationen zu %ld Objekten";
 "%ld operations" = "%ld Vorgänge";
-"0 bytes" = "0 Byte";
 "1 byte" = "1 Byte";
 "1 item" = "1 Objekt";
 "1 item in place" = "1 Objekt am selben Ort";
@@ -78,8 +74,6 @@
 "Batch rename failed" = "Stapelumbenennung fehlgeschlagen";
 "Batch Rename “%@”" = "„%@“ stapelweise umbenennen";
 "Batch Rename…" = "Stapelweise umbenennen …";
-"binary" = "binär";
-"Binary file.\n\nUse Quick Look to preview it." = "Binärdatei.\n\nFür eine Vorschau die Übersicht verwenden.";
 "Bring All to Front" = "Alle nach vorne bringen";
 "Bundle" = "Bundle";
 "Calculate Folder Size" = "Ordnergröße berechnen";
@@ -93,13 +87,11 @@
 "Changed" = "Verändert";
 "Change…" = "Ändern …";
 "Choose a private SSH key file" = "Private SSH-Schlüsseldatei auswählen";
-"Choose a ready-made shortcut layout" = "Vorgefertigte Belegung der Tastaturkurzbefehle auswählen";
 "Choose an application to open “%@”." = "Programm zum Öffnen von „%@“ auswählen.";
 "Choose how to handle the existing item." = "Auswählen, wie mit dem vorhandenen Objekt verfahren werden soll.";
 "Choose the application that opens files for editing" = "Programm auswählen, mit dem Dateien zum Bearbeiten geöffnet werden";
 "Choose the folder to search in" = "Ordner auswählen, der durchsucht werden soll";
 "Choose…" = "Auswählen …";
-"Choosing a preset replaces custom shortcuts." = "Beim Auswählen einer Vorgabe werden eigene Tastaturkurzbefehle ersetzt.";
 "Classic Commander" = "Klassischer Commander";
 "Classic two-pane function keys: F3 view, F5 copy, F6 move, F7 new folder, F8 delete, F2 refresh." = "Klassische Funktionstasten für zwei Bereiche: F3 Ansehen, F5 Kopieren, F6 Bewegen, F7 Neuer Ordner, F8 Löschen, F2 Aktualisieren.";
 "clean" = "sauber";
@@ -115,7 +107,6 @@
 "Cloud Drives" = "Cloud-Laufwerke";
 "Color scheme for the file lists" = "Farbschema für die Dateilisten";
 "Command" = "Befehl";
-"Command-key shortcuts that Gubu ships with." = "Die mit Gubu gelieferten Tastaturkurzbefehle mit der Befehlstaste.";
 "Commit" = "Commit";
 "Commit message" = "Commit-Nachricht";
 "Commit to %@" = "Commit auf %@";
@@ -156,7 +147,6 @@
 "Could not edit the selection" = "Die Auswahl konnte nicht bearbeitet werden";
 "Could not open archive" = "Archiv konnte nicht geöffnet werden";
 "Could not open the editor" = "Der Editor konnte nicht geöffnet werden";
-"Could not read this file." = "Diese Datei konnte nicht gelesen werden.";
 "Create" = "Erstellen";
 "Create a new folder" = "Neuen Ordner erstellen";
 "Created" = "Erstellt";
@@ -175,7 +165,6 @@
 "detached at %@" = "losgelöst bei %@";
 "Details" = "Details";
 "Different" = "Unterschiedlich";
-"Discard all custom shortcuts and use the preset’s keys again" = "Alle eigenen Tastaturkurzbefehle verwerfen und wieder die Tasten der Vorgabe verwenden";
 "Discard Changes" = "Änderungen verwerfen";
 "Discard changes in %ld items?" = "Änderungen in %ld Objekten verwerfen?";
 "Discard changes in “%@”?" = "Änderungen in „%@“ verwerfen?";
@@ -220,7 +209,6 @@
 "Folder" = "Ordner";
 "Folder on the server to open after connecting" = "Ordner auf dem Server, der nach dem Verbinden geöffnet wird";
 "Folder path to open; ~ stands for the home folder" = "Pfad des zu öffnenden Ordners; ~ steht für den Benutzerordner";
-"Folder\n\n%@" = "Ordner\n\n%@";
 "Folders only" = "Nur Ordner";
 "Forget" = "Vergessen";
 "Forget all saved servers?" = "Alle gesicherten Server vergessen?";
@@ -236,8 +224,6 @@
 "Git is not available: %@" = "Git ist nicht verfügbar: %@";
 "Go" = "Gehe zu";
 "Go (button)" = "Öffnen";
-"Go back" = "Zurückgehen";
-"Go forward" = "Vorwärtsgehen";
 "Go to Folder" = "Gehe zum Ordner";
 "Go to Folder…" = "Gehe zum Ordner …";
 "Go to the enclosing folder" = "Zum übergeordneten Ordner wechseln";
@@ -269,7 +255,6 @@
 "Left" = "Links";
 "Limit results to these file extensions, separated by commas or spaces" = "Ergebnisse auf diese Dateiendungen beschränken, getrennt durch Kommas oder Leerzeichen";
 "List folders above files, regardless of the sort column" = "Ordner unabhängig von der Sortierspalte über Dateien anzeigen";
-"Loading…" = "Laden …";
 "Locations" = "Orte";
 "Markdown" = "Markdown";
 "Match upper and lower case exactly when finding text" = "Beim Suchen Groß- und Kleinschreibung genau beachten";
@@ -304,7 +289,6 @@
 "No operations yet." = "Noch keine Vorgänge.";
 "No Saved Servers" = "Keine gesicherten Server";
 "No Selection" = "Keine Auswahl";
-"No selection" = "Keine Auswahl";
 "None" = "Ohne";
 "Nord" = "Nord";
 "Not available in search results" = "In Suchergebnissen nicht verfügbar";
@@ -341,7 +325,6 @@
 "PNG image" = "PNG-Bild";
 "port" = "Port";
 "Port:" = "Port:";
-"Preset:" = "Vorgabe:";
 "Press a key combination" = "Tastenkombination drücken";
 "Press the key combination you want to use, including F-keys." = "Drücken Sie die gewünschte Tastenkombination, auch mit Funktionstasten.";
 "Press the new shortcut here; Escape cancels" = "Hier den neuen Tastaturkurzbefehl drücken; Escape bricht ab";
@@ -386,7 +369,6 @@
 "Reset" = "Zurücksetzen";
 "Reset all folder views?" = "Alle Ordnerdarstellungen zurücksetzen?";
 "Reset All Folder Views…" = "Alle Ordneransichten zurücksetzen …";
-"Restore Preset" = "Vorgabe wiederherstellen";
 "Reveal in Finder" = "Im Finder zeigen";
 "Rich text" = "Formatierter Text";
 "Right" = "Rechts";
@@ -397,14 +379,11 @@
 "Saved addresses are removed. Passwords were never stored." = "Gesicherte Adressen werden entfernt. Passwörter wurden nie gespeichert.";
 "Scanning… %1$@ items · %2$@ found" = "Durchsuchen … %1$@ Objekte · %2$@ gefunden";
 "Search" = "Suchen";
-"Search File Contents…" = "Dateiinhalte durchsuchen …";
 "Search for files, folders or both" = "Nach Dateien, Ordnern oder beidem suchen";
 "Search Here" = "Hier suchen";
-"Search in This Folder…" = "In diesem Ordner suchen …";
 "Search in “%@”" = "In „%@“ suchen";
 "Search in:" = "Suchen in:";
 "Search options" = "Suchoptionen";
-"Search Recursively…" = "Mit Unterordnern suchen …";
 "Search Results" = "Suchergebnisse";
 "Search Results (%ld)" = "Suchergebnisse (%ld)";
 "Search subfolders" = "Unterordner durchsuchen";
@@ -432,7 +411,6 @@
 "Show hidden files in all open folders" = "Unsichtbare Dateien in allen geöffneten Ordnern einblenden";
 "Show in Tab" = "In Tab anzeigen";
 "Show Next Tab" = "Nächsten Tab anzeigen";
-"Show or hide hidden files" = "Unsichtbare Dateien ein- oder ausblenden";
 "Show Previous Tab" = "Vorherigen Tab anzeigen";
 "Show Sidebar" = "Seitenleiste einblenden";
 "Single Pane" = "Einzelner Bereich";
@@ -459,15 +437,12 @@
 "SVG image" = "SVG-Bild";
 "Swap Panes" = "Bereiche tauschen";
 "Swift source" = "Swift-Quellcode";
-"Switch" = "Wechseln";
-"Switch to “%@”?" = "Zu „%@“ wechseln?";
 "System" = "System";
 "Template:" = "Vorlage:";
 "Text in contents:" = "Text im Inhalt:";
 "Text inside files (optional)" = "Text in Dateien (optional)";
 "Text that replaces each match" = "Text, der jeden Treffer ersetzt";
 "Text to find in each name (without extension)" = "Text, der in jedem Namen (ohne Endung) gesucht wird";
-"That shortcut is already in use" = "Dieser Tastaturkurzbefehl wird bereits verwendet";
 "The archive could not be created: %@" = "Das Archiv konnte nicht erstellt werden: %@";
 "The archive operation failed: %@" = "Der Archivvorgang ist fehlgeschlagen: %@";
 "The batch rename contains conflicts." = "Das Umbenennen enthält Konflikte.";
@@ -479,10 +454,8 @@
 "The server requires a password" = "Der Server erfordert ein Passwort";
 "Theme" = "Farbschema";
 "Theme:" = "Farbschema:";
-"Themes set the file list background, alternating rows and selection color; System follows the macOS light or dark appearance." = "Farbschemata legen den Hintergrund der Dateiliste, abwechselnde Zeilenfarben und die Auswahlfarbe fest; „System“ folgt dem hellen oder dunklen Erscheinungsbild von macOS.";
 "There is nothing staged to commit." = "Es sind keine Änderungen für einen Commit vorgemerkt.";
 "There is nothing to compress." = "Es gibt nichts zu komprimieren.";
-"This replaces your custom shortcuts with the preset." = "Dadurch werden Ihre eigenen Tastaturkurzbefehle durch die Vorgabe ersetzt.";
 "TIFF image" = "TIFF-Bild";
 "Time" = "Zeit";
 "to “%@”" = "nach „%@“";
@@ -497,7 +470,6 @@
 "Undo %@" = "%@ widerrufen";
 "Unix executable" = "Unix-Programm";
 "Unmerged conflict" = "Nicht zusammengeführter Konflikt";
-"unreadable" = "nicht lesbar";
 "Unstage %ld items" = "%ld Objekte nicht mehr vormerken";
 "Unstage Selection" = "Auswahl nicht mehr vormerken";
 "Unstage “%@”" = "„%@“ nicht mehr vormerken";
@@ -585,21 +557,17 @@
 "Select a file to preview it." = "Wähle eine Datei für die Vorschau aus.";
 "In a Window" = "In einem Fenster";
 "In the Pane's Preview Area" = "Im Vorschaubereich des Bereichs";
-"View as Text:" = "Als Text anzeigen:";
 "Where View as Text shows a file: in its own window, or in a preview area at the bottom of the active pane that follows the selection" = "Wo „Als Text anzeigen“ eine Datei zeigt: in einem eigenen Fenster oder im Vorschaubereich unten im aktiven Bereich, der der Auswahl folgt";
 "Show Preview Area" = "Vorschaubereich einblenden";
 "Hide Preview Area" = "Vorschaubereich ausblenden";
 "Show the selected file as text at the bottom of the active pane" = "Die ausgewählte Datei unten im aktiven Bereich als Text zeigen";
 "Open in Window" = "In Fenster öffnen";
 "Open this file in its own viewer window" = "Diese Datei in einem eigenen Betrachterfenster öffnen";
-"Close Preview" = "Vorschau schließen";
-"Hide the preview area" = "Vorschaubereich ausblenden";
 "Preview Area" = "Vorschaubereich";
 "Hide the preview area of this side" = "Vorschaubereich dieser Seite ausblenden";
 "Show the selected file as text at the bottom of this side" = "Die ausgewählte Datei unten auf dieser Seite als Text zeigen";
 "Drag to move the preview dividers of both sides together" = "Ziehen, um die Vorschau-Trenner beider Seiten gemeinsam zu verschieben";
 "In the Preview Areas" = "In den Vorschaubereichen";
-"Compare Files:" = "Dateien vergleichen:";
 "Where Compare Files shows two files: side by side in the preview areas at the bottom of both panes, or in its own window" = "Wo „Dateien vergleichen“ zwei Dateien zeigt: nebeneinander in den Vorschaubereichen unten in beiden Bereichen oder in einem eigenen Fenster";
 "Back to Preview" = "Zurück zur Vorschau";
 "End the comparison and show the normal preview again" = "Vergleich beenden und wieder die normale Vorschau zeigen";
@@ -909,7 +877,6 @@
 "Zoom Out" = "Herauszoomen";
 "Show the enclosing folder in the treemap again" = "Den übergeordneten Ordner wieder in der Treemap zeigen";
 "Scans the folder and everything in it, then shows which files and folders take the most space. Large folders can take a while." = "Durchsucht den Ordner mit allem darin und zeigt dann, welche Dateien und Ordner am meisten Platz belegen. Große Ordner können eine Weile dauern.";
-"See how this folder's space is used." = "Sieh dir an, wie der Platz in diesem Ordner belegt ist.";
 "Scanning…" = "Wird durchsucht …";
 "Scanning… %@ items, %@" = "Wird durchsucht … %@ Objekte, %@";
 "%.1f %% of “%@”" = "%.1f %% von „%@“";
@@ -929,12 +896,9 @@
 "Two panes are shown. Click to hide the right one (⌘\\); it keeps its folder and tabs." = "Zwei Panes werden angezeigt. Klicken, um das rechte auszublenden (⌘\\); es behält Ordner und Tabs.";
 "Open in New Tab in Other Pane" = "In neuem Tab im anderen Pane öffnen";
 "Add Terminal" = "Terminal hinzufügen";
-"Open a terminal in this folder, as a tab next to the preview" = "Ein Terminal in diesem Ordner öffnen, als Tab neben der Vorschau";
 "Drag a terminal to the other side's bottom area to move it there" = "Ein Terminal auf den unteren Bereich der anderen Seite ziehen, um es dorthin zu verschieben";
 "Add a terminal" = "Ein Terminal hinzufügen";
 "Open a terminal in the active folder, as a tab at the bottom of the active pane" = "Ein Terminal im aktiven Ordner öffnen, als Tab unten im aktiven Pane";
-"Close Bottom Area" = "Unteren Bereich schließen";
-"Hide the bottom area. Terminals keep running." = "Den unteren Bereich ausblenden. Terminals laufen weiter.";
 
 /* Cancelled copy */
 "Copying was cancelled" = "Kopieren abgebrochen";

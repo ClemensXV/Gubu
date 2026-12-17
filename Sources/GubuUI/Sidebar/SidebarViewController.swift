@@ -10,6 +10,8 @@ extension NSPasteboard.PasteboardType {
 /// Sidebar showing favorites, groups and locations.
 @MainActor
 public final class SidebarViewController: NSViewController {
+    /// Notification observers; they go away with this object.
+    private let observers = ObserverBag()
     /// Called when the user picks a location.
     public var onSelect: ((URL) -> Void)?
     /// Called when the user picks a server in the Network section.
@@ -121,15 +123,15 @@ public final class SidebarViewController: NSViewController {
         networkBrowser.start()
         // Mounted and ejected volumes (USB disks, SMB shares) update Locations.
         for name in [Notification.Name.gubuWorkspacesDidChange, .gubuSidebarOptionsDidChange] {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            observers.add(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.reloadFavorites() }
-            }
+            })
         }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
-            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            observers.add(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.reloadFavorites() }
-            }
+            }, center: center)
         }
     }
 

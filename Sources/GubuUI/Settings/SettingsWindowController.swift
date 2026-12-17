@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 /// controller can apply it to all panes in one place.
 @MainActor
 public final class SettingsWindowController: NSWindowController {
+    /// Notification observers; they go away with this object.
+    private let observers = ObserverBag()
     public var onShowHiddenChanged: ((Bool) -> Void)?
     public var onFoldersFirstChanged: ((Bool) -> Void)?
     public var onLimitsChanged: ((Int) -> Void)?
@@ -325,11 +327,11 @@ public final class SettingsWindowController: NSWindowController {
         sequentialTransfersButton.action = #selector(sequentialTransfersChanged(_:))
         sequentialTransfersButton.state = TransferQueue.shared.isSequential ? .on : .off
         sequentialTransfersButton.toolTip = NSLocalizedString("Off: every copy or move starts at once. On: they wait in one queue for both panes and run one at a time.", comment: "Settings tooltip")
-        NotificationCenter.default.addObserver(forName: TransferQueue.modeDidChange, object: nil, queue: .main) { [weak self] _ in
+        observers.add(NotificationCenter.default.addObserver(forName: TransferQueue.modeDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.sequentialTransfersButton.state = TransferQueue.shared.isSequential ? .on : .off
             }
-        }
+        })
         let terminalRow = NSStackView(views: [
             NSTextField(labelWithString: NSLocalizedString("Terminal:", comment: "Settings label")),
             terminalPopUp,

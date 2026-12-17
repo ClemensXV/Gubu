@@ -190,13 +190,14 @@ public final class FolderCompareWindowController: NSWindowController {
         alert.informativeText = lines.joined(separator: "\n")
         if plan.steps.isEmpty {
             alert.addButton(withTitle: NSLocalizedString("OK", comment: "Alert button"))
-            alert.beginSheetModal(for: window!)
+            if let window { alert.beginSheetModal(for: window) }
             return
         }
         alert.alertStyle = plan.trashCount > 0 ? .warning : .informational
         alert.addButton(withTitle: NSLocalizedString("Sync", comment: "Folder sync confirm button"))
         alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-        alert.beginSheetModal(for: window!) { [weak self] response in
+        guard let window else { return }
+        alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
             self?.run(plan)
         }

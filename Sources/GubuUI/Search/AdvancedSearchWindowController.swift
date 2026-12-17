@@ -1,6 +1,5 @@
 import AppKit
 import GubuCore
-import UniformTypeIdentifiers
 
 /// Advanced search: criteria on top, results and a content preview below.
 ///
