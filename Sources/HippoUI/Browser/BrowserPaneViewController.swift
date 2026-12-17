@@ -403,6 +403,15 @@ public final class BrowserPaneViewController: NSViewController {
         addColumn(id: "kind", title: NSLocalizedString("Kind", comment: "Column header"), width: 130)
         addColumn(id: "modified", title: NSLocalizedString("Date Modified", comment: "Column header"), width: 160)
 
+        // Right-click a column header to choose the columns, as in Finder.
+        let headerMenu = NSMenu()
+        headerMenu.delegate = columnMenuDelegate
+        columnMenuDelegate.pane = self
+        tableView.headerView?.menu = headerMenu
+        NotificationCenter.default.addObserver(forName: .hippoListColumnsDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyHiddenColumns() }
+        }
+
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = true
@@ -423,11 +432,38 @@ public final class BrowserPaneViewController: NSViewController {
         column.width = width
         column.minWidth = 50
         column.headerCell.alignment = alignment
-        column.isHidden = id == "path"
+        column.isHidden = id == "path" || Self.hiddenColumns.contains(id)
         if sortable {
             column.sortDescriptorPrototype = NSSortDescriptor(key: id, ascending: true)
         }
         tableView.addTableColumn(column)
+    }
+
+    // MARK: Choosing columns
+
+    private let columnMenuDelegate = ColumnMenuDelegate()
+
+    /// Columns the user hid, for every list; Name always shows.
+    static let hiddenColumnsKey = "Hippo.hiddenListColumns"
+    static var hiddenColumns: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: hiddenColumnsKey) ?? []) }
+        set {
+            UserDefaults.standard.set(newValue.sorted(), forKey: hiddenColumnsKey)
+            NotificationCenter.default.post(name: .hippoListColumnsDidChange, object: nil)
+        }
+    }
+
+    /// The columns the header menu offers, in table order (Path only shows
+    /// with search results, Name always).
+    fileprivate var choosableColumns: [NSTableColumn] {
+        tableView.tableColumns.filter { !["name", "path"].contains($0.identifier.rawValue) }
+    }
+
+    fileprivate func applyHiddenColumns() {
+        let hidden = Self.hiddenColumns
+        for column in choosableColumns {
+            column.isHidden = hidden.contains(column.identifier.rawValue)
+        }
     }
 
     private func configureStatusBar() {
@@ -3790,6 +3826,8 @@ extension BrowserPaneViewController: NSMenuDelegate {
 }
 
 public extension Notification.Name {
+    /// Columns were shown or hidden in the lists.
+    static let hippoListColumnsDidChange = Notification.Name("hippoListColumnsDidChange")
     /// The sidebar options in Settings changed (for example the Trash entry).
     static let hippoSidebarOptionsDidChange = Notification.Name("hippoSidebarOptionsDidChange")
     static let hippoOpenInOtherPane = Notification.Name("HippoOpenInOtherPane")
@@ -3800,4 +3838,32 @@ public extension Notification.Name {
     static let hippoAdvancedSearch = Notification.Name("hippoAdvancedSearch")
     /// Opens a zip/tar archive in a read-only tab; `userInfo["url"]`.
     static let hippoOpenArchive = Notification.Name("hippoOpenArchive")
+}
+
+/// Fills the column header's menu: one checked item per column.
+@MainActor
+private final class ColumnMenuDelegate: NSObject, NSMenuDelegate {
+    weak var pane: BrowserPaneViewController?
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let name = NSMenuItem(title: NSLocalizedString("Name", comment: "Column header"), action: nil, keyEquivalent: "")
+        name.state = .on
+        name.isEnabled = false
+        menu.addItem(name)
+        for column in pane?.choosableColumns ?? [] {
+            let item = NSMenuItem(title: column.title, action: #selector(toggle(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = column.identifier.rawValue
+            item.state = column.isHidden ? .off : .on
+            menu.addItem(item)
+        }
+    }
+
+    @objc private func toggle(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        var hidden = BrowserPaneViewController.hiddenColumns
+        if hidden.contains(id) { hidden.remove(id) } else { hidden.insert(id) }
+        BrowserPaneViewController.hiddenColumns = hidden
+    }
 }

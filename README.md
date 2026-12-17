@@ -59,7 +59,8 @@ files in a folder, and feels at home on macOS.
   that direction, and Go › Recent Folders lists the last 20 folders you
   opened, across tabs and launches.
 - Select by Pattern (+) and Deselect by Pattern (−): `*.jpg; IMG_2024*`.
-- List view with sortable columns (name, size, kind, date), folders first,
+- List view with sortable columns (name, size, kind, date; right-click a
+  column header to choose which ones show), folders first,
   grouping by kind or name, and an icon view (⌘1 / ⌘2).
 - Each folder remembers its sort order, grouping and list/icon choice. Each
   tab remembers where the cursor was in every folder it visited.
