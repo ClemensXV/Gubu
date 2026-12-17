@@ -203,8 +203,7 @@ public final class BrowserPaneViewController: NSViewController {
 
             progressIndicator.trailingAnchor.constraint(equalTo: previewButton.leadingAnchor, constant: -6),
 
-            // Clear of the round divider handle below it.
-            previewButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -PreviewJunctionHandle.clearance),
+            previewButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
             previewButton.centerYAnchor.constraint(equalTo: statusLabel.centerYAnchor),
             previewButton.widthAnchor.constraint(equalToConstant: 18),
             previewButton.heightAnchor.constraint(equalToConstant: 16),

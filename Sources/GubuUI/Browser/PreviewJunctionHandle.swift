@@ -10,13 +10,10 @@ final class PreviewJunctionHandle: NSView {
         case right  // sits at the left edge of the right side
     }
 
-    static let radius: CGFloat = 9
-    /// Mouse zone around the handle that links both dividers: generous, so
-    /// it is easy to grab. The buttons near it keep their distance (the
-    /// Preview Area button above, the bottom row's + Terminal below).
-    static let hoverSize = NSSize(width: 24, height: 24)
-    /// How far from the pane edge buttons next to the handle must end.
-    static let clearance: CGFloat = 30
+    static let radius: CGFloat = 7
+    /// Mouse zone around the handle that links both dividers: 30 pt to the
+    /// side of the line between the panes, 10 pt above and below the divider.
+    static let hoverSize = NSSize(width: 30, height: 20)
 
     let side: Side
     var onHover: ((Bool) -> Void)?

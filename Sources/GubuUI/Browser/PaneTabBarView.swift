@@ -249,8 +249,6 @@ public final class PaneTabBarView: NSView {
         newButton.imagePosition = .imageOnly
         newButton.setAccessibilityLabel(label)
         newButtonWidth.constant = 30
-        // Clear of the round divider handle just above it.
-        newButtonTrailing.constant = -PreviewJunctionHandle.clearance
     }
 
     public override init(frame frameRect: NSRect) {
