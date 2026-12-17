@@ -2524,6 +2524,18 @@ public final class BrowserPaneViewController: NSViewController {
 
         Task {
             await TransferQueue.shared.waitForTurn(token) { row.showWaiting() }
+            // While this transfer waited, an earlier one may have put items
+            // with the same names there. Nobody was asked about those yet:
+            // ask now instead of replacing them unseen.
+            var policies = policies
+            if !token.isCancelled {
+                let late = FileTransfer.conflicts(for: pending.filter { policies[$0] == nil }, in: destination)
+                if let answers = resolveConflicts(late, in: destination) {
+                    for (url, policy) in answers { policies[url] = policy }
+                } else {
+                    token.cancel()
+                }
+            }
             let outcome = await FileTransfer().transfer(
                 pending,
                 to: destination,
