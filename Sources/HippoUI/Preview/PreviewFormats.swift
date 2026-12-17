@@ -92,6 +92,65 @@ final class CSVTableSource: NSObject, NSTableViewDataSource, NSTableViewDelegate
     }
 }
 
+/// Drag with the middle mouse button (pressing the wheel) to move a zoomed
+/// preview around, as with a hand tool.
+@MainActor
+final class MiddleDragPanner {
+    private weak var view: NSView?
+    private let scrollView: () -> NSScrollView?
+    private var monitor: Any?
+    private var last: NSPoint?
+
+    init(view: NSView, scrollView: @escaping () -> NSScrollView?) {
+        self.view = view
+        self.scrollView = scrollView
+    }
+
+    /// Call from viewDidMoveToWindow.
+    func update() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        guard let window = view?.window else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.otherMouseDown, .otherMouseDragged, .otherMouseUp]
+        ) { [weak self, weak window] event in
+            guard event.buttonNumber == 2, event.window === window, let self else { return event }
+            return self.handle(event) ? nil : event
+        }
+    }
+
+    private func handle(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .otherMouseDown:
+            guard let view, !view.isHiddenOrHasHiddenAncestor,
+                  view.bounds.contains(view.convert(event.locationInWindow, from: nil)),
+                  scrollView() != nil else { return false }
+            last = event.locationInWindow
+            NSCursor.closedHand.push()
+            return true
+        case .otherMouseDragged:
+            guard let previous = last, let scroll = scrollView() else { return false }
+            let clip = scroll.contentView
+            let old = clip.convert(previous, from: nil)
+            let new = clip.convert(event.locationInWindow, from: nil)
+            var bounds = clip.bounds
+            bounds.origin.x -= new.x - old.x
+            bounds.origin.y -= new.y - old.y
+            clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+            scroll.reflectScrolledClipView(clip)
+            last = event.locationInWindow
+            return true
+        case .otherMouseUp:
+            guard last != nil else { return false }
+            last = nil
+            NSCursor.pop()
+            return true
+        default:
+            return false
+        }
+    }
+}
+
 /// Zoom for the preview: ⌥ and the scroll wheel (as in the 3D preview) or a
 /// pinch on the trackpad. Unzoomed, the content fills the view; zoomed, it
 /// scrolls.
@@ -113,6 +172,13 @@ final class ZoomScrollView: NSScrollView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private lazy var panner = MiddleDragPanner(view: self) { [weak self] in self }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        panner.update()
+    }
 
     override var isHidden: Bool {
         didSet { if isHidden { resetZoom() } }
@@ -195,8 +261,13 @@ final class ZoomPDFView: PDFView {
     /// never reach an override here: watch for ⌥-scrolls over this view.
     private var scrollMonitor: Any?
 
+    private lazy var panner = MiddleDragPanner(view: self) { [weak self] in
+        self?.documentView?.enclosingScrollView
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        panner.update()
         if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
         scrollMonitor = nil
         guard window != nil else { return }
