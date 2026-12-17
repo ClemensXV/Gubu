@@ -58,6 +58,7 @@ public enum MenuBuilder {
         let menu = NSMenu(title: NSLocalizedString("File", comment: "Menu bar title"))
 
         menu.addItem(makeItem(NSLocalizedString("New Tab", comment: "File menu item"), #selector(MainWindowController.newTab(_:)), "t", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Open in New Tab in Other Pane", comment: "File menu item"), #selector(MainWindowController.openInNewTabInOtherPane(_:)), "t", [.command, .option], target))
         menu.addItem(makeItem(NSLocalizedString("Close Tab", comment: "File menu item"), #selector(MainWindowController.closeTab(_:)), "w", [.command], target))
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("New Folder", comment: "File menu item"), #selector(MainWindowController.newFolder(_:)), "n", [.command, .shift], target))

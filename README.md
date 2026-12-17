@@ -323,6 +323,7 @@ can be changed in Settings ▸ Keyboard Shortcuts.
 | Action | Shortcut |
 |---|---|
 | New Tab / Close Tab | ⌘T / ⌘W |
+| Open in New Tab in Other Pane | ⌥⌘T |
 | Next / Previous Tab | ⌃⇥ / ⌃⇧⇥ |
 | Switch Pane Focus | Tab / ⇧Tab |
 | Cut / Copy / Paste / Move Item Here | ⌘X / ⌘C / ⌘V / ⌥⌘V |

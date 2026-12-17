@@ -583,6 +583,7 @@ public final class BrowserPaneViewController: NSViewController {
         menu.addItem(openWithItem)
         menu.addItem(withTitle: NSLocalizedString("Edit", comment: "Context menu item: open in external editor"), action: #selector(editSelectionAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Open in Other Pane", comment: "Context menu item"), action: #selector(openInOtherPane), keyEquivalent: "")
+        menu.addItem(withTitle: NSLocalizedString("Open in New Tab in Other Pane", comment: "Context menu item"), action: #selector(openInNewTabInOtherPane), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Show Treemap", comment: "Context menu item: folder sizes as a map"), action: #selector(showTreemapAction), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("Quick Look", comment: "Context menu item"), action: #selector(quickLookAction), keyEquivalent: "")
@@ -1812,6 +1813,18 @@ public final class BrowserPaneViewController: NSViewController {
             name: .hippoOpenInOtherPane,
             object: self,
             userInfo: ["url": item.isBrowsableDirectory ? item.url : item.url.deletingLastPathComponent()]
+        )
+    }
+
+    /// ⌥⌘T: the selection opens as new tabs in the other pane.
+    @objc public func openInNewTabInOtherPane() {
+        guard !model.isRemote, !model.isArchive else { NSSound.beep(); return }
+        let items = selectedItems.isEmpty ? (focusedItem.map { [$0] } ?? []) : selectedItems
+        guard !items.isEmpty else { NSSound.beep(); return }
+        NotificationCenter.default.post(
+            name: .hippoOpenInNewTabInOtherPane,
+            object: self,
+            userInfo: ["urls": items.map(\.url)]
         )
     }
 
@@ -3928,6 +3941,7 @@ public extension Notification.Name {
     /// The sidebar options in Settings changed (for example the Trash entry).
     static let hippoSidebarOptionsDidChange = Notification.Name("hippoSidebarOptionsDidChange")
     static let hippoOpenInOtherPane = Notification.Name("HippoOpenInOtherPane")
+    static let hippoOpenInNewTabInOtherPane = Notification.Name("HippoOpenInNewTabInOtherPane")
     /// Shows the treemap of the folder in `userInfo["url"]`; object is the pane.
     static let hippoShowTreemap = Notification.Name("hippoShowTreemap")
     /// Shows `userInfo["url"]` in the other pane: opens its folder and

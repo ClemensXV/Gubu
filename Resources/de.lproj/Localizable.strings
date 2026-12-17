@@ -926,3 +926,4 @@
 "Name and text must match upper and lower case exactly" = "Name und Text müssen in Groß- und Kleinschreibung genau übereinstimmen";
 "One pane is shown. Click to show both panes again (⌘\\)." = "Ein Pane wird angezeigt. Klicken, um wieder beide zu zeigen (⌘\\).";
 "Two panes are shown. Click to hide the right one (⌘\\); it keeps its folder and tabs." = "Zwei Panes werden angezeigt. Klicken, um das rechte auszublenden (⌘\\); es behält Ordner und Tabs.";
+"Open in New Tab in Other Pane" = "In neuem Tab im anderen Pane öffnen";

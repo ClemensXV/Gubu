@@ -221,6 +221,12 @@ public final class MainWindowController: NSWindowController {
         )
         NotificationCenter.default.addObserver(
             self,
+            selector: #selector(handleOpenInNewTabInOtherPane(_:)),
+            name: .hippoOpenInNewTabInOtherPane,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
             selector: #selector(handleGetInfo(_:)),
             name: .hippoGetInfo,
             object: nil
@@ -1595,6 +1601,25 @@ public final class MainWindowController: NSWindowController {
         }
         treemapTabs[key] = TreemapTabLink(pane: target, directory: target.model.directory)
         // Keep working in the treemap.
+        sender.activate()
+    }
+
+    @objc public func openInNewTabInOtherPane(_ sender: Any?) {
+        activePane.openInNewTabInOtherPane()
+    }
+
+    /// The selected folders (or the folders of the selected files, with the
+    /// file selected) open as new tabs on the other side; focus stays here.
+    @objc private func handleOpenInNewTabInOtherPane(_ notification: Notification) {
+        guard let sender = notification.object as? BrowserPaneViewController,
+              let urls = notification.userInfo?["urls"] as? [URL], !urls.isEmpty else { return }
+        let target = sender === leftTabs.activePane ? rightTabs : leftTabs
+        if isSinglePane { toggleSinglePane(nil) }
+        for url in urls {
+            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+            target.newTab(at: isFolder ? url : url.deletingLastPathComponent())
+            if !isFolder { target.activePane.reveal(url) }
+        }
         sender.activate()
     }
 
