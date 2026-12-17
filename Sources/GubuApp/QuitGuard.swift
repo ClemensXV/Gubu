@@ -1,5 +1,5 @@
 import AppKit
-import GubuUI
+import GubuCore
 
 /// Quitting (or closing the window) in the middle of a copy or move: say so
 /// and let the user choose what happens to the transfers.
@@ -9,10 +9,10 @@ enum QuitGuard {
     /// stay, or when the quit follows by itself once the transfers have
     /// finished or have been cancelled and cleaned up.
     static func mayQuitNow() -> Bool {
-        let queue = TransferQueue.shared
-        let count = queue.openCount
-        guard count > 0 else { return true }
+        TransferQueue.shared.mayQuitNow(ask: askWhatToDo, terminate: { NSApp.terminate(nil) })
+    }
 
+    private static func askWhatToDo(openTransfers count: Int) -> QuitChoice {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = NSLocalizedString("Transfers are still running", comment: "Quit alert title")
@@ -25,19 +25,9 @@ enum QuitGuard {
         alert.addButton(withTitle: NSLocalizedString("Cancel and Quit", comment: "Quit alert button"))
 
         switch alert.runModal() {
-        case .alertSecondButtonReturn:
-            queue.onAllClosed = { NSApp.terminate(nil) }
-        case .alertThirdButtonReturn:
-            queue.onAllClosed = { NSApp.terminate(nil) }
-            queue.cancelAllForQuit()
-        default:
-            queue.onAllClosed = nil
+        case .alertSecondButtonReturn: return .quitWhenDone
+        case .alertThirdButtonReturn: return .cancelAndQuit
+        default: return .stay
         }
-        // The transfers may have ended while the question was open.
-        if queue.openCount == 0, queue.onAllClosed != nil {
-            queue.onAllClosed = nil
-            return true
-        }
-        return false
     }
 }
