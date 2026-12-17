@@ -91,7 +91,7 @@ public struct TransferExecutor: Sendable {
     }
 
     private func move(_ entry: PlannedTransfer, session: Session) throws {
-        if moveStrategy == .automatic, try renameIntoPlace(entry) {
+        if moveStrategy == .automatic, try renameIntoPlace(entry, session: session) {
             return
         }
         try stageCopy(of: entry, session: session)
@@ -100,7 +100,7 @@ public struct TransferExecutor: Sendable {
 
     /// Fast path: one atomic `rename(2)`. Returns false only when the volumes
     /// differ (or the filesystem cannot rename), which means copy-and-delete.
-    private func renameIntoPlace(_ entry: PlannedTransfer) throws -> Bool {
+    private func renameIntoPlace(_ entry: PlannedTransfer, session: Session) throws -> Bool {
         let manager = FileManager.default
 
         if !entry.hadConflict {
@@ -125,7 +125,7 @@ public struct TransferExecutor: Sendable {
                 }
                 throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
             }
-            try? manager.removeItem(at: backup)
+            retire(backup, replacing: entry.target, session: session)
             return true
         } catch {
             try? manager.removeItem(at: backup)
@@ -140,7 +140,7 @@ public struct TransferExecutor: Sendable {
 
         do {
             try copyTree(entry.source, staged, session: session)
-            try commit(staged, to: entry.target)
+            try commit(staged, to: entry.target, session: session)
         } catch {
             try? manager.removeItem(at: staged)
             throw error
@@ -149,7 +149,7 @@ public struct TransferExecutor: Sendable {
 
     /// Moves a finished temporary item into its final name, keeping the old
     /// item until the new one is in place.
-    private func commit(_ staged: URL, to target: URL) throws {
+    private func commit(_ staged: URL, to target: URL, session: Session) throws {
         let manager = FileManager.default
         if !manager.fileExists(atPath: target.path) {
             try manager.moveItem(at: staged, to: target)
@@ -160,11 +160,42 @@ public struct TransferExecutor: Sendable {
         try manager.moveItem(at: target, to: backup)
         do {
             try manager.moveItem(at: staged, to: target)
-            try? manager.removeItem(at: backup)
+            retire(backup, replacing: target, session: session)
         } catch {
             try? manager.moveItem(at: backup, to: target)
             throw error
         }
+    }
+
+    /// A replaced item goes to the Trash, not away for good, so undo can bring
+    /// it back. Where a volume has no Trash it is deleted, as before.
+    /// Set to false (self-tests) to delete replaced items instead.
+    nonisolated(unsafe) public static var trashesReplacedItems = true
+
+    private func retire(_ backup: URL, replacing target: URL, session: Session) {
+        let manager = FileManager.default
+        guard Self.trashesReplacedItems else {
+            try? manager.removeItem(at: backup)
+            return
+        }
+        // Give it its real name back first, so the Trash shows "report.pdf"
+        // and not the hidden temporary name.
+        let holder = target.deletingLastPathComponent()
+            .appendingPathComponent(".hippo-replaced-\(UUID().uuidString.prefix(8))")
+        let named = holder.appendingPathComponent(target.lastPathComponent)
+        var item = backup
+        if (try? manager.createDirectory(at: holder, withIntermediateDirectories: false)) != nil,
+           (try? manager.moveItem(at: backup, to: named)) != nil {
+            item = named
+        }
+        var trashed: NSURL?
+        if (try? manager.trashItem(at: item, resultingItemURL: &trashed)) != nil,
+           let trashed = trashed as URL? {
+            session.outcome.replaced.append((target, trashed))
+        } else {
+            try? manager.removeItem(at: item)
+        }
+        try? manager.removeItem(at: holder)
     }
 
     // MARK: - Tree copy

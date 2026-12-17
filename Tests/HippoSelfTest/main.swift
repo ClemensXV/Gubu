@@ -6,6 +6,8 @@ import HippoCore
 // Xcode installation, which is not present on every development machine, so
 // the core checks live here and run with `swift run HippoSelfTest`.
 
+// Tests replace files all the time; those stay out of the real Trash.
+TransferExecutor.trashesReplacedItems = false
 var failures = 0
 var checks = 0
 
@@ -2063,6 +2065,54 @@ do {
     let moved = await FileTransfer().transfer([source], to: dst, kind: .move, policy: .merge, mergeFiles: .replace)
     check(moved.failures.isEmpty && !fm.fileExists(atPath: source.path), "a merging move leaves no empty source folders")
     check(read("dst/A/b/c/d/deep.txt") == "older", "a merging move can replace files")
+}
+
+// MARK: - Cancelling a move
+
+do {
+    TransferExecutor.trashesReplacedItems = true
+    defer { TransferExecutor.trashesReplacedItems = false }
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("hippo-cancel-\(UUID().uuidString)")
+    let src = root.appendingPathComponent("src"), dst = root.appendingPathComponent("dst")
+    try? fm.createDirectory(at: src, withIntermediateDirectories: true)
+    try? fm.createDirectory(at: dst, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    func write(_ url: URL, _ text: String) { try? text.write(to: url, atomically: true, encoding: .utf8) }
+    func read(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+
+    final class Counter: @unchecked Sendable {
+        private let lock = NSLock(); private var n = 0; let limit: Int
+        init(limit: Int) { self.limit = limit }
+        func tick() -> Bool { lock.lock(); defer { lock.unlock() }; n += 1; return n > limit }
+        var count: Int { lock.lock(); defer { lock.unlock() }; return n }
+    }
+    // How many cancellation checks one file takes on the copy-and-delete path.
+    let probeSource = root.appendingPathComponent("probe.txt")
+    write(probeSource, "p")
+    let probe = Counter(limit: .max)
+    let probePlan = TransferPlanner().plan(sources: [probeSource], to: dst, kind: .move, policy: .replace)
+    _ = TransferExecutor(moveStrategy: .copyAndDelete).execute(probePlan, kind: .move, isCancelled: { probe.tick() })
+    let perFile = probe.count
+
+    let a = src.appendingPathComponent("a.txt"), b = src.appendingPathComponent("b.txt"), c = src.appendingPathComponent("c.txt")
+    write(a, "A"); write(b, "B"); write(c, "C")
+    write(dst.appendingPathComponent("a.txt"), "old A")   // a replaces an existing file
+    // Cancel right inside b: after a's checks and b's first loop check.
+    let cancel = Counter(limit: perFile + 1)
+    let plan = TransferPlanner().plan(sources: [a, b, c], to: dst, kind: .move, policy: .replace)
+    let outcome = TransferExecutor(moveStrategy: .copyAndDelete).execute(plan, kind: .move, isCancelled: { cancel.tick() })
+    check(outcome.cancelled && outcome.pairs.count == 1, "a move cancelled inside the second file reports one moved item")
+    check(read(b) == "B" && !fm.fileExists(atPath: dst.appendingPathComponent("b.txt").path), "the file being moved when cancelled stays in its old place")
+    let leftovers = ((try? fm.contentsOfDirectory(atPath: dst.path)) ?? []).filter { $0.contains("hippo") || $0.hasPrefix(".") }
+    check(leftovers.isEmpty, "a cancelled move leaves no half-written file behind")
+    check(outcome.replaced.count == 1 && fm.fileExists(atPath: outcome.replaced[0].trashed.path), "a replaced file goes to the Trash, not away for good")
+    check(outcome.replaced.first?.trashed.lastPathComponent.hasPrefix("a") == true, "a replaced file keeps its real name in the Trash")
+
+    let failures = FileTransfer.undoMove(outcome)
+    check(failures.isEmpty, "undoing a cancelled move succeeds")
+    check(read(a) == "A" && read(b) == "B" && read(c) == "C", "undo puts the moved items back")
+    check(read(dst.appendingPathComponent("a.txt")) == "old A", "undo brings the replaced file back from the Trash")
 }
 
 // MARK: - Summary

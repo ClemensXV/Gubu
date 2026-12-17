@@ -2411,7 +2411,22 @@ public final class BrowserPaneViewController: NSViewController {
                     message: "\(failure.url.lastPathComponent): \(failure.reason)"
                 )
             }
-            if !outcome.pairs.isEmpty {
+            // A cancelled move: put it all back, or keep what has moved.
+            // The item that was moving when Esc came stays where it was.
+            var undone = false
+            if kind == .move, outcome.cancelled, let last = outcome.pairs.last {
+                if askUndoCancelledMove(outcome, of: pending.count, last: last) {
+                    let failures = await Task.detached { FileTransfer.undoMove(outcome) }.value
+                    undone = true
+                    if let failure = failures.first {
+                        presentMessage(
+                            title: NSLocalizedString("Not everything could be moved back", comment: "Alert title"),
+                            message: "\(failure.url.lastPathComponent): \(failure.reason)"
+                        )
+                    }
+                }
+            }
+            if !outcome.pairs.isEmpty, !undone {
                 let pairs = outcome.pairs.map { FileOperationRecord.Pair(source: $0.source, target: $0.target) }
                 onOperation?(FileOperationRecord(kind: operationKind, pairs: pairs))
             }
@@ -2531,6 +2546,23 @@ public final class BrowserPaneViewController: NSViewController {
             answers[source] = policy
         }
         return answers
+    }
+
+    /// After Esc during a move: true to undo the part that already moved.
+    private func askUndoCancelledMove(_ outcome: TransferOutcome, of total: Int, last: (source: URL, target: URL)) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString("Moving was cancelled", comment: "Alert title")
+        let lastName = last.source.lastPathComponent
+        let lastFolder = last.target.deletingLastPathComponent().lastPathComponent
+        var text = String(
+            format: NSLocalizedString("%1$ld of %2$ld items were moved. The last one was “%3$@”, now in “%4$@”.", comment: "Cancelled move; counts, file name, folder name"),
+            outcome.pairs.count, total, lastName, lastFolder
+        )
+        text += "\n\n" + NSLocalizedString("The item that was moving when you cancelled is still in its old place. Undo puts everything back as it was, including files that were replaced.", comment: "Cancelled move explanation")
+        alert.informativeText = text
+        alert.addButton(withTitle: NSLocalizedString("Undo the Move", comment: "Cancelled move button"))
+        alert.addButton(withTitle: NSLocalizedString("Keep What Was Moved", comment: "Cancelled move button"))
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// Asked once per merge: what to do with files that exist in both folders.

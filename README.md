@@ -128,6 +128,11 @@ into the pane's current folder. A folder can't be dropped into itself.
 - Files are written under a staging name and renamed into place, so a
   cancelled transfer never leaves half a file. Metadata is kept with
   `copyfile(3)`.
+- Cancelling a move asks whether to **undo it**: everything goes back where
+  it was, including files it replaced, or to keep what has moved, naming the
+  last item. The item that was moving at that moment stays in its old place.
+- Files replaced by a transfer go to the Trash under their own name, not
+  away for good (on volumes without a Trash they are deleted).
 - The Activity window (⌥⌘A) shows running transfers and a session log.
 
 ### Preview

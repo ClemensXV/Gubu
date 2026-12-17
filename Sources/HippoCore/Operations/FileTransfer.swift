@@ -31,6 +31,8 @@ public struct TransferOutcome: Sendable {
     /// Source/target pairs for the items that were written, used by undo.
     public var pairs: [(source: URL, target: URL)] = []
     public var skipped: [URL] = []
+    /// Items that were replaced, and where they went in the Trash.
+    public var replaced: [(target: URL, trashed: URL)] = []
     public var failures: [(url: URL, reason: String)] = []
     /// True when the user cancelled: items already finished stay, nothing
     /// partial is left behind.
@@ -108,6 +110,34 @@ public struct FileTransfer: Sendable {
     }
 
     /// Returns the subset of `sources` whose name already exists in `destination`.
+    /// Puts a (cancelled) move back the way it was: every moved item returns
+    /// to where it came from, its folders are made again if a merge removed
+    /// them, and items it replaced come back out of the Trash. Returns the
+    /// items that could not go back, with the reason.
+    public static func undoMove(_ outcome: TransferOutcome) -> [(url: URL, reason: String)] {
+        let manager = FileManager.default
+        var failures: [(url: URL, reason: String)] = []
+        for pair in outcome.pairs.reversed() {
+            do {
+                if manager.fileExists(atPath: pair.source.path) {
+                    throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: pair.source.path])
+                }
+                try manager.createDirectory(at: pair.source.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try manager.moveItem(at: pair.target, to: pair.source)
+            } catch {
+                failures.append((pair.target, error.localizedDescription))
+            }
+        }
+        for item in outcome.replaced.reversed() where !manager.fileExists(atPath: item.target.path) {
+            do {
+                try manager.moveItem(at: item.trashed, to: item.target)
+            } catch {
+                failures.append((item.target, error.localizedDescription))
+            }
+        }
+        return failures
+    }
+
     /// Files that exist at the same place in both folders, at any depth:
     /// the ones a merge has to decide about.
     public static func mergeFileConflicts(source: URL, target: URL) -> [URL] {
