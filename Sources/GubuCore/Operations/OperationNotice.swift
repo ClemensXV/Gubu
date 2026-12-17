@@ -11,6 +11,10 @@ public enum OperationNotice: Sendable, Equatable {
     case copyTakeBackFailed(name: String, reason: String)
     /// The finished part of a cancelled folder copy could not be kept.
     case unfinishedFolderNotKept(reason: String)
+    /// Deleting on a server: `count` items failed; the first is named.
+    case deleteFailed(count: Int, name: String, reason: String)
+    /// Extracting from an open archive: `count` items failed.
+    case extractFailed(count: Int, name: String, reason: String)
 }
 
 /// The part of every question protocol that reports back.

@@ -7,9 +7,15 @@ import GubuCore
 final class PaneDialogs {
     /// Shows a warning with a title and a message (a sheet when possible).
     private let presentMessage: (_ title: String, _ message: String) -> Void
+    /// Shows a failed operation's error (a sheet when possible).
+    private let presentError: (Error) -> Void
 
-    init(presentMessage: @escaping (_ title: String, _ message: String) -> Void) {
+    init(
+        presentMessage: @escaping (_ title: String, _ message: String) -> Void,
+        presentError: @escaping (Error) -> Void
+    ) {
         self.presentMessage = presentMessage
+        self.presentError = presentError
     }
 }
 
@@ -69,6 +75,20 @@ extension PaneDialogs: OperationNoticing {
             presentMessage(NSLocalizedString("Not everything could be moved to the Trash", comment: "Alert title"), "\(name): \(reason)")
         case .unfinishedFolderNotKept(let reason):
             presentMessage(NSLocalizedString("The unfinished folder could not be kept", comment: "Alert title"), reason)
+        case .deleteFailed(let count, let name, let reason):
+            presentMessage(
+                count == 1
+                    ? NSLocalizedString("An item could not be deleted", comment: "Alert title")
+                    : String(format: NSLocalizedString("%ld items could not be deleted", comment: "Alert title"), count),
+                "\(name): \(reason)"
+            )
+        case .extractFailed(let count, let name, let reason):
+            presentMessage(
+                count == 1
+                    ? NSLocalizedString("An item could not be extracted", comment: "Alert title")
+                    : String(format: NSLocalizedString("%ld items failed", comment: "Alert title"), count),
+                "\(name): \(reason)"
+            )
         }
     }
 }
@@ -197,5 +217,97 @@ extension PaneDialogs: TransferQuestions {
             name, partial.filesCopied, partial.filesTotal,
             String(format: NSLocalizedString("%@ (incomplete)", comment: "Name of a folder whose copy was cancelled halfway; %@ is the folder name"), name)
         )
+    }
+}
+
+// MARK: - Trash, delete, rename, new folder, duplicate
+
+extension PaneDialogs: ItemOperationQuestions {
+    func show(_ error: Error) {
+        #if DEBUG
+        if TestWindowPlacement.isActive { ScriptedDialogAnswers.log("[error] \(error.localizedDescription)") }
+        #endif
+        presentError(error)
+    }
+
+    /// Trashing requires explicit confirmation: from a two-pane manager it is
+    /// easy to trigger by accident.
+    func confirmTrash(_ items: [FileItem]) -> Bool {
+        #if DEBUG
+        if let word = ScriptedDialogAnswers.next("move to Trash \(items.map(\.name))") { return word == "yes" }
+        #endif
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = items.count == 1
+            ? String(format: NSLocalizedString("Move “%@” to the Trash?", comment: "Confirmation title; %@ is the item name"), items[0].name)
+            : String(format: NSLocalizedString("Move %ld items to the Trash?", comment: "Confirmation title"), items.count)
+        alert.informativeText = NSLocalizedString("You can restore deleted items from the Trash.", comment: "Trash confirmation text")
+        alert.addButton(withTitle: NSLocalizedString("Move to Trash", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        alert.buttons.last?.keyEquivalent = "\u{1b}"
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// For volumes without a Trash: deleting is final and has to be confirmed.
+    func confirmPermanentDelete(_ items: [FileItem]) -> Bool {
+        #if DEBUG
+        if let word = ScriptedDialogAnswers.next("delete permanently \(items.map(\.name))") { return word == "yes" }
+        #endif
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = items.count == 1
+            ? String(format: NSLocalizedString("Delete “%@” permanently?", comment: "Confirmation title; %@ is the item name"), items[0].name)
+            : String(format: NSLocalizedString("Delete %ld items permanently?", comment: "Confirmation title"), items.count)
+        alert.informativeText = NSLocalizedString("This volume has no Trash. Deleting here is final and cannot be undone.", comment: "Permanent delete confirmation text")
+        alert.addButton(withTitle: NSLocalizedString("Delete Permanently", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        alert.buttons.last?.keyEquivalent = "\u{1b}"
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    func confirmRemoteDelete(_ items: [FileItem]) -> Bool {
+        #if DEBUG
+        if let word = ScriptedDialogAnswers.next("delete on server \(items.map(\.name))") { return word == "yes" }
+        #endif
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = items.count == 1
+            ? String(format: NSLocalizedString("Delete “%@” permanently?", comment: "Confirmation title; %@ is the item name"), items[0].name)
+            : String(format: NSLocalizedString("Delete %ld items permanently?", comment: "Confirmation title"), items.count)
+        alert.informativeText = NSLocalizedString("Remote items do not use the local Trash and cannot be restored.", comment: "Remote delete confirmation text")
+        alert.addButton(withTitle: NSLocalizedString("Delete", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    func newFolderName() -> String? {
+        #if DEBUG
+        if let word = ScriptedDialogAnswers.next("new folder name") { return word == "cancel" ? nil : word }
+        #endif
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString("New Folder", comment: "Alert title")
+        alert.informativeText = NSLocalizedString("Enter a name for the new folder.", comment: "New folder alert text")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = NSLocalizedString("untitled folder", comment: "Default name for a new folder")
+        alert.accessoryView = field
+        alert.addButton(withTitle: NSLocalizedString("Create", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        return field.stringValue
+    }
+
+    func newName(for item: FileItem) -> String? {
+        #if DEBUG
+        if let word = ScriptedDialogAnswers.next("rename \(item.name)") { return word == "cancel" ? nil : word }
+        #endif
+        let alert = NSAlert()
+        alert.messageText = String(format: NSLocalizedString("Rename “%@”", comment: "Rename alert title; %@ is the item name"), item.name)
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = item.name
+        alert.accessoryView = field
+        alert.addButton(withTitle: NSLocalizedString("Rename", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        return field.stringValue
     }
 }

@@ -1080,20 +1080,12 @@ public final class MainWindowController: NSWindowController {
 
     /// Unpacks in the background, logs it in Activity and refreshes the panes.
     private func runExtraction(_ archive: URL, _ work: @escaping @Sendable () throws -> URL) {
-        let activityID = ActivityLog.shared.begin(
-            title: String(format: NSLocalizedString("Extract “%@”", comment: "Activity title; %@ is the item name"), archive.lastPathComponent),
-            detail: archive.deletingLastPathComponent().path
-        )
+        let extraction = WholeArchiveExtraction(archive: archive, work: work)
+        extraction.begin()
         Task { [weak self] in
-            let outcome: Result<URL, Error> = await Task.detached {
-                do { return .success(try work()) } catch { return .failure(error) }
-            }.value
+            let failure = await extraction.run()
             guard let self else { return }
-            switch outcome {
-            case .success:
-                ActivityLog.shared.finish(activityID, status: .completed, message: nil)
-            case .failure(let error):
-                ActivityLog.shared.finish(activityID, status: .failed, message: error.localizedDescription)
+            if let error = failure {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
                 alert.messageText = String(

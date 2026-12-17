@@ -74,7 +74,8 @@ public final class BrowserPaneViewController: NSViewController {
 
     /// Answers the questions of the file operations with alerts.
     private lazy var dialogs = PaneDialogs(
-        presentMessage: { [weak self] title, message in self?.presentMessage(title: title, message: message) }
+        presentMessage: { [weak self] title, message in self?.presentMessage(title: title, message: message) },
+        presentError: { [weak self] error in self?.present(error: error) }
     )
     private var batchRenameController: BatchRenameWindowController?
     private var iconCache: [String: NSImage] = [:]
@@ -1859,78 +1860,32 @@ public final class BrowserPaneViewController: NSViewController {
             NSSound.beep()
             return
         }
-        let alert = NSAlert()
-        alert.messageText = NSLocalizedString("New Folder", comment: "Alert title")
-        alert.informativeText = NSLocalizedString("Enter a name for the new folder.", comment: "New folder alert text")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.stringValue = NSLocalizedString("untitled folder", comment: "Default name for a new folder")
-        alert.accessoryView = field
-        alert.addButton(withTitle: NSLocalizedString("Create", comment: "Alert button"))
-        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        let destination = model.directory.appendingPathComponent(name, isDirectory: true)
-        let provider: FileProvider = model.isRemote ? model.fileProvider : LocalFileProvider()
-        let recordsUndo = !model.isRemote
-        let activityID = ActivityLog.shared.begin(title: NSLocalizedString("New Folder", comment: "Activity title"), detail: destination.absoluteString)
+        let operation = NewFolderOperation(
+            in: model.directory,
+            provider: model.isRemote ? model.fileProvider : LocalFileProvider(),
+            isRemote: model.isRemote,
+            questions: dialogs
+        )
+        guard operation.prepare() else { return }
+        operation.onRecord = { self.onOperation?($0) }
         Task {
-            do {
-                try await provider.createDirectory(at: destination)
-                if recordsUndo {
-                    onOperation?(
-                        FileOperationRecord(
-                            kind: .createDirectory,
-                            pairs: [.init(source: destination, target: destination)]
-                        )
-                    )
-                }
-                ActivityLog.shared.finish(activityID, status: .completed)
-                model.reload()
-            } catch {
-                ActivityLog.shared.finish(activityID, status: .failed, message: error.localizedDescription)
-                present(error: error)
-            }
+            if await operation.run() { model.reload() }
         }
     }
 
     @objc func renameAction() {
         guard !model.isArchive else { NSSound.beep(); return }
         guard let item = focusedItem else { return }
-        let alert = NSAlert()
-        alert.messageText = String(format: NSLocalizedString("Rename “%@”", comment: "Rename alert title; %@ is the item name"), item.name)
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.stringValue = item.name
-        alert.accessoryView = field
-        alert.addButton(withTitle: NSLocalizedString("Rename", comment: "Alert button"))
-        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let newName = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !newName.isEmpty, newName != item.name else { return }
-        let destination = item.url.deletingLastPathComponent().appendingPathComponent(newName)
-        let provider: FileProvider = model.isRemote ? model.fileProvider : LocalFileProvider()
-        let record = FileOperationRecord(kind: .rename, pairs: [.init(source: item.url, target: destination)])
-        let recordsUndo = !model.isRemote
-        let activityID = ActivityLog.shared.begin(title: record.title, detail: String(format: NSLocalizedString("to “%@”", comment: "Activity detail; %@ is the new name or destination folder"), newName))
-        let isRemote = model.isRemote
-        let caseOnly = newName.lowercased() == item.name.lowercased()
+        let operation = RenameOperation(
+            item: item,
+            provider: model.isRemote ? model.fileProvider : LocalFileProvider(),
+            isRemote: model.isRemote,
+            questions: dialogs
+        )
+        guard operation.prepare() else { return }
+        operation.onRecord = { self.onOperation?($0) }
         Task {
-            do {
-                // Servers rename over an existing item without a word; a
-                // local rename refuses on its own.
-                if isRemote, !caseOnly, (try? await provider.metadata(for: destination)) != nil {
-                    throw FileProviderError.alreadyExists(destination)
-                }
-                try await provider.move(item.url, to: destination)
-                if recordsUndo {
-                    onOperation?(record)
-                }
-                ActivityLog.shared.finish(activityID, status: .completed)
-                model.reload()
-            } catch {
-                ActivityLog.shared.finish(activityID, status: .failed, message: error.localizedDescription)
-                present(error: error)
-            }
+            if await operation.run() { model.reload() }
         }
     }
 
@@ -1968,42 +1923,13 @@ public final class BrowserPaneViewController: NSViewController {
 
     @objc func duplicateAction() {
         guard !model.isRemote, !model.isArchive else { NSSound.beep(); return }
-        let provider = LocalFileProvider()
         let items = selectedItems
         guard !items.isEmpty else { return }
-
-        let planned = items.map { ($0.url, Self.uniqueDestination(for: $0.url)) }
-        let record = FileOperationRecord(
-            kind: .copy,
-            pairs: planned.map { .init(source: $0.0, target: $0.1) }
-        )
-        let activityID = ActivityLog.shared.begin(
-            title: record.title,
-            detail: planned.count == 1
-                ? NSLocalizedString("1 item in place", comment: "Activity detail for Duplicate")
-                : String(format: NSLocalizedString("%ld items in place", comment: "Activity detail for Duplicate"), planned.count)
-        )
-
+        let operation = DuplicateOperation(items: items, questions: dialogs)
+        operation.onRecord = { self.onOperation?($0) }
+        operation.begin()
         Task {
-            var copied: [FileOperationRecord.Pair] = []
-            var failures: [String] = []
-            for (source, destination) in planned {
-                do {
-                    try await provider.copy(source, to: destination)
-                    copied.append(.init(source: source, target: destination))
-                } catch {
-                    failures.append("\(source.lastPathComponent): \(error.localizedDescription)")
-                    present(error: error)
-                }
-            }
-            if !copied.isEmpty {
-                onOperation?(FileOperationRecord(kind: .copy, pairs: copied))
-            }
-            ActivityLog.shared.finish(
-                activityID,
-                status: failures.isEmpty ? .completed : .failed,
-                message: failures.first
-            )
+            await operation.run()
             model.reload()
         }
     }
@@ -2050,131 +1976,20 @@ public final class BrowserPaneViewController: NSViewController {
             deleteRemoteSelection(items)
             return
         }
-        // A volume without a Trash (many network shares): say that deleting
-        // is final there and ask for that, instead of failing item by item.
-        let expectsNoTrash = items.allSatisfy { !LocalFileProvider.volumeHasTrash(for: $0.url) }
-        if expectsNoTrash {
-            guard confirmPermanentDelete(items) else { return }
-        } else {
-            guard confirmTrash(items) else { return }
-        }
-        let provider = LocalFileProvider()
-
-        let title = FileOperationRecord(
-            kind: .trash,
-            pairs: items.map { .init(source: $0.url, target: $0.url) }
-        ).title
-        let detail = items.count == 1
-            ? items[0].url.deletingLastPathComponent().path
-            : String(format: NSLocalizedString("%ld items", comment: "Item count"), items.count)
-        let activityID = ActivityLog.shared.begin(title: title, detail: detail)
-
+        let operation = TrashOperation(items: items, questions: dialogs)
+        guard operation.prepare() else { return }
+        operation.onRecord = { self.onOperation?($0) }
         Task {
-            var pairs: [FileOperationRecord.Pair] = []
-            var failures: [String] = []
-            var withoutTrash: [FileItem] = []
-            for item in items {
-                do {
-                    let trashed = try await provider.trash(item.url)
-                    pairs.append(.init(source: item.url, target: trashed))
-                } catch FileProviderError.noTrash {
-                    withoutTrash.append(item)
-                } catch {
-                    failures.append("\(item.url.lastPathComponent): \(error.localizedDescription)")
-                    present(error: error)
-                }
-            }
-            // No Trash there: delete for good, but only with a yes to that.
-            if !withoutTrash.isEmpty, expectsNoTrash || confirmPermanentDelete(withoutTrash) {
-                for item in withoutTrash {
-                    do {
-                        try await provider.delete(item.url)
-                    } catch {
-                        failures.append("\(item.url.lastPathComponent): \(error.localizedDescription)")
-                        present(error: error)
-                    }
-                }
-            }
-            if !pairs.isEmpty {
-                onOperation?(FileOperationRecord(kind: .trash, pairs: pairs))
-            }
-            ActivityLog.shared.finish(
-                activityID,
-                status: failures.isEmpty ? .completed : .failed,
-                message: failures.first
-            )
+            await operation.run()
             model.reload()
         }
     }
 
-    /// For volumes without a Trash: deleting is final and has to be confirmed.
-    private func confirmPermanentDelete(_ items: [FileItem]) -> Bool {
-        let alert = NSAlert()
-        alert.alertStyle = .critical
-        alert.messageText = items.count == 1
-            ? String(format: NSLocalizedString("Delete “%@” permanently?", comment: "Confirmation title; %@ is the item name"), items[0].name)
-            : String(format: NSLocalizedString("Delete %ld items permanently?", comment: "Confirmation title"), items.count)
-        alert.informativeText = NSLocalizedString("This volume has no Trash. Deleting here is final and cannot be undone.", comment: "Permanent delete confirmation text")
-        alert.addButton(withTitle: NSLocalizedString("Delete Permanently", comment: "Alert button"))
-        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-        alert.buttons.last?.keyEquivalent = "\u{1b}"
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-
-    /// Trashing requires explicit confirmation: from a two-pane manager it is
-    /// easy to trigger by accident.
-    private func confirmTrash(_ items: [FileItem]) -> Bool {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = items.count == 1
-            ? String(format: NSLocalizedString("Move “%@” to the Trash?", comment: "Confirmation title; %@ is the item name"), items[0].name)
-            : String(format: NSLocalizedString("Move %ld items to the Trash?", comment: "Confirmation title"), items.count)
-        alert.informativeText = NSLocalizedString("You can restore deleted items from the Trash.", comment: "Trash confirmation text")
-        alert.addButton(withTitle: NSLocalizedString("Move to Trash", comment: "Alert button"))
-        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-        alert.buttons.last?.keyEquivalent = "\u{1b}"
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-
     private func deleteRemoteSelection(_ items: [FileItem]) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = items.count == 1
-            ? String(format: NSLocalizedString("Delete “%@” permanently?", comment: "Confirmation title; %@ is the item name"), items[0].name)
-            : String(format: NSLocalizedString("Delete %ld items permanently?", comment: "Confirmation title"), items.count)
-        alert.informativeText = NSLocalizedString("Remote items do not use the local Trash and cannot be restored.", comment: "Remote delete confirmation text")
-        alert.addButton(withTitle: NSLocalizedString("Delete", comment: "Alert button"))
-        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        let provider = model.fileProvider
-        let title = items.count == 1
-            ? String(format: NSLocalizedString("Delete “%@”", comment: "Activity title; %@ is the item name"), items[0].name)
-            : String(format: NSLocalizedString("Delete %ld remote items", comment: "Activity title"), items.count)
-        let activityID = ActivityLog.shared.begin(title: title, detail: model.directory.absoluteString)
-
+        let operation = RemoteDeleteOperation(items: items, in: model.directory, provider: model.fileProvider, questions: dialogs)
+        guard operation.prepare() else { return }
         Task { [weak self] in
-            var failures: [String] = []
-            for item in items {
-                do {
-                    try await provider.delete(item.url)
-                } catch {
-                    failures.append("\(item.name): \(error.localizedDescription)")
-                }
-            }
-            ActivityLog.shared.finish(
-                activityID,
-                status: failures.isEmpty ? .completed : .failed,
-                message: failures.first
-            )
-            if let first = failures.first {
-                self?.presentMessage(
-                    title: failures.count == 1
-                        ? NSLocalizedString("An item could not be deleted", comment: "Alert title")
-                        : String(format: NSLocalizedString("%ld items could not be deleted", comment: "Alert title"), failures.count),
-                    message: first
-                )
-            }
+            await operation.run()
             self?.model.reload()
         }
     }
@@ -2324,42 +2139,12 @@ public final class BrowserPaneViewController: NSViewController {
         let items = selectedItems
         guard !items.isEmpty else { return }
 
-        let title = items.count == 1
-            ? String(format: NSLocalizedString("Extract “%@”", comment: "Activity title; %@ is the item name"), items[0].name)
-            : String(format: NSLocalizedString("Extract %ld items", comment: "Activity title"), items.count)
-        let activityID = ActivityLog.shared.begin(title: title, detail: destination.path)
-
+        let operation = ArchiveEntryExtraction(items: items, from: provider, to: destination, questions: dialogs)
+        operation.onRecord = { [weak self] in self?.onOperation?($0) }
+        operation.begin()
         Task { [weak self] in
-            guard let self else { return }
-            var pairs: [FileOperationRecord.Pair] = []
-            var failures: [String] = []
-            for item in items {
-                let target = FileTransfer.uniqueDestination(
-                    for: destination.appendingPathComponent(item.name)
-                )
-                do {
-                    try await provider.extract(provider.relativePath(for: item.url), to: target)
-                    pairs.append(.init(source: item.url, target: target))
-                } catch {
-                    failures.append("\(item.name): \(error.localizedDescription)")
-                }
-            }
-            if !pairs.isEmpty {
-                self.onOperation?(FileOperationRecord(kind: .copy, pairs: pairs))
-            }
-            ActivityLog.shared.finish(
-                activityID,
-                status: failures.isEmpty ? .completed : .failed,
-                message: failures.first
-            )
-            if let first = failures.first {
-                self.presentMessage(
-                    title: failures.count == 1
-                        ? NSLocalizedString("An item could not be extracted", comment: "Alert title")
-                        : String(format: NSLocalizedString("%ld items failed", comment: "Alert title"), failures.count),
-                    message: first
-                )
-            }
+            guard self != nil else { return }
+            await operation.run()
         }
     }
 
@@ -2435,10 +2220,6 @@ public final class BrowserPaneViewController: NSViewController {
         } else {
             try await transfer.download(item.url, to: target)
         }
-    }
-
-    static func uniqueDestination(for url: URL) -> URL {
-        FileTransfer.uniqueDestination(for: url)
     }
 
     // MARK: - Public command surface (used by MainWindowController)
