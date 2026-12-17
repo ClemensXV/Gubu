@@ -407,8 +407,9 @@ The language then shows up in Settings ▸ Language. No code changes are needed.
 
 ## Under the hood
 
-Swift and AppKit, with one third-party package: Highlightr (with
-highlight.js) for syntax colors in the preview. `GubuCore` holds the model
+Swift and AppKit, with two third-party packages: Highlightr (with
+highlight.js) for syntax colors in the preview, and SwiftTerm for the
+terminals. `GubuCore` holds the model
 and all file logic, `GubuUI` the AppKit views, and `GubuApp` the window and
 menus. Anything slow runs in the background, and destructive operations go
 to the Trash or can be undone. The roadmap and open ideas are in
@@ -453,7 +454,7 @@ at home or at work, except to provide a product that competes with Gubu,
 such as selling Gubu or a file manager built from it. For that, open an
 issue to ask. The code that comes from OpenLift stays under its MIT
 License, whose text and copyright notice are kept in `LICENSE` and in the
-app. Other third-party code keeps its own license too: Highlightr (MIT) and
-highlight.js (BSD 3-Clause). All of them are reproduced in
+app. Other third-party code keeps its own license too: Highlightr (MIT),
+highlight.js (BSD 3-Clause) and SwiftTerm (MIT). All of them are reproduced in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), which also ships inside
 the app.

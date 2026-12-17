@@ -49,8 +49,8 @@ public final class BrowserPaneViewController: NSViewController {
     private let collectionView = BrowserCollectionView()
     private let statusLabel = NSTextField(labelWithString: "")
     private let progressIndicator = NSProgressIndicator()
-    private let operationBar = NSProgressIndicator()
-    private let cancelButton = NSButton()
+    /// One row per running copy or move, above the status line.
+    private let transferStack = NSStackView()
     private let previewButton = NSButton()
 
     /// Where the Preview Area button draws its symbol, in window
@@ -61,10 +61,9 @@ public final class BrowserPaneViewController: NSViewController {
     }
     /// Asks this side's tab container to show or hide its preview area.
     public var onTogglePreview: (() -> Void)?
-    private var operationBarHeight: NSLayoutConstraint?
-    private var operationVerb = NSLocalizedString("Copying", comment: "Status bar verb while copying files")
-    private var operationProgressText: String?
-    private var activeTransferToken: CancellationToken?
+    private var transferRows: [TransferRowView] {
+        transferStack.arrangedSubviews.compactMap { $0 as? TransferRowView }
+    }
     private let searchField = NSSearchField()
     private var searchBarHeight: NSLayoutConstraint?
     private var searchVisible = false
@@ -145,14 +144,14 @@ public final class BrowserPaneViewController: NSViewController {
         container.addSubview(caseButton)
         container.addSubview(scrollView)
         container.addSubview(iconScrollView)
-        container.addSubview(operationBar)
-        container.addSubview(cancelButton)
+        container.addSubview(transferStack)
         container.addSubview(statusLabel)
         container.addSubview(progressIndicator)
         container.addSubview(previewButton)
 
-        let operationBarHeight = operationBar.heightAnchor.constraint(equalToConstant: 0)
-        self.operationBarHeight = operationBarHeight
+        // Collapses to nothing when no transfer runs.
+        let transferStackHeight = transferStack.heightAnchor.constraint(equalToConstant: 0)
+        transferStackHeight.priority = .defaultLow
         let searchBarHeight = searchField.heightAnchor.constraint(equalToConstant: 0)
         self.searchBarHeight = searchBarHeight
         let pathHeight = pathControl.heightAnchor.constraint(equalToConstant: 24)
@@ -189,24 +188,21 @@ public final class BrowserPaneViewController: NSViewController {
             scrollView.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 3),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: operationBar.topAnchor, constant: -2),
+            scrollView.bottomAnchor.constraint(equalTo: transferStack.topAnchor, constant: -2),
 
             iconScrollView.topAnchor.constraint(equalTo: scrollView.topAnchor),
             iconScrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             iconScrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             iconScrollView.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
 
-            operationBar.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
-            operationBar.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
-            operationBar.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: -2),
-            operationBarHeight,
+            transferStack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
+            transferStack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            transferStack.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: -2),
+            transferStackHeight,
 
             statusLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
-            statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: cancelButton.leadingAnchor, constant: -8),
+            statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: progressIndicator.leadingAnchor, constant: -8),
             statusLabel.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -4),
-
-            cancelButton.trailingAnchor.constraint(equalTo: progressIndicator.leadingAnchor, constant: -8),
-            cancelButton.centerYAnchor.constraint(equalTo: statusLabel.centerYAnchor),
 
             progressIndicator.trailingAnchor.constraint(equalTo: previewButton.leadingAnchor, constant: -6),
 
@@ -552,13 +548,10 @@ public final class BrowserPaneViewController: NSViewController {
         progressIndicator.isDisplayedWhenStopped = false
         progressIndicator.translatesAutoresizingMaskIntoConstraints = false
 
-        operationBar.style = .bar
-        operationBar.isIndeterminate = false
-        operationBar.minValue = 0
-        operationBar.maxValue = 100
-        operationBar.doubleValue = 0
-        operationBar.isHidden = true
-        operationBar.translatesAutoresizingMaskIntoConstraints = false
+        transferStack.orientation = .vertical
+        transferStack.alignment = .width
+        transferStack.spacing = 3
+        transferStack.translatesAutoresizingMaskIntoConstraints = false
 
         previewButton.isBordered = false
         previewButton.bezelStyle = .inline
@@ -568,16 +561,6 @@ public final class BrowserPaneViewController: NSViewController {
         previewButton.action = #selector(previewButtonPressed(_:))
         previewButton.translatesAutoresizingMaskIntoConstraints = false
         setPreviewButtonState(false)
-
-        cancelButton.title = NSLocalizedString("Cancel", comment: "Button that cancels a running file transfer")
-        cancelButton.toolTip = NSLocalizedString("Cancel the running transfer", comment: "Tooltip of the transfer cancel button")
-        cancelButton.bezelStyle = .inline
-        cancelButton.controlSize = .small
-        cancelButton.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        cancelButton.target = self
-        cancelButton.action = #selector(cancelTransfer(_:))
-        cancelButton.isHidden = true
-        cancelButton.translatesAutoresizingMaskIntoConstraints = false
     }
 
     private func makeContextMenu() -> NSMenu {
@@ -1106,11 +1089,6 @@ public final class BrowserPaneViewController: NSViewController {
 
     private func updateStatus() {
         onSelectionChanged?()
-        statusLabel.toolTip = operationProgressText
-        if let operationProgressText {
-            statusLabel.stringValue = operationProgressText
-            return
-        }
         let resultsMode = model.isSearchResults
         let count = model.displayItems.count
         let selected = model.settings.mode == .icon
@@ -2516,8 +2494,7 @@ public final class BrowserPaneViewController: NSViewController {
         let activityID = ActivityLog.shared.begin(title: activityTitle, detail: initialDetail)
 
         let token = CancellationToken()
-        activeTransferToken = token
-        beginOperation(
+        let row = beginTransfer(
             verb: kind == .copy
                 ? NSLocalizedString("Copying", comment: "Status bar verb while copying files")
                 : NSLocalizedString("Moving", comment: "Status bar verb while moving files"),
@@ -2535,7 +2512,8 @@ public final class BrowserPaneViewController: NSViewController {
                 isCancelled: { token.isCancelled },
                 progress: { value in
                     Task { @MainActor [weak self] in
-                        self?.showOperationProgress(value, token: token)
+                        _ = self
+                        row.show(value)
                         let current = value.currentName.isEmpty
                             ? initialDetail
                             : String(format: NSLocalizedString("“%1$@” → “%2$@”", comment: "Activity detail; item name and destination folder"), value.currentName, destinationName)
@@ -2543,7 +2521,7 @@ public final class BrowserPaneViewController: NSViewController {
                     }
                 }
             )
-            endOperation(token: token)
+            endTransfer(row)
             if !outcome.cancelled, let failure = outcome.failures.first {
                 presentMessage(
                     title: outcome.failures.count == 1
@@ -2562,6 +2540,19 @@ public final class BrowserPaneViewController: NSViewController {
                     if let failure = failures.first {
                         presentMessage(
                             title: NSLocalizedString("Not everything could be moved back", comment: "Alert title"),
+                            message: "\(failure.url.lastPathComponent): \(failure.reason)"
+                        )
+                    }
+                }
+            }
+            // A cancelled copy: keep what was copied, or take it back.
+            if kind == .copy, outcome.cancelled, !outcome.pairs.isEmpty {
+                if askUndoCancelledCopy(outcome, of: pending.count, into: destinationName) {
+                    let failures = await Task.detached { FileTransfer.undoCopy(outcome) }.value
+                    undone = true
+                    if let failure = failures.first {
+                        presentMessage(
+                            title: NSLocalizedString("Not everything could be moved to the Trash", comment: "Alert title"),
                             message: "\(failure.url.lastPathComponent): \(failure.reason)"
                         )
                     }
@@ -2589,48 +2580,22 @@ public final class BrowserPaneViewController: NSViewController {
 
     // MARK: - Operation progress
 
-    private func beginOperation(verb: String, token: CancellationToken) {
-        guard activeTransferToken === token else { return }
-        operationVerb = verb
-        operationSpeed = TransferSpeedMeter()
-        operationProgressText = "\(verb)…"
-        operationBar.doubleValue = 0
-        operationBar.isHidden = false
-        operationBarHeight?.constant = 6
-        cancelButton.isHidden = false
-        updateStatus()
+    private func beginTransfer(verb: String, token: CancellationToken) -> TransferRowView {
+        let row = TransferRowView(verb: verb, token: token) { [weak self] token in
+            self?.cancelTransfer(token)
+        }
+        transferStack.addArrangedSubview(row)
+        return row
     }
 
-    private func showOperationProgress(_ value: TransferProgress, token: CancellationToken) {
-        guard activeTransferToken === token else { return }
-        operationBar.doubleValue = value.fraction * 100
-        let percent = Int((value.fraction * 100).rounded())
-        operationSpeed.add(bytes: value.bytesCompleted, at: ProcessInfo.processInfo.systemUptime)
-        let head = value.currentName.isEmpty
-            ? String(format: NSLocalizedString("%1$@ — %2$ld%%", comment: "Transfer progress; verb and percentage"), operationVerb, percent)
-            : String(format: NSLocalizedString("%1$@ “%2$@” — %3$ld%%", comment: "Transfer progress; verb, item name and percentage"), operationVerb, value.currentName, percent)
-        let details = value.detailText(
-            bytesPerSecond: operationSpeed.bytesPerSecond,
-            secondsLeft: operationSpeed.secondsLeft(totalBytes: value.totalBytes)
-        )
-        operationProgressText = details.isEmpty ? head : head + " · " + details
-        updateStatus()
+    private func endTransfer(_ row: TransferRowView) {
+        transferStack.removeArrangedSubview(row)
+        row.removeFromSuperview()
     }
 
-    private var operationSpeed = TransferSpeedMeter()
-
-    private func endOperation(token: CancellationToken) {
-        guard activeTransferToken === token else { return }
-        activeTransferToken = nil
-        operationProgressText = nil
-        operationBar.isHidden = true
-        operationBarHeight?.constant = 0
-        cancelButton.isHidden = true
-        updateStatus()
-    }
-
-    @objc private func cancelTransfer(_ sender: Any?) {
-        activeTransferToken?.cancel()
+    private func cancelTransfer(_ token: CancellationToken) {
+        token.cancel()
+        transferRows.first { $0.token === token }?.showCancelling()
     }
 
     /// Escape closes the search bar first, otherwise cancels a running transfer.
@@ -2639,8 +2604,9 @@ public final class BrowserPaneViewController: NSViewController {
             endSearch()
             return
         }
-        if let token = activeTransferToken {
-            token.cancel()
+        // Esc stops the transfer started last.
+        if let row = transferRows.last(where: { !$0.token.isCancelled }) {
+            cancelTransfer(row.token)
             return
         }
         super.cancelOperation(sender)
@@ -2713,6 +2679,22 @@ public final class BrowserPaneViewController: NSViewController {
         alert.addButton(withTitle: NSLocalizedString("Undo the Move", comment: "Cancelled move button"))
         alert.addButton(withTitle: NSLocalizedString("Keep What Was Moved", comment: "Cancelled move button"))
         return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// After a cancelled copy: keep the items already copied, or move them to
+    /// the Trash. Returns true for the Trash.
+    private func askUndoCancelledCopy(_ outcome: TransferOutcome, of total: Int, into folder: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString("Copying was cancelled", comment: "Alert title")
+        var text = String(
+            format: NSLocalizedString("%1$ld of %2$ld items were already copied to “%3$@”.", comment: "Cancelled copy; counts and folder name"),
+            outcome.pairs.count, total, folder
+        )
+        text += "\n\n" + NSLocalizedString("The item that was copying when you cancelled was not left behind. Move to Trash takes back the copied items and brings back files they replaced.", comment: "Cancelled copy explanation")
+        alert.informativeText = text
+        alert.addButton(withTitle: NSLocalizedString("Keep What Was Copied", comment: "Cancelled copy button"))
+        alert.addButton(withTitle: NSLocalizedString("Move to Trash", comment: "Cancelled copy button"))
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     /// Asked once per merge: what to do with files that exist in both folders.

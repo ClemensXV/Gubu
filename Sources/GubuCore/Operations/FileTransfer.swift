@@ -138,6 +138,33 @@ public struct FileTransfer: Sendable {
         return failures
     }
 
+    /// Takes back a (cancelled) copy: every copied item goes to the Trash
+    /// (so it can still be fished out), and items the copy replaced come
+    /// back out of the Trash. `remove` is the Trash by default; tests pass
+    /// a plain delete. Returns the items that could not be taken back.
+    public static func undoCopy(
+        _ outcome: TransferOutcome,
+        remove: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+    ) -> [(url: URL, reason: String)] {
+        let manager = FileManager.default
+        var failures: [(url: URL, reason: String)] = []
+        for pair in outcome.pairs.reversed() where manager.fileExists(atPath: pair.target.path) {
+            do {
+                try remove(pair.target)
+            } catch {
+                failures.append((pair.target, error.localizedDescription))
+            }
+        }
+        for item in outcome.replaced.reversed() where !manager.fileExists(atPath: item.target.path) {
+            do {
+                try manager.moveItem(at: item.trashed, to: item.target)
+            } catch {
+                failures.append((item.target, error.localizedDescription))
+            }
+        }
+        return failures
+    }
+
     /// Files that exist at the same place in both folders, at any depth:
     /// the ones a merge has to decide about.
     public static func mergeFileConflicts(source: URL, target: URL) -> [URL] {

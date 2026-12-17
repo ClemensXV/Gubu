@@ -2147,6 +2147,37 @@ do {
     check(read(dst.appendingPathComponent("a.txt")) == "old A", "undo brings the replaced file back from the Trash")
 }
 
+// MARK: - Cancelling a copy
+
+do {
+    TransferExecutor.trashesReplacedItems = true
+    defer { TransferExecutor.trashesReplacedItems = false }
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("gubu-cancelcopy-\(UUID().uuidString)")
+    let src = root.appendingPathComponent("src"), dst = root.appendingPathComponent("dst")
+    try? fm.createDirectory(at: src, withIntermediateDirectories: true)
+    try? fm.createDirectory(at: dst, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    func write(_ url: URL, _ text: String) { try? text.write(to: url, atomically: true, encoding: .utf8) }
+    func read(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+
+    let a = src.appendingPathComponent("a.txt"), b = src.appendingPathComponent("b.txt")
+    let folder = src.appendingPathComponent("folder")
+    try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    write(a, "A"); write(b, "B"); write(folder.appendingPathComponent("x.txt"), "X")
+    write(dst.appendingPathComponent("a.txt"), "old A")
+    let plan = TransferPlanner().plan(sources: [a, folder, b], to: dst, kind: .copy, policy: .replace)
+    var outcome = TransferExecutor().execute(plan, kind: .copy)
+    check(outcome.pairs.count == 3, "a full copy reports every copied item")
+    outcome.cancelled = true
+    let failures = FileTransfer.undoCopy(outcome, remove: { try fm.removeItem(at: $0) })
+    check(failures.isEmpty, "taking back a cancelled copy succeeds")
+    check(!fm.fileExists(atPath: dst.appendingPathComponent("b.txt").path)
+          && !fm.fileExists(atPath: dst.appendingPathComponent("folder").path), "taking back a copy removes the copied files and folders")
+    check(read(dst.appendingPathComponent("a.txt")) == "old A", "taking back a copy brings the replaced file back")
+    check(read(a) == "A" && read(b) == "B" && read(folder.appendingPathComponent("x.txt")) == "X", "taking back a copy leaves the originals alone")
+}
+
 // MARK: - Transfer speed
 
 do {

@@ -84,7 +84,8 @@
 "Bundle" = "Bundle";
 "Calculate Folder Size" = "Ordnergröße berechnen";
 "Cancel" = "Abbrechen";
-"Cancel the running transfer" = "Laufende Übertragung abbrechen";
+"Cancel this transfer" = "Diese Übertragung abbrechen";
+"Cancelling…" = "Wird abgebrochen…";
 "Cancelled" = "Abgebrochen";
 "Cancelled after %1$ld of %2$ld items" = "Abgebrochen nach %1$ld von %2$ld Objekten";
 "Can’t open folder" = "Ordner kann nicht geöffnet werden";
@@ -934,3 +935,10 @@
 "Open a terminal in the active folder, as a tab at the bottom of the active pane" = "Ein Terminal im aktiven Ordner öffnen, als Tab unten im aktiven Pane";
 "Close Bottom Area" = "Unteren Bereich schließen";
 "Hide the bottom area. Terminals keep running." = "Den unteren Bereich ausblenden. Terminals laufen weiter.";
+
+/* Cancelled copy */
+"Copying was cancelled" = "Kopieren abgebrochen";
+"%1$ld of %2$ld items were already copied to “%3$@”." = "%1$ld von %2$ld Objekten waren schon nach „%3$@“ kopiert.";
+"The item that was copying when you cancelled was not left behind. Move to Trash takes back the copied items and brings back files they replaced." = "Das Objekt, das beim Abbrechen gerade kopiert wurde, bleibt nicht halb liegen. „In den Papierkorb“ nimmt die kopierten Objekte zurück und holt Dateien wieder, die sie ersetzt hatten.";
+"Keep What Was Copied" = "Kopiertes behalten";
+"Not everything could be moved to the Trash" = "Nicht alles konnte in den Papierkorb gelegt werden";
