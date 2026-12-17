@@ -11,8 +11,9 @@ final class PreviewJunctionHandle: NSView {
     }
 
     static let radius: CGFloat = 7
-    /// Mouse zone around the handle that links both dividers.
-    static let hoverSize = NSSize(width: 22, height: 22)
+    /// Mouse zone of the handle: the visible half circle and a hair more,
+    /// so it does not cover the Preview Area button just above it.
+    static let hoverSize = NSSize(width: radius + 2, height: radius * 2)
 
     let side: Side
     var onHover: ((Bool) -> Void)?
