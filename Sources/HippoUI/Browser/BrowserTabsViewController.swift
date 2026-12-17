@@ -129,6 +129,10 @@ public final class BrowserTabsViewController: NSViewController {
         split.addSubview(preview)
         preview.isHidden = true
         preview.onExitComparison = { [weak self] in self?.onExitComparison?() }
+        preview.onTreemapFolder = { [weak self] url in
+            // Zooming the map selects that folder in this side's pane.
+            self?.activePane.reveal(url)
+        }
         preview.onRevealItem = { [weak self] url, isFolder in
             guard let self else { return }
             NotificationCenter.default.post(

@@ -77,6 +77,8 @@ public final class TextPreviewView: NSView {
     /// A treemap item was clicked: show it in the other pane. The flag is
     /// true for "N smaller items", whose URL is their folder.
     public var onRevealItem: ((URL, Bool) -> Void)?
+    /// The treemap zoomed into a folder (or back out): the pane follows.
+    public var onTreemapFolder: ((URL) -> Void)?
     private var treemapScanning: URL?
     private static var treemapCache: [URL: SizeTree] = [:]
 
@@ -338,6 +340,8 @@ public final class TextPreviewView: NSView {
             self.treemapUpButton.isHidden = !self.treemap.canZoomOut
             self.pathLabel.stringValue = node.name
             self.showTreemapStatus(hovering: nil)
+            self.url = node.url
+            self.onTreemapFolder?(node.url)
         }
         addSubview(treemap)
         // A big target: most of the preview is one button.
@@ -565,6 +569,16 @@ public final class TextPreviewView: NSView {
         wrapButton.isHidden = true
         plainScroll.isHidden = true
         richScroll.isHidden = true
+        // A folder inside the last treemap: move the map there instead of
+        // starting over, so the pane and the map stay in step.
+        if let node = treemap.folder(for: url) {
+            treemapPrompt.isHidden = true
+            treemap.isHidden = false
+            treemap.display(node)
+            treemapUpButton.isHidden = !treemap.canZoomOut
+            showTreemapStatus(hovering: nil)
+            return
+        }
         if let tree = Self.treemapCache[url] {
             showTreemap(tree)
             return
@@ -1144,6 +1158,8 @@ public final class TextPreviewView: NSView {
         if let url, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
             // Reload scans the folder again.
             Self.treemapCache[url] = nil
+            if let root = treemap.root?.url { Self.treemapCache[root] = nil }
+            treemap.clear()
             load()
             startTreemap()
             return

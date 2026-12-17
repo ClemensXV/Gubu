@@ -64,7 +64,8 @@ files in a folder, and feels at home on macOS.
   by the space it takes. Hover for name, size and share; click an item to
   open its folder in the other pane with it selected (after a short pause,
   so a double-click does not do it too); double-click a folder
-  to zoom in. The folder is only scanned on request, then kept until Reload.
+  to zoom in. Zooming in or out selects that folder in the pane too, and
+  selecting a folder that is in the map zooms the map there. The folder is only scanned on request, then kept until Reload.
 - List view with sortable columns (name, size, kind, date modified). Right-click
   a column header to show more (date created, date added, tags, permissions)
   or to reset the columns, folders first,

@@ -59,7 +59,36 @@ final class TreemapView: NSView {
         if let current { onZoom?(current) }
     }
 
-    private func zoom(into node: SizeTree) {
+    /// The scanned folder inside the shown tree with this URL, if any.
+    func folder(for url: URL) -> SizeTree? {
+        guard let root else { return nil }
+        let target = url.standardizedFileURL.path
+        func find(_ node: SizeTree) -> SizeTree? {
+            let path = node.url.standardizedFileURL.path
+            if path == target { return node }
+            guard node.isDirectory, target.hasPrefix(path.hasSuffix("/") ? path : path + "/") else { return nil }
+            for child in node.children where child.isDirectory {
+                if let found = find(child) { return found }
+            }
+            return nil
+        }
+        return find(root)
+    }
+
+    /// Shows `node` (the root or a folder in it) without reporting a zoom:
+    /// used when the pane's selection moves to a folder in the map.
+    func display(_ node: SizeTree) {
+        guard node !== current else { return }
+        if node === root {
+            current = root
+            zoomPath = root.map { [$0] } ?? []
+            relayout()
+        } else {
+            zoom(into: node, notify: false)
+        }
+    }
+
+    private func zoom(into node: SizeTree, notify: Bool = true) {
         guard node.isDirectory, !node.children.isEmpty, node !== current else { return }
         // Keep the way back: every folder between the shown one and the target.
         var chain: [SizeTree] = []
@@ -72,10 +101,19 @@ final class TreemapView: NSView {
             }
             return false
         }
-        if let current, find(current) { zoomPath += chain } else { zoomPath.append(node) }
+        if let current, find(current) {
+            zoomPath += chain
+        } else if let root {
+            // Not below the shown folder: rebuild the way from the top.
+            zoomPath = [root]
+            chain = []
+            if find(root) { zoomPath += chain } else { zoomPath.append(node) }
+        } else {
+            zoomPath.append(node)
+        }
         current = node
         relayout()
-        onZoom?(node)
+        if notify { onZoom?(node) }
     }
 
     // MARK: Layout
