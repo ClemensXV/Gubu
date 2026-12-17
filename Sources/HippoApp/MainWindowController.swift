@@ -1376,7 +1376,7 @@ public final class MainWindowController: NSWindowController {
         guard !activePane.model.isSearchResults, !activePane.model.isRemote else { return }
         presentAdvancedSearch(
             root: activePane.model.directory,
-            recursive: true,
+            recursive: nil,
             focusContent: false
         )
     }
@@ -1385,7 +1385,7 @@ public final class MainWindowController: NSWindowController {
         guard let root = notification.userInfo?["root"] as? URL else { return }
         presentAdvancedSearch(
             root: root,
-            recursive: notification.userInfo?["recursive"] as? Bool ?? true,
+            recursive: notification.userInfo?["recursive"] as? Bool,
             focusContent: notification.userInfo?["focusContent"] as? Bool ?? false
         )
     }
@@ -1433,7 +1433,7 @@ public final class MainWindowController: NSWindowController {
         return false
     }
 
-    private func presentAdvancedSearch(root: URL, recursive: Bool, focusContent: Bool) {
+    private func presentAdvancedSearch(root: URL, recursive: Bool?, focusContent: Bool) {
         guard root.isFileURL else { return }
         if searchWindowController == nil {
             let controller = AdvancedSearchWindowController()

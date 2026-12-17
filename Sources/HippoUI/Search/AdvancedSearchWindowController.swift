@@ -82,13 +82,26 @@ public final class AdvancedSearchWindowController: NSWindowController {
         fatalError("init(coder:) is not supported")
     }
 
-    /// Shows the window and prepares a search in `scope`.
-    public func present(scope: URL, recursive: Bool, focusContent: Bool = false) {
+    private static let recursiveKey = "Hippo.searchRecursive"
+    private static let hiddenKey = "Hippo.searchIncludesHidden"
+    private static let typeKey = "Hippo.searchItemType"
+
+    /// Shows the window and prepares a search in `scope`. Without
+    /// `recursive`, the options from the last search are kept.
+    public func present(scope: URL, recursive: Bool? = nil, focusContent: Bool = false) {
         cancelSearch()
         self.scope = scope.standardizedFileURL
         scopeLabel.stringValue = self.scope.path
         scopeLabel.toolTip = self.scope.path
-        recursiveButton.state = recursive ? .on : .off
+        let defaults = UserDefaults.standard
+        let keepSubfolders = recursive
+            ?? (defaults.object(forKey: Self.recursiveKey) as? Bool ?? true)
+        recursiveButton.state = keepSubfolders ? .on : .off
+        hiddenButton.state = defaults.bool(forKey: Self.hiddenKey) ? .on : .off
+        if let raw = defaults.string(forKey: Self.typeKey),
+           let index = SearchCriteria.ItemType.allCases.firstIndex(where: { $0.rawValue == raw }) {
+            typePopup.selectItem(at: index)
+        }
         results = []
         tableView.reloadData()
         clearPreview()
@@ -437,6 +450,11 @@ public final class AdvancedSearchWindowController: NSWindowController {
         quickLookButton.isEnabled = false
 
         let type = SearchCriteria.ItemType.allCases[max(0, typePopup.indexOfSelectedItem)]
+        // Kept for the next search.
+        let defaults = UserDefaults.standard
+        defaults.set(recursiveButton.state == .on, forKey: Self.recursiveKey)
+        defaults.set(hiddenButton.state == .on, forKey: Self.hiddenKey)
+        defaults.set(type.rawValue, forKey: Self.typeKey)
         let criteria = SearchCriteria(
             root: scope,
             nameContains: nameField.stringValue,

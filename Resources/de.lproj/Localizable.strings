@@ -921,3 +921,4 @@
 "%@ · %@ files · %@ folders · click shows it in the other pane, double-click zooms in" = "%@ · %@ Dateien · %@ Ordner · Klick zeigt es im anderen Pane, Doppelklick zoomt hinein";
 "Include Spotlight" = "Spotlight einbeziehen";
 "Also ask Spotlight for the text, so PDFs, Word, Pages and other indexed documents are found too. Only works where Spotlight indexes, usually not on network or SFTP drives." = "Fragt zusätzlich Spotlight nach dem Text, damit auch PDFs, Word-, Pages- und andere indizierte Dokumente gefunden werden. Funktioniert nur, wo Spotlight indiziert, meist nicht auf Netzlaufwerken oder SFTP.";
+"Search this folder and its subfolders by name, extension or text in files" = "Diesen Ordner und seine Unterordner nach Name, Endung oder Text in Dateien durchsuchen";

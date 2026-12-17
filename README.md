@@ -208,8 +208,9 @@ into the pane's current folder. A folder can't be dropped into itself.
 
 - Live filter of the current folder (⌘F); "Aa" at its right end matches upper
   and lower case exactly.
-- Advanced search (⇧⌘F): recursive, hidden files, files/folders, extension
-  and text-in-file, with a preview. Results can open as a tab. Text search
+- Advanced search (⇧⌘F, or Advanced Search… in the search bar's menu):
+  subfolders, hidden files, files/folders, extension and text-in-file, with a
+  preview; it keeps these options for the next search. Results can open as a tab. Text search
   reads plain-text files itself; tick **Include Spotlight** to also find
   PDFs, Word, Pages and other documents Spotlight has indexed (every word
   must occur; network and SFTP drives are usually not indexed).

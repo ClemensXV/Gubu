@@ -1485,29 +1485,16 @@ public final class BrowserPaneViewController: NSViewController {
         menu.addItem(filter)
         menu.addItem(.separator())
 
-        let here = NSMenuItem(
-            title: NSLocalizedString("Search in This Folder…", comment: "Search options menu item"),
-            action: #selector(searchHereFromMenu(_:)),
+        // One entry: subfolders, text in files and the rest are options in
+        // the window, which keeps them for next time.
+        let advanced = NSMenuItem(
+            title: NSLocalizedString("Advanced Search…", comment: "Search options menu item"),
+            action: #selector(advancedSearchFromMenu(_:)),
             keyEquivalent: ""
         )
-        here.target = self
-        menu.addItem(here)
-
-        let recursive = NSMenuItem(
-            title: NSLocalizedString("Search Recursively…", comment: "Search options menu item"),
-            action: #selector(searchRecursivelyFromMenu(_:)),
-            keyEquivalent: ""
-        )
-        recursive.target = self
-        menu.addItem(recursive)
-
-        let content = NSMenuItem(
-            title: NSLocalizedString("Search File Contents…", comment: "Search options menu item"),
-            action: #selector(searchContentsFromMenu(_:)),
-            keyEquivalent: ""
-        )
-        content.target = self
-        menu.addItem(content)
+        advanced.toolTip = NSLocalizedString("Search this folder and its subfolders by name, extension or text in files", comment: "Tooltip")
+        advanced.target = self
+        menu.addItem(advanced)
 
         menu.popUp(
             positioning: nil,
@@ -1520,28 +1507,12 @@ public final class BrowserPaneViewController: NSViewController {
         beginSearch()
     }
 
-    @objc private func searchHereFromMenu(_ sender: Any?) {
-        startAdvancedSearch(recursive: false, focusContent: false)
-    }
-
-    @objc private func searchRecursivelyFromMenu(_ sender: Any?) {
-        startAdvancedSearch(recursive: true, focusContent: false)
-    }
-
-    @objc private func searchContentsFromMenu(_ sender: Any?) {
-        startAdvancedSearch(recursive: true, focusContent: true)
-    }
-
-    private func startAdvancedSearch(recursive: Bool, focusContent: Bool) {
+    @objc private func advancedSearchFromMenu(_ sender: Any?) {
         guard !model.isSearchResults, !model.isRemote, !model.isArchive else { return }
         NotificationCenter.default.post(
             name: .hippoAdvancedSearch,
             object: self,
-            userInfo: [
-                "root": model.directory,
-                "recursive": recursive,
-                "focusContent": focusContent
-            ]
+            userInfo: ["root": model.directory]
         )
     }
 
