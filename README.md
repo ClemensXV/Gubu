@@ -172,7 +172,8 @@ into the pane's current folder. A folder can't be dropped into itself.
   is detected by itself, quoted fields stay intact, numbers align right.
 - JSON and XML indented and colored, in the file's own order.
 - Zoom into images, SVG, PDFs, video and 3D models with ⌥ and the scroll
-  wheel or a pinch; Reload goes back to the full view.
+  wheel or a pinch; Reload goes back to the full view. PDFs also zoom with
+  ⌘+ / ⌘- once clicked, and ⌘0 or a double-click fits the width again.
 - Code with syntax colors in about 190 languages, picked from the file name
   or chosen from a menu, as in a code editor.
 - Archives show their contents as a tree with sizes, dates and totals.

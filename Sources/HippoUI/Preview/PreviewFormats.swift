@@ -170,14 +170,47 @@ final class ZoomScrollView: NSScrollView {
     }
 }
 
-/// A PDF view that also zooms with ⌥ and the scroll wheel (pinching works
-/// on its own).
+/// A PDF view that zooms by pinching, with ⌥ and the scroll wheel, and
+/// with ⌘+ / ⌘- / ⌘0 while it has the focus. Double-click fits the width
+/// again.
 final class ZoomPDFView: PDFView {
+    /// While the page is fitted automatically, PDFView ties its zoom range
+    /// to that fit, so pinching did nothing: zoom by hand within fixed limits.
+    private static let minZoom: CGFloat = 0.1
+    private static let maxZoom: CGFloat = 10
+
+    private func zoom(by factor: CGFloat) {
+        let current = scaleFactor
+        autoScales = false
+        minScaleFactor = Self.minZoom
+        maxScaleFactor = Self.maxZoom
+        scaleFactor = min(max(current * factor, Self.minZoom), Self.maxZoom)
+    }
+
+    override func magnify(with event: NSEvent) {
+        zoom(by: 1 + event.magnification)
+    }
+
     override func scrollWheel(with event: NSEvent) {
         guard event.modifierFlags.contains(.option) else { super.scrollWheel(with: event); return }
-        ZoomScrollView.zoom(by: event) { factor in
-            autoScales = false
-            scaleFactor = min(max(scaleFactor * factor, minScaleFactor), maxScaleFactor)
+        ZoomScrollView.zoom(by: event) { factor in zoom(by: factor) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2, !autoScales { resetZoom(); return }
+        super.mouseDown(with: event)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self || window?.firstResponder === documentView,
+              event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else {
+            return super.performKeyEquivalent(with: event)
+        }
+        switch event.charactersIgnoringModifiers {
+        case "+", "=": zoom(by: 1.25); return true
+        case "-": zoom(by: 0.8); return true
+        case "0": resetZoom(); return true
+        default: return super.performKeyEquivalent(with: event)
         }
     }
 
