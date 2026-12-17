@@ -881,28 +881,6 @@ public final class MainWindowController: NSWindowController {
         activeTabs.addTerminal()
     }
 
-    /// From the Add Terminal button's right-click menu: left or right.
-    @objc func addTerminalOnSide(_ sender: NSMenuItem) {
-        let right = sender.tag == 1
-        if right, isSinglePane { toggleSinglePane(nil) }
-        activatePane(right ? 1 : 0)
-        (right ? rightTabs : leftTabs).addTerminal()
-    }
-
-    fileprivate func addTerminalMenu() -> NSMenu {
-        let menu = NSMenu()
-        for (title, tag) in [
-            (NSLocalizedString("Add Terminal on the Left", comment: "Add Terminal button menu"), 0),
-            (NSLocalizedString("Add Terminal on the Right", comment: "Add Terminal button menu"), 1)
-        ] {
-            let item = NSMenuItem(title: title, action: #selector(addTerminalOnSide(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = tag
-            menu.addItem(item)
-        }
-        return menu
-    }
-
     /// Shows or hides the preview area at the bottom of the active pane.
     @objc func togglePreviewArea(_ sender: Any?) {
         activeTabs.togglePreview()
@@ -2402,7 +2380,7 @@ extension MainWindowController: NSMenuItemValidation {
 extension MainWindowController: NSToolbarDelegate {
     private static let identifiers: [NSToolbarItem.Identifier] = [
         .init("back"), .init("forward"), .init("up"), .flexibleSpace,
-        .init("singlePane"), .init("addTerminal"), .init("newFolder"), .init("trash"), .init("hidden")
+        .init("singlePane"), .init("newFolder"), .init("trash"), .init("hidden")
     ]
 
     public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -2453,20 +2431,6 @@ extension MainWindowController: NSToolbarDelegate {
             item.toolTip = NSLocalizedString("Go to the enclosing folder", comment: "Toolbar item tooltip")
             item.image = NSImage(systemSymbolName: "arrow.up", accessibilityDescription: item.label)
             item.action = #selector(goUp(_:))
-        case "addTerminal":
-            item.label = NSLocalizedString("Add Terminal", comment: "Toolbar item label")
-            item.paletteLabel = item.label
-            let button = NSButton(
-                image: NSImage(systemSymbolName: "terminal", accessibilityDescription: item.label)!,
-                target: self,
-                action: #selector(addTerminal(_:))
-            )
-            button.bezelStyle = .toolbar
-            button.toolTip = NSLocalizedString("Add a terminal below the active pane. Right-click to choose the side.", comment: "Toolbar item tooltip")
-            // Right-click: choose left or right.
-            button.menu = addTerminalMenu()
-            item.view = button
-            return item
         case "singlePane":
             item.label = NSLocalizedString("Single Pane", comment: "Toolbar item label")
             item.paletteLabel = item.label

@@ -168,8 +168,8 @@ into the pane's current folder. A folder can't be dropped into itself.
 - A preview area at the bottom of each pane, switched per side from the
   status bar (⇧⌘P). Drag the handle between the panes to resize both
   previews at once.
-- Terminals next to the preview: Add Terminal in the toolbar (right-click to
-  pick the left or right side), the + in the bottom tab row, or ⇧⌘T. Each opens your login shell in the
+- Terminals next to the preview: the + in the bottom tab row, or View › Add
+  Terminal (⇧⌘T). Each opens your login shell in the
   pane's folder as a tab to the right of "Preview", which always stays first.
   The status-bar button (⇧⌘P) opens and closes the whole bottom area;
   terminals keep running while it is closed. Close a terminal with its X,
