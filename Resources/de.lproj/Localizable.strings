@@ -52,7 +52,6 @@
 "Alias" = "Alias";
 "Also find hidden files and folders" = "Auch unsichtbare Dateien und Ordner finden";
 "Also search all folders inside the chosen folder" = "Auch alle Ordner im ausgewählten Ordner durchsuchen";
-"An independent open-source file manager, MIT licensed. Built from scratch in Swift and AppKit." = "Ein unabhängiger Open-Source-Dateimanager unter MIT-Lizenz. Von Grund auf in Swift und AppKit entwickelt.";
 "An item could not be copied" = "Ein Objekt konnte nicht kopiert werden";
 "An item could not be deleted" = "Ein Objekt konnte nicht gelöscht werden";
 "An item could not be downloaded" = "Ein Objekt konnte nicht heruntergeladen werden";
@@ -704,7 +703,6 @@
 "The log of copies, moves and other operations, and how much of it Undo remembers" = "Das Protokoll der Kopier-, Verschiebe- und anderen Vorgänge, und wie viel davon „Widerrufen“ behält";
 "Version and license" = "Version und Lizenz";
 "The installed version of Hippo" = "Die installierte Version von Hippo";
-"Hippo is free software under the MIT License; third-party licenses are in THIRD_PARTY_NOTICES.md inside the app" = "Hippo ist freie Software unter der MIT-Lizenz; die Lizenzen fremder Software stehen in THIRD_PARTY_NOTICES.md in der App";
 "The app that opens a file when you choose File › Edit (⌘E) or Edit in the right-click menu" = "Die App, die eine Datei öffnet, wenn du Ablage › Bearbeiten (⌘E) oder Bearbeiten im Rechtsklick-Menü wählst";
 "Open the file in the editor chosen in Settings (⌘E)" = "Die Datei im Editor aus den Einstellungen öffnen (⌘E)";
 "Replace the layout “%@”?" = "Die Belegung „%@“ ersetzen?";
@@ -901,3 +899,5 @@
 "Default (none)" = "Standard (keine)";
 "Background of the window: tab bars, path bars and status lines" = "Hintergrund des Fensters: Tab-Leisten, Pfadleisten und Statuszeilen";
 "Fill of the tabs; the selected tab mixes in the accent" = "Füllung der Tabs; der ausgewählte Tab mischt den Akzent dazu";
+"© 2026 Clemens Schmiegel. All rights reserved. Based on OpenLift (MIT License); the licenses of OpenLift and the other third-party code are in Third-Party Notices." = "© 2026 Clemens Schmiegel. Alle Rechte vorbehalten. Basiert auf OpenLift (MIT-Lizenz); die Lizenzen von OpenLift und dem übrigen Fremdcode stehen in den Drittanbieter-Hinweisen.";
+"Hippo is proprietary. OpenLift's MIT License and the other third-party licenses are in THIRD_PARTY_NOTICES.md inside the app" = "Hippo ist proprietär. Die MIT-Lizenz von OpenLift und die übrigen Drittanbieter-Lizenzen stehen in THIRD_PARTY_NOTICES.md in der App";

@@ -386,7 +386,7 @@ public final class SettingsWindowController: NSWindowController {
         versionLabel.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
         let license = secondaryLabel(
             NSLocalizedString(
-                "An independent open-source file manager, MIT licensed. Built from scratch in Swift and AppKit.",
+                "© 2026 Clemens Schmiegel. All rights reserved. Based on OpenLift (MIT License); the licenses of OpenLift and the other third-party code are in Third-Party Notices.",
                 comment: "Settings about text"
             )
         )
@@ -414,7 +414,7 @@ public final class SettingsWindowController: NSWindowController {
         activityHeader.toolTip = NSLocalizedString("The log of copies, moves and other operations, and how much of it Undo remembers", comment: "Settings tooltip")
         aboutHeader.toolTip = NSLocalizedString("Version and license", comment: "Settings tooltip")
         versionLabel.toolTip = NSLocalizedString("The installed version of Hippo", comment: "Settings tooltip")
-        license.toolTip = NSLocalizedString("Hippo is free software under the MIT License; third-party licenses are in THIRD_PARTY_NOTICES.md inside the app", comment: "Settings tooltip")
+        license.toolTip = NSLocalizedString("Hippo is proprietary. OpenLift's MIT License and the other third-party licenses are in THIRD_PARTY_NOTICES.md inside the app", comment: "Settings tooltip")
         Self.shareTooltips(in: root)
         content.addSubview(root)
 

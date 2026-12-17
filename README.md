@@ -354,7 +354,7 @@ to the Trash or can be undone. The roadmap and open ideas are in
 
 ## Thanks to OpenLift ❤️
 
-Hippo is built on **OpenLift**, an open-source dual-pane file manager for
+Hippo is built on **OpenLift**, an MIT-licensed dual-pane file manager for
 macOS by the OpenLift contributors. The two panes, the transfer engine with
 undo, the remote connections, Git, search, batch rename and much more come
 from their work, and Hippo would not exist without it. Thank you!
@@ -384,7 +384,10 @@ report anything that looks wrong.
 
 ## License
 
-MIT, see [`LICENSE`](LICENSE). Third-party code keeps its own license:
-Highlightr (MIT) and highlight.js (BSD 3-Clause), both reproduced in
+Hippo is proprietary: © 2026 Clemens Schmiegel, all rights reserved, see
+[`LICENSE`](LICENSE). The code that comes from OpenLift stays under its MIT
+License, whose text and copyright notice are kept in `LICENSE` and in the
+app. Other third-party code keeps its own license too: Highlightr (MIT) and
+highlight.js (BSD 3-Clause). All of them are reproduced in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), which also ships inside
 the app.
