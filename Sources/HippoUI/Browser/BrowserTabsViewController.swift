@@ -93,6 +93,15 @@ public final class BrowserTabsViewController: NSViewController {
             }
         }
         tabBar.onMoveTab = { [weak self] from, to in self?.moveTab(from: from, to: to) }
+        // Files dropped on a tab go into that tab's folder, as Finder's tabs do.
+        tabBar.onFileDragOperation = { [weak self] info, index in
+            guard let self, self.panes.indices.contains(index), self.panes[index].acceptsFileDrops else { return [] }
+            return self.activePane.dropOperation(for: info, into: self.panes[index].model.directory)
+        }
+        tabBar.onFileDrop = { [weak self] info, index in
+            guard let self, self.panes.indices.contains(index), self.panes[index].acceptsFileDrops else { return false }
+            return self.activePane.acceptDrop(info, into: self.panes[index].model.directory)
+        }
         tabBar.onTabMenu = { [weak self] index in self?.tabMenu(for: index) }
         root.addSubview(tabBar)
 

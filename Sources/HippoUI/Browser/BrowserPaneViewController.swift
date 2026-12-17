@@ -3563,6 +3563,23 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
         return promise
     }
 
+    /// Whether this pane's folder takes dropped files (not remote, not an archive).
+    public var acceptsFileDrops: Bool { !model.isRemote && !model.isArchive }
+
+    /// Drag feedback for files going into another folder (a tab of this side).
+    public func dropOperation(for info: NSDraggingInfo, into destination: URL) -> NSDragOperation {
+        guard !draggedURLs(info).isEmpty else { return [] }
+        return dragOperation(for: info, destination: destination)
+    }
+
+    /// Drops files into another folder; progress shows in this pane.
+    public func acceptDrop(_ info: NSDraggingInfo, into destination: URL) -> Bool {
+        let urls = draggedURLs(info)
+        guard !urls.isEmpty, !dragOperation(for: info, destination: destination).isEmpty else { return false }
+        performDrop(urls, destination: destination)
+        return true
+    }
+
     fileprivate func performDrop(_ urls: [URL], destination: URL) {
         switch dropAction(for: urls, destination: destination) {
         case .copy:

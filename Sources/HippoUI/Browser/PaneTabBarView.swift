@@ -137,6 +137,12 @@ final class TabItemView: NSView, NSDraggingSource {
 
     func refreshAccent() { setSelected(isSelectedTab) }
 
+    /// Outline while files are dragged over this tab.
+    func setDropTarget(_ on: Bool) {
+        highlight.layer?.borderWidth = on ? 2 : 0
+        highlight.layer?.borderColor = NSColor.hippoAccent.cgColor
+    }
+
     /// The selected tab of the active pane gets the accent tint; the selected
     /// tab of the other side only a faint gray, so the two sides differ.
     func setSelected(_ selected: Bool) {
@@ -222,7 +228,7 @@ public final class PaneTabBarView: NSView {
         dropHighlight.isHidden = true
         dropHighlight.translatesAutoresizingMaskIntoConstraints = false
         addSubview(dropHighlight)
-        registerForDraggedTypes([.hippoTab])
+        registerForDraggedTypes([.hippoTab, .fileURL])
 
         insertionLine.wantsLayer = true
         insertionLine.layer?.backgroundColor = NSColor.hippoAccent.cgColor
@@ -363,8 +369,45 @@ public final class PaneTabBarView: NSView {
     /// Option copies the tab (a green plus on the cursor), as in Finder.
     private var isCopying: Bool { NSEvent.modifierFlags.contains(.option) }
 
+    /// Files dragged onto a tab: which operation the tab's folder accepts.
+    public var onFileDragOperation: ((NSDraggingInfo, Int) -> NSDragOperation)?
+    /// Files dropped onto a tab.
+    public var onFileDrop: ((NSDraggingInfo, Int) -> Bool)?
+    private var fileDropIndex: Int?
+    private var springTimer: Timer?
+
+    /// The tab under the mouse.
+    private func tabIndex(at info: NSDraggingInfo) -> Int? {
+        let tabs = stack.arrangedSubviews.compactMap { $0 as? TabItemView }
+        let point = stack.convert(info.draggingLocation, from: nil)
+        return tabs.firstIndex { $0.frame.contains(point) }
+    }
+
+    private func setFileDropIndex(_ index: Int?) {
+        guard index != fileDropIndex else { return }
+        let tabs = stack.arrangedSubviews.compactMap { $0 as? TabItemView }
+        if let old = fileDropIndex, tabs.indices.contains(old) { tabs[old].setDropTarget(false) }
+        fileDropIndex = index
+        springTimer?.invalidate()
+        springTimer = nil
+        guard let index, tabs.indices.contains(index) else { return }
+        tabs[index].setDropTarget(true)
+        // Resting on a tab opens it, so the files can go into a subfolder.
+        springTimer = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.onSelect?(index) }
+        }
+    }
+
     private func updateDropFeedback(_ info: NSDraggingInfo) -> NSDragOperation {
-        guard let (bar, index) = draggedTab(info) else { return [] }
+        guard let (bar, index) = draggedTab(info) else {
+            guard let tab = tabIndex(at: info) else {
+                setFileDropIndex(nil)
+                return []
+            }
+            let operation = onFileDragOperation?(info, tab) ?? []
+            setFileDropIndex(operation.isEmpty ? nil : tab)
+            return operation
+        }
         let target = insertionIndex(info)
         let fromHere = bar == barIdentifier
         if fromHere, isCopying {
@@ -397,6 +440,7 @@ public final class PaneTabBarView: NSView {
     }
 
     public override func draggingExited(_ sender: NSDraggingInfo?) {
+        setFileDropIndex(nil)
         dropHighlight.isHidden = true
         insertionLine.isHidden = true
     }
@@ -404,7 +448,12 @@ public final class PaneTabBarView: NSView {
     public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         dropHighlight.isHidden = true
         insertionLine.isHidden = true
-        guard let (bar, index) = draggedTab(sender) else { return false }
+        guard let (bar, index) = draggedTab(sender) else {
+            let tab = fileDropIndex ?? tabIndex(at: sender)
+            setFileDropIndex(nil)
+            guard let tab else { return false }
+            return onFileDrop?(sender, tab) ?? false
+        }
         let target = insertionIndex(sender)
         let copying = isCopying
         // Let the drag session finish before the tab views are rebuilt.

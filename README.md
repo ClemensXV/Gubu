@@ -46,7 +46,8 @@ files in a folder, and feels at home on macOS.
 - Two panes with a sidebar, a clickable path bar and a status bar per side
   (`1 of 15 selected (91 bytes), 28,75 GB available`).
 - Tabs on each side: drag a tab to the other side or reorder it within its
-  bar. A side that loses its last tab opens a fresh one in your home folder.
+  bar. Drop files on a tab to move or copy them into that tab's
+  folder (same rules as any drop); resting on a tab opens it. A side that loses its last tab opens a fresh one in your home folder.
   Tabs come back after a relaunch; a folder that is gone opens its nearest
   existing parent.
 - **Workspaces**: save the tabs of both sides under a name (Window › Save
