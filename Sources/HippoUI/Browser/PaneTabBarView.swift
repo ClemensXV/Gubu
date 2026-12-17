@@ -130,7 +130,7 @@ final class TabItemView: NSView, NSDraggingSource {
 
     func setSelected(_ selected: Bool) {
         highlight.layer?.backgroundColor = selected
-            ? NSColor.hippoAccent.withAlphaComponent(0.22).cgColor
+            ? NSColor.hippoAccent.withAlphaComponent(0.10).cgColor
             : NSColor.clear.cgColor
         titleLabel.textColor = selected ? .labelColor : .secondaryLabelColor
         titleLabel.font = .systemFont(
