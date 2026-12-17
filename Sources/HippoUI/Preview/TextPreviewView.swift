@@ -359,6 +359,7 @@ public final class TextPreviewView: NSView {
             treemapPrompt.centerYAnchor.constraint(equalTo: treemap.centerYAnchor),
             treemapPrompt.widthAnchor.constraint(equalTo: treemap.widthAnchor, multiplier: 0.8).withPriority(.defaultHigh),
             treemapPrompt.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
+            treemapPrompt.widthAnchor.constraint(lessThanOrEqualTo: treemap.widthAnchor),
             treemapPrompt.heightAnchor.constraint(equalTo: treemap.heightAnchor, multiplier: 0.75).withPriority(.defaultHigh),
             treemapPrompt.heightAnchor.constraint(lessThanOrEqualToConstant: 240),
             treemapPrompt.heightAnchor.constraint(lessThanOrEqualTo: treemap.heightAnchor)

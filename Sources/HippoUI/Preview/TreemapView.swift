@@ -315,14 +315,24 @@ final class TreemapPromptView: NSView {
         title.font = .systemFont(ofSize: 15, weight: .semibold)
         subtitle.font = .systemFont(ofSize: 11)
         subtitle.textColor = .secondaryLabelColor
+        // A narrow preview truncates the text instead of widening the panes.
+        for label in [title, subtitle] {
+            label.lineBreakMode = .byTruncatingTail
+            // Below the split view's holding priorities (250), so the text
+            // never resizes the panes, yet above the stack's own pull.
+            label.setContentCompressionResistancePriority(.init(240), for: .horizontal)
+        }
         let stack = NSStackView(views: [icon, title, subtitle])
         stack.orientation = .vertical
         stack.spacing = 6
+        stack.setHuggingPriority(.init(100), for: .horizontal)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
             stack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor)
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8)
         ])
         setAccessibilityRole(.button)
         setAccessibilityLabel(title.stringValue)

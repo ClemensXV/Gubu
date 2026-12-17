@@ -32,6 +32,9 @@ final class TabItemView: NSView, NSDraggingSource {
         toolTip = title
         titleLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         titleLabel.lineBreakMode = .byTruncatingTail
+        // Long names truncate: with tabs of equal width, a long title would
+        // otherwise make every tab, the pane and the window wider.
+        titleLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         // Rounded fill for the selected tab, inset so neighbours stay apart.
         highlight.wantsLayer = true
