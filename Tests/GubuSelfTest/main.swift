@@ -1199,6 +1199,27 @@ do {
         try? FileManager.default.removeItem(at: trashURL)
     }
 
+    // A copy that replaced something: undo brings the replaced item back,
+    // redo replaces it again, and a second undo brings it back once more.
+    let slot = root.appendingPathComponent("slot.txt")
+    let parked = root.appendingPathComponent("parked-original.txt")
+    try Data("original".utf8).write(to: parked)
+    try Data("newcomer".utf8).write(to: slot)
+    let replacing = FileOperationRecord(
+        kind: .copy,
+        pairs: [.init(source: from, target: slot)],
+        replaced: [.init(source: slot, target: parked)]
+    )
+    let afterUndo = try await performer.perform(replacing, forward: false)
+    check((try? String(contentsOf: slot, encoding: .utf8)) == "original", "undoing a replacing copy brings the replaced item back")
+    check(afterUndo.replaces == [slot], "the undo remembers what a redo will replace again")
+    let afterRedo = try await performer.perform(afterUndo, forward: false)
+    check((try? String(contentsOf: slot, encoding: .utf8)) == "newcomer", "redoing puts the copy back in place")
+    check(afterRedo.replaced.count == 1, "redoing sends the original to the Trash again and remembers where")
+    let afterSecondUndo = try await performer.perform(afterRedo, forward: false)
+    check((try? String(contentsOf: slot, encoding: .utf8)) == "original", "a second undo brings the original back again")
+    for pair in afterSecondUndo.pairs { try? FileManager.default.removeItem(at: pair.target) }
+
     // New folder: undoing removes the folder.
     let folder = root.appendingPathComponent("fresh", isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

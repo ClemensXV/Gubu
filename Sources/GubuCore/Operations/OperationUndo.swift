@@ -17,6 +17,28 @@ public struct OperationUndo: Sendable {
     public init() {}
 
     public func perform(_ record: FileOperationRecord, forward: Bool) async throws -> FileOperationRecord {
+        guard !forward else { return try await apply(record, forward: true) }
+
+        // Redoing something that replaced items: they leave for the Trash
+        // again before the step runs.
+        var replacedAgain: [FileOperationRecord.Pair] = []
+        for url in record.replaces where FileManager.default.fileExists(atPath: url.path) {
+            let trashed = try await LocalFileProvider().trash(url)
+            replacedAgain.append(.init(source: url, target: trashed))
+        }
+        let result = try await apply(record, forward: false)
+        // Undoing something that replaced items: they come back out of the
+        // Trash, unless the Trash was emptied or the place is taken.
+        var broughtBack: [URL] = []
+        for item in record.replaced where !FileManager.default.fileExists(atPath: item.source.path) {
+            if (try? FileManager.default.moveItem(at: item.target, to: item.source)) != nil {
+                broughtBack.append(item.source)
+            }
+        }
+        return FileOperationRecord(kind: result.kind, pairs: result.pairs, replaced: replacedAgain, replaces: broughtBack)
+    }
+
+    private func apply(_ record: FileOperationRecord, forward: Bool) async throws -> FileOperationRecord {
         switch record.kind {
         case .copy:
             return try await (forward ? copy(record) : trashTargets(of: record))

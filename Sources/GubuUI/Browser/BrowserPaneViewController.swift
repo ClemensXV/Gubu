@@ -2629,7 +2629,9 @@ public final class BrowserPaneViewController: NSViewController {
                 if kind == .copy, let kept = keptPartial, let partial = outcome.partial {
                     pairs.append(.init(source: partial.source, target: kept))
                 }
-                onOperation?(FileOperationRecord(kind: operationKind, pairs: pairs))
+                // Undo also brings back what this transfer replaced.
+                let replaced = outcome.replaced.map { FileOperationRecord.Pair(source: $0.target, target: $0.trashed) }
+                onOperation?(FileOperationRecord(kind: operationKind, pairs: pairs, replaced: replaced))
             }
 
             let status: ActivityStatus = outcome.cancelled

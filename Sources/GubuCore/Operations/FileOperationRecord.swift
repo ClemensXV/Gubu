@@ -26,10 +26,18 @@ public struct FileOperationRecord: Sendable, Equatable {
 
     public let kind: Kind
     public let pairs: [Pair]
+    /// Items the operation replaced: where each was (`source`) and where it
+    /// went in the Trash (`target`). Reversing the record brings them back.
+    public let replaced: [Pair]
+    /// Places where reversing the record will replace an item again (the
+    /// ones an undo brought back): they go to the Trash first.
+    public let replaces: [URL]
 
-    public init(kind: Kind, pairs: [Pair]) {
+    public init(kind: Kind, pairs: [Pair], replaced: [Pair] = [], replaces: [URL] = []) {
         self.kind = kind
         self.pairs = pairs
+        self.replaced = replaced
+        self.replaces = replaces
     }
 
     /// Menu wording, e.g. `Copy “photo.jpg”` or `Move 3 items`.
