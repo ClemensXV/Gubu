@@ -286,6 +286,23 @@ public final class BrowserTabsViewController: NSViewController {
         showActivePane()
     }
 
+    /// A drive went away (ejected, unplugged, network share lost): its tabs
+    /// close. When none would be left, the last one goes to the home folder.
+    public func closeTabs(onVolume volume: URL) {
+        let root = volume.standardizedFileURL.path
+        func isOnVolume(_ pane: BrowserPaneViewController) -> Bool {
+            guard !pane.model.isRemote, !pane.model.isSearchResults else { return false }
+            let path = pane.model.directory.standardizedFileURL.path
+            return path == root || path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
+        }
+        for index in panes.indices.reversed() where isOnVolume(panes[index]) && panes.count > 1 {
+            closeTab(index)
+        }
+        if panes.count == 1, isOnVolume(panes[0]) {
+            panes[0].model.navigate(to: URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true))
+        }
+    }
+
     // MARK: - Moving tabs between the sides
 
     /// A tab from the other side was dropped on this side's tab bar.

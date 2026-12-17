@@ -199,6 +199,12 @@ public final class MainWindowController: NSWindowController {
             ActivityLog.shared.limit = settings.activityLimit
         }
 
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(volumeDidUnmount(_:)),
+            name: NSWorkspace.didUnmountNotification,
+            object: nil
+        )
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleOpenInOtherPane(_:)),
@@ -1591,6 +1597,13 @@ public final class MainWindowController: NSWindowController {
                 }
             }
         }
+    }
+
+    /// A drive or network share disappeared: close its tabs on both sides.
+    @objc private func volumeDidUnmount(_ notification: Notification) {
+        guard let volume = notification.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
+        leftTabs.closeTabs(onVolume: volume)
+        rightTabs.closeTabs(onVolume: volume)
     }
 
     @objc public func goUp(_ sender: Any?) {
