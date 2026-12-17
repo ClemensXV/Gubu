@@ -201,7 +201,8 @@ into the pane's current folder. A folder can't be dropped into itself.
 
 ### Search
 
-- Live filter of the current folder (⌘F).
+- Live filter of the current folder (⌘F); "Aa" at its right end matches upper
+  and lower case exactly.
 - Advanced search (⇧⌘F): recursive, hidden files, files/folders, extension
   and text-in-file, with a preview. Results can open as a tab.
 
@@ -292,7 +293,7 @@ After changing the logo, run `./Scripts/make-icon.sh`.
 swift run -c release HippoSelfTest
 ```
 
-A dependency-free runner with 483 checks, from sorting and transfers to
+A dependency-free runner with 486 checks, from sorting and transfers to
 archives, folder sync, Finder tags and the drag-and-drop rules.
 
 ## Keyboard shortcuts

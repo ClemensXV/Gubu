@@ -2188,6 +2188,16 @@ do {
     try? fm.removeItem(at: root)
 }
 
+// MARK: - Case-sensitive filter
+
+do {
+    let names = ["Report.pdf", "report-old.pdf", "Résumé.txt"]
+    let items = names.map { FileItem(url: URL(fileURLWithPath: "/" + $0), name: $0, isDirectory: false) }
+    check(FileItemOrdering.filtered(items, by: "report").count == 2, "the filter ignores case by default")
+    check(FileItemOrdering.filtered(items, by: "Report", caseSensitive: true).map(\.name) == ["Report.pdf"], "Match Case keeps only exact upper and lower case")
+    check(FileItemOrdering.filtered(items, by: "Resume", caseSensitive: true).count == 1, "Match Case still ignores accents")
+}
+
 // MARK: - Summary
 
 print("")

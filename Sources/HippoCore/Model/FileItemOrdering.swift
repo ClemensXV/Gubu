@@ -3,10 +3,14 @@ import Foundation
 /// Sorting and grouping helpers shared by every browser mode.
 public enum FileItemOrdering {
 
-    /// Case- and diacritic-insensitive name filter used by in-folder search.
-    public static func filtered(_ items: [FileItem], by query: String) -> [FileItem] {
+    /// Name filter used by in-folder search: ignores case and accents, or
+    /// with `caseSensitive` matches upper and lower case exactly.
+    public static func filtered(_ items: [FileItem], by query: String, caseSensitive: Bool = false) -> [FileItem] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return items }
+        if caseSensitive {
+            return items.filter { $0.name.range(of: trimmed, options: [.diacriticInsensitive, .widthInsensitive]) != nil }
+        }
         return items.filter { $0.name.localizedStandardContains(trimmed) }
     }
 

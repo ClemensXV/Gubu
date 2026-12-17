@@ -42,6 +42,15 @@ public final class BrowserModel {
         }
     }
 
+    /// Whether `searchQuery` matches upper and lower case exactly.
+    public var searchCaseSensitive: Bool = false {
+        didSet {
+            guard oldValue != searchCaseSensitive else { return }
+            invalidateDerivedCache()
+            notify()
+        }
+    }
+
     /// Called on the main actor whenever visible state changes.
     public var onChange: (() -> Void)?
     /// Called when a load fails, with a user-presentable error.
@@ -93,7 +102,7 @@ public final class BrowserModel {
     public var displayItems: [FileItem] {
         if let displayCache { return displayCache }
         let sorted = FileItemOrdering.sorted(items, by: settings.sort)
-        let filtered = FileItemOrdering.filtered(sorted, by: searchQuery)
+        let filtered = FileItemOrdering.filtered(sorted, by: searchQuery, caseSensitive: searchCaseSensitive)
         displayCache = filtered
         return filtered
     }

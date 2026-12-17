@@ -914,3 +914,5 @@
 "%.1f %% of “%@”" = "%.1f %% von „%@“";
 "%@ · %@ files · %@ folders · double-click a folder to zoom in" = "%@ · %@ Dateien · %@ Ordner · Doppelklick auf einen Ordner zoomt hinein";
 "%d smaller items" = "%d kleinere Objekte";
+"Match case: upper and lower case must match exactly" = "Groß-/Kleinschreibung beachten: Groß- und Kleinbuchstaben müssen genau passen";
+"Match Case" = "Groß-/Kleinschreibung beachten";

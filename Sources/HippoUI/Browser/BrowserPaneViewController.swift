@@ -39,6 +39,9 @@ public final class BrowserPaneViewController: NSViewController {
     private let pathEditField = NSTextField()
     private var isEditingPath = false
     private let searchOptionsButton = NSButton()
+    /// "Aa" at the right end of the search bar: match case exactly.
+    private let caseButton = NSButton()
+    static let caseSensitiveKey = "Hippo.searchCaseSensitive"
     private var pathHeight: NSLayoutConstraint?
     private let tableView = ActivatingTableView()
     private let scrollView = NSScrollView()
@@ -132,6 +135,7 @@ public final class BrowserPaneViewController: NSViewController {
         container.addSubview(pathEditField)
         container.addSubview(searchOptionsButton)
         container.addSubview(searchField)
+        container.addSubview(caseButton)
         container.addSubview(scrollView)
         container.addSubview(iconScrollView)
         container.addSubview(operationBar)
@@ -168,8 +172,12 @@ public final class BrowserPaneViewController: NSViewController {
 
             searchField.topAnchor.constraint(equalTo: pathControl.bottomAnchor, constant: 2),
             searchField.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
-            searchField.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            searchField.trailingAnchor.constraint(equalTo: caseButton.leadingAnchor, constant: -4),
             searchBarHeight,
+
+            caseButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            caseButton.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
+            caseButton.widthAnchor.constraint(equalToConstant: 26),
 
             scrollView.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 3),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
@@ -324,6 +332,34 @@ public final class BrowserPaneViewController: NSViewController {
         searchField.action = #selector(searchChanged(_:))
         searchField.isHidden = true
         searchField.translatesAutoresizingMaskIntoConstraints = false
+
+        caseButton.setButtonType(.pushOnPushOff)
+        caseButton.bezelStyle = .accessoryBarAction
+        caseButton.controlSize = .small
+        caseButton.title = "Aa"
+        caseButton.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        caseButton.toolTip = NSLocalizedString("Match case: upper and lower case must match exactly", comment: "Tooltip of the case-sensitive search button")
+        caseButton.setAccessibilityLabel(NSLocalizedString("Match Case", comment: "Accessibility label of the case-sensitive search button"))
+        caseButton.target = self
+        caseButton.action = #selector(caseSensitiveChanged(_:))
+        caseButton.isHidden = true
+        caseButton.translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    @objc private func caseSensitiveChanged(_ sender: NSButton) {
+        let on = sender.state == .on
+        UserDefaults.standard.set(on, forKey: Self.caseSensitiveKey)
+        model.searchCaseSensitive = on
+        styleCaseButton()
+    }
+
+    /// On: the letters in the accent color, so the state is plain to see.
+    private func styleCaseButton() {
+        let on = caseButton.state == .on
+        caseButton.attributedTitle = NSAttributedString(string: "Aa", attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: on ? .heavy : .regular),
+            .foregroundColor: on ? NSColor.hippoAccent : NSColor.secondaryLabelColor
+        ])
     }
 
     private func configureCollectionView() {
@@ -1499,6 +1535,12 @@ public final class BrowserPaneViewController: NSViewController {
         )
         searchVisible = true
         searchField.isHidden = false
+        // The case setting is shared: the last choice applies to every search.
+        let caseSensitive = UserDefaults.standard.bool(forKey: Self.caseSensitiveKey)
+        caseButton.state = caseSensitive ? .on : .off
+        styleCaseButton()
+        model.searchCaseSensitive = caseSensitive
+        caseButton.isHidden = false
         searchBarHeight?.constant = 24
 
         // The field editor consumes Escape before it reaches the pane, so the
@@ -1524,6 +1566,7 @@ public final class BrowserPaneViewController: NSViewController {
         searchField.stringValue = ""
         searchBarHeight?.constant = 0
         searchField.isHidden = true
+        caseButton.isHidden = true
         model.searchQuery = ""
         view.window?.makeFirstResponder(tableView)
     }
