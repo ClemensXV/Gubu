@@ -55,13 +55,13 @@ public final class AdvancedSearchWindowController: NSWindowController {
     private let tableView = NSTableView()
     private let resultsScroll = NSScrollView()
     private let previewBox = NSView()
-    private let previewTitle = NSTextField(labelWithString: "")
-    private let previewText = NSTextView()
+    /// The same preview as in the panes: images, PDF, media, tables,
+    /// formatted text, archives, 3D models and folder treemaps.
+    private let previewView = TextPreviewView()
 
     private var scope: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
     private var results: [FileItem] = []
     private var searchTask: Task<Void, Never>?
-    private var previewTask: Task<Void, Never>?
     private var cancellation: CancellationToken?
     private var isSearching = false
 
@@ -290,7 +290,7 @@ public final class AdvancedSearchWindowController: NSWindowController {
         configurePreview()
         previewBox.translatesAutoresizingMaskIntoConstraints = false
         previewBox.isHidden = true
-        previewBox.widthAnchor.constraint(equalToConstant: 320).isActive = true
+        previewBox.widthAnchor.constraint(equalToConstant: 380).isActive = true
 
         let resultsArea = NSStackView(views: [resultsScroll, previewBox])
         resultsArea.orientation = .horizontal
@@ -376,56 +376,13 @@ public final class AdvancedSearchWindowController: NSWindowController {
     }
 
     private func configurePreview() {
-        previewTitle.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        previewTitle.textColor = .secondaryLabelColor
-        previewTitle.lineBreakMode = .byTruncatingMiddle
-        previewTitle.translatesAutoresizingMaskIntoConstraints = false
-
-        let previewQuickLook = NSButton(
-            title: NSLocalizedString("Quick Look", comment: "Button opening Quick Look"),
-            target: self,
-            action: #selector(quickLookSelection(_:))
-        )
-        previewQuickLook.toolTip = NSLocalizedString("Preview the selected items with Quick Look", comment: "Tooltip")
-        previewQuickLook.bezelStyle = .inline
-        previewQuickLook.controlSize = .small
-        previewQuickLook.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-        previewText.isEditable = false
-        previewText.isSelectable = true
-        previewText.drawsBackground = false
-        previewText.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        previewText.textContainerInset = NSSize(width: 6, height: 6)
-        previewText.isVerticallyResizable = true
-        previewText.isHorizontallyResizable = false
-        previewText.autoresizingMask = [.width]
-        previewText.textContainer?.widthTracksTextView = true
-
-        let previewScroll = NSScrollView()
-        previewScroll.documentView = previewText
-        previewScroll.hasVerticalScroller = true
-        previewScroll.hasHorizontalScroller = false
-        previewScroll.autohidesScrollers = true
-        previewScroll.drawsBackground = false
-        previewScroll.translatesAutoresizingMaskIntoConstraints = false
-
-        let header = NSStackView(views: [previewTitle, previewQuickLook])
-        header.orientation = .horizontal
-        header.spacing = 6
-        header.translatesAutoresizingMaskIntoConstraints = false
-
-        previewBox.addSubview(header)
-        previewBox.addSubview(previewScroll)
-
+        previewView.translatesAutoresizingMaskIntoConstraints = false
+        previewBox.addSubview(previewView)
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: previewBox.topAnchor),
-            header.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor),
-
-            previewScroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 6),
-            previewScroll.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor),
-            previewScroll.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor),
-            previewScroll.bottomAnchor.constraint(equalTo: previewBox.bottomAnchor)
+            previewView.topAnchor.constraint(equalTo: previewBox.topAnchor),
+            previewView.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor),
+            previewView.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor),
+            previewView.bottomAnchor.constraint(equalTo: previewBox.bottomAnchor)
         ])
     }
 
@@ -661,79 +618,18 @@ public final class AdvancedSearchWindowController: NSWindowController {
 
     // MARK: - Preview
 
-    private struct Preview {
-        var text: String
-        var note: String
-    }
-
     private func clearPreview() {
-        previewTask?.cancel()
-        previewTask = nil
-        previewTitle.stringValue = NSLocalizedString("No selection", comment: "Search preview title")
-        previewTitle.toolTip = nil
-        previewText.string = ""
+        previewView.show(nil)
     }
 
     private func updatePreview() {
-        previewTask?.cancel()
         quickLookButton.isEnabled = !selectedResults.isEmpty
-
         guard let item = selectedResult, previewButton.state == .on else {
             clearPreview()
             return
         }
-
-        previewTitle.stringValue = item.name
-        previewTitle.toolTip = item.url.path
-
-        if item.isDirectory {
-            previewText.string = String(
-                format: NSLocalizedString("Folder\n\n%@", comment: "Search preview for a folder; folder path"),
-                item.url.path
-            )
-            return
-        }
-
-        previewText.string = NSLocalizedString("Loading…", comment: "Search preview")
-        let url = item.url
-        previewTask = Task { [weak self] in
-            let preview = await Task.detached(priority: .userInitiated) {
-                Self.loadPreview(url)
-            }.value
-            guard let self, !Task.isCancelled, self.selectedResult?.url == url else { return }
-            self.previewText.string = preview.text
-            self.previewTitle.stringValue = "\(item.name) — \(preview.note)"
-        }
-    }
-
-    nonisolated private static func loadPreview(_ url: URL) -> Preview {
-        let limit = 256 << 10
-        guard let handle = try? FileHandle(forReadingFrom: url) else {
-            return Preview(
-                text: NSLocalizedString("Could not read this file.", comment: "Search preview"),
-                note: NSLocalizedString("unreadable", comment: "Search preview note")
-            )
-        }
-        defer { try? handle.close() }
-
-        let data = (try? handle.read(upToCount: limit + 1)) ?? Data()
-        if data.isEmpty { return Preview(text: "", note: NSLocalizedString("0 bytes", comment: "Search preview note for an empty file")) }
-        let truncated = data.count > limit
-        let slice = truncated ? data.prefix(limit) : data
-
-        if slice.prefix(4096).contains(0) {
-            return Preview(
-                text: NSLocalizedString("Binary file.\n\nUse Quick Look to preview it.", comment: "Search preview"),
-                note: NSLocalizedString("binary", comment: "Search preview note")
-            )
-        }
-
-        let text = String(data: slice, encoding: .utf8)
-            ?? String(data: slice, encoding: .isoLatin1)
-            ?? ""
-        var note = ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
-        if truncated { note += NSLocalizedString(" preview", comment: "Search preview note suffix after the file size") }
-        return Preview(text: text, note: note)
+        guard previewView.url != item.url else { return }
+        previewView.show(item.url)
     }
 }
 
@@ -800,6 +696,6 @@ extension AdvancedSearchWindowController: NSTableViewDataSource, NSTableViewDele
 extension AdvancedSearchWindowController: NSWindowDelegate {
     public func windowWillClose(_ notification: Notification) {
         cancelSearch()
-        previewTask?.cancel()
+        previewView.show(nil)
     }
 }

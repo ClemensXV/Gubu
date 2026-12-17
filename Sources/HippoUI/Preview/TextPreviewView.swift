@@ -357,12 +357,14 @@ public final class TextPreviewView: NSView {
             treemap.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: isCompact ? -3 : -6),
             treemapPrompt.centerXAnchor.constraint(equalTo: treemap.centerXAnchor),
             treemapPrompt.centerYAnchor.constraint(equalTo: treemap.centerYAnchor),
-            treemapPrompt.widthAnchor.constraint(equalTo: treemap.widthAnchor, multiplier: 0.8).withPriority(.defaultHigh),
+            // As large as allowed (80 % by 75 %, at most 560 × 240), but only
+            // with the weakest pull, so it never sizes the preview or window.
+            treemapPrompt.widthAnchor.constraint(lessThanOrEqualTo: treemap.widthAnchor, multiplier: 0.8),
             treemapPrompt.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
-            treemapPrompt.widthAnchor.constraint(lessThanOrEqualTo: treemap.widthAnchor),
-            treemapPrompt.heightAnchor.constraint(equalTo: treemap.heightAnchor, multiplier: 0.75).withPriority(.defaultHigh),
+            treemapPrompt.widthAnchor.constraint(equalToConstant: 560).withPriority(.init(1)),
+            treemapPrompt.heightAnchor.constraint(lessThanOrEqualTo: treemap.heightAnchor, multiplier: 0.75),
             treemapPrompt.heightAnchor.constraint(lessThanOrEqualToConstant: 240),
-            treemapPrompt.heightAnchor.constraint(lessThanOrEqualTo: treemap.heightAnchor)
+            treemapPrompt.heightAnchor.constraint(equalToConstant: 240).withPriority(.init(1))
         ]
         constraints += [
             modelView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
