@@ -916,3 +916,4 @@
 "%d smaller items" = "%d kleinere Objekte";
 "Match case: upper and lower case must match exactly" = "Groß-/Kleinschreibung beachten: Groß- und Kleinbuchstaben müssen genau passen";
 "Match Case" = "Groß-/Kleinschreibung beachten";
+"Compare two selected folders and sync them: two folders in one pane, or one folder in each pane" = "Zwei ausgewählte Ordner vergleichen und abgleichen: zwei Ordner in einem Pane oder je einer in jedem Pane";

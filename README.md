@@ -180,7 +180,8 @@ into the pane's current folder. A folder can't be dropped into itself.
 - **Compare Folders** (⇧⌘C) compares both panes recursively and can
   **sync** them: update right, update left, both ways, or mirror in either
   direction. Replaced files and extras removed by a mirror go to the Trash, and
-  a confirmation lists what will happen first.
+  a confirmation lists what will happen first. Right-click › Compare Folders compares the
+  selected folders instead: two in one pane, or one selected on each side.
 
 ### Archives
 

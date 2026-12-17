@@ -664,6 +664,41 @@ public final class MainWindowController: NSWindowController {
             NSSound.beep()
             return
         }
+        presentFolderComparison(left: left, right: right)
+    }
+
+    /// The two folders Compare Folders (context menu) works on: two folders
+    /// selected in the active pane, or one folder selected in each pane.
+    private var foldersToCompare: (left: URL, right: URL)? {
+        func localFolders(_ pane: BrowserPaneViewController) -> [URL] {
+            guard !pane.model.isRemote, !pane.model.isArchive else { return [] }
+            return pane.selectedItems.filter(\.isBrowsableDirectory).map(\.url)
+        }
+        let active = localFolders(activePane)
+        if active.count == 2, activePane.selectedItems.count == 2 {
+            return (active[0], active[1])
+        }
+        let left = localFolders(leftTabs.activePane)
+        let right = localFolders(rightTabs.activePane)
+        if left.count == 1, right.count == 1,
+           leftTabs.activePane.selectedItems.count == 1,
+           rightTabs.activePane.selectedItems.count == 1,
+           left[0].standardizedFileURL != right[0].standardizedFileURL {
+            return (left[0], right[0])
+        }
+        return nil
+    }
+
+    /// Compares the selected folders (right-click › Compare Folders).
+    @objc func compareSelectedFolders(_ sender: Any?) {
+        guard let folders = foldersToCompare else {
+            NSSound.beep()
+            return
+        }
+        presentFolderComparison(left: folders.left, right: folders.right)
+    }
+
+    private func presentFolderComparison(left: URL, right: URL) {
         guard left.standardizedFileURL != right.standardizedFileURL else {
             NSSound.beep()
             return
@@ -2143,6 +2178,8 @@ extension MainWindowController: NSMenuItemValidation {
             return true
         case #selector(compareFiles(_:)):
             return filesToCompare != nil
+        case #selector(compareSelectedFolders(_:)):
+            return foldersToCompare != nil
         case #selector(compareFolders(_:)):
             return !activePane.model.isRemote
                 && !otherPane.model.isRemote

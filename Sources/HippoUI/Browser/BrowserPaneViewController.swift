@@ -624,13 +624,20 @@ public final class BrowserPaneViewController: NSViewController {
         )
         compareFiles.toolTip = NSLocalizedString("Compare two selected files line by line: two files in one pane, or one file in each pane", comment: "File menu item tooltip")
         menu.insertItem(compareFiles, at: 6)
+        let compareFolders = NSMenuItem(
+            title: NSLocalizedString("Compare Folders…", comment: "File menu item"),
+            action: Selector(("compareSelectedFolders:")),
+            keyEquivalent: ""
+        )
+        compareFolders.toolTip = NSLocalizedString("Compare two selected folders and sync them: two folders in one pane, or one folder in each pane", comment: "Context menu tooltip")
+        menu.insertItem(compareFolders, at: 7)
         let viewAsText = NSMenuItem(
             title: NSLocalizedString("View as Text", comment: "File menu item"),
             action: Selector(("viewFile:")),
             keyEquivalent: ""
         )
         viewAsText.toolTip = NSLocalizedString("Open the selected file in the text viewer, with line numbers and a formatted Markdown view", comment: "File menu item tooltip")
-        menu.insertItem(viewAsText, at: 7)
+        menu.insertItem(viewAsText, at: 8)
         let extractHere = NSMenuItem(
             title: NSLocalizedString("Extract Here", comment: "File menu item"),
             action: Selector(("extractHere:")),
@@ -661,8 +668,8 @@ public final class BrowserPaneViewController: NSViewController {
         let extractItem = NSMenuItem(title: NSLocalizedString("Extract", comment: "File menu item"), action: nil, keyEquivalent: "")
         extractItem.submenu = extractMenu
         // Its entries are enabled only while archives are selected.
-        menu.insertItem(extractItem, at: 8)
-        menu.insertItem(TagsMenu.makeItem(), at: 9)
+        menu.insertItem(extractItem, at: 9)
+        menu.insertItem(TagsMenu.makeItem(), at: 10)
         return menu
     }
 
