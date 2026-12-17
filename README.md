@@ -243,7 +243,7 @@ forces ad-hoc signing.
 
 ### Icon
 
-The icon is `Resources/Hippo.icns`, made from `Resources/hippo-logo.png`.
+The icon is `Resources/Hippo.icns`, made from `Resources/hippo-logo.png` (the logo in full size, 1024 px): the sticker is cut out and placed on an anthracite body in the macOS icon shape.
 After changing the logo, run `./Scripts/make-icon.sh`.
 
 ## Tests

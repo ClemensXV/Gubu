@@ -3,8 +3,9 @@ import AppKit
 // Builds the Hippo app icon from the sticker artwork in Resources/hippo-logo.png.
 // The dark background around the sticker is removed by a flood fill from the
 // image edges (the sticker's yellow border keeps its own black outlines out
-// of reach), the sticker is cropped, centered on a 1024 px canvas with the
-// usual macOS margin and given a soft shadow.
+// of reach) and the sticker is cropped. It then sits, with a soft shadow, on
+// a dark body in the macOS icon shape: macOS 26 puts icons that do not fill
+// that shape into a gray frame.
 // Run from the repository root:
 //
 //   swift Scripts/make-icon.swift
@@ -78,11 +79,25 @@ NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
 NSGraphicsContext.current?.imageInterpolation = .high
 
-// macOS icon grid: about 824 px of artwork with a 100 px margin.
-let box: CGFloat = 840
+// macOS icon grid: 824 px body, 100 px margin, ~185 px corner radius.
+let body = NSRect(x: 100, y: 100, width: 824, height: 824)
+let shape = NSBezierPath(roundedRect: body, xRadius: 185, yRadius: 185)
+NSGraphicsContext.saveGraphicsState()
+let bodyShadow = NSShadow()
+bodyShadow.shadowColor = NSColor.black.withAlphaComponent(0.3)
+bodyShadow.shadowBlurRadius = 20
+bodyShadow.shadowOffset = NSSize(width: 0, height: -8)
+bodyShadow.set()
+// Anthracite body.
+NSColor(srgbRed: 0.17, green: 0.18, blue: 0.19, alpha: 1).setFill()
+shape.fill()
+NSGraphicsContext.restoreGraphicsState()
+shape.addClip()
+
+let box: CGFloat = 790
 let scale = box / CGFloat(max(sticker.width, sticker.height))
 let drawW = CGFloat(sticker.width) * scale, drawH = CGFloat(sticker.height) * scale
-let rect = NSRect(x: (CGFloat(size) - drawW) / 2, y: (CGFloat(size) - drawH) / 2 + 8, width: drawW, height: drawH)
+let rect = NSRect(x: (CGFloat(size) - drawW) / 2, y: (CGFloat(size) - drawH) / 2 + 4, width: drawW, height: drawH)
 let shadow = NSShadow()
 shadow.shadowColor = NSColor.black.withAlphaComponent(0.4)
 shadow.shadowBlurRadius = 24
