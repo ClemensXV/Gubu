@@ -2486,6 +2486,10 @@ do {
     print("FAIL ssh host keys: \(error)")
 }
 
+// MARK: - File operations (copy, move, trash, rename, …)
+
+await runTransferBuildingBlockTests()
+
 // MARK: - Summary
 
 print("")
