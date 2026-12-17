@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import GubuCore
+import GubuUI
 
 /// Dev-only command channel for UI tests.
 ///
@@ -62,7 +63,9 @@ final class TestingBridge: NSObject {
         "stageGitSelection:",
         "unstageGitSelection:",
         "commitGitChanges:",
-        "discardGitChanges:"
+        "discardGitChanges:",
+        "duplicateSelection:",
+        "extractHere:"
     ]
 
     init(controller: MainWindowController) {
@@ -102,6 +105,7 @@ final class TestingBridge: NSObject {
 
     private func handle(_ payload: Payload) {
         guard !payload.command.isEmpty, let controller else { return }
+        ScriptedDialogAnswers.log("[bridge] \(payload.command) \(payload.values.filter { $0.key != "command" && $0.key != "password" })")
 
         switch payload.command {
         case "invoke":
@@ -148,6 +152,24 @@ final class TestingBridge: NSObject {
                 path: payload.value("path") ?? "/"
             )
             controller.testOpenRemote(connection)
+
+        case "select":
+            // Replaces the active pane's selection with the items matching
+            // a pattern such as `a.txt` or `*.txt; Photos`.
+            guard let pattern = payload.value("pattern") else { return }
+            controller.testSelect(pattern)
+
+        case "activatePane":
+            guard let raw = payload.value("index"), let index = Int(raw), index == 0 || index == 1 else { return }
+            controller.testActivatePane(index)
+
+        case "answers":
+            // Answers for the next questions of file operations, in order,
+            // comma-separated (see ScriptedDialogAnswers).
+            ScriptedDialogAnswers.pending = (payload.values["list"] ?? "")
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
 
         default:
             break

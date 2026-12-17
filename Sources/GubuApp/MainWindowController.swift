@@ -1460,6 +1460,19 @@ public final class MainWindowController: NSWindowController {
         activeTabs.newRemoteTab(provider: provider, directory: connection.rootURL)
     }
 
+    #if DEBUG
+    func testSelect(_ pattern: String) {
+        _ = activePane.selectItems(matching: SelectionPattern("*"), adding: false, includeFolders: true)
+        let count = activePane.selectItems(matching: SelectionPattern(pattern), adding: true, includeFolders: true)
+        ScriptedDialogAnswers.log("[bridge] pane \(activePaneIndex) in \(activePane.model.directory.lastPathComponent): \(count) selected, \(activePane.selectedItems.map(\.name))")
+    }
+
+    func testActivatePane(_ index: Int) {
+        activatePane(index)
+        activePane.activate()
+    }
+    #endif
+
     /// Invokes a whitelisted selector on the active pane or the controller.
     @discardableResult
     func testInvoke(_ name: String) -> Bool {

@@ -13,10 +13,48 @@ final class PaneDialogs {
     }
 }
 
+#if DEBUG
+/// Debug builds driven by the test bridge (`GUBU_TESTING=1`): answers for
+/// the next questions of file operations, consumed in order instead of
+/// showing an alert. Each question and its answer is printed. Conflicts:
+/// `merge`, `keepBoth`, `replace`, `skip`, `cancel`, with a trailing `!`
+/// for "apply to all"; merge files: `keepNewer`, `replace`, `keepBoth`,
+/// `skip`, `cancel`; yes/no questions: `yes`, `no`.
+@MainActor
+public enum ScriptedDialogAnswers {
+    public static var pending: [String] = []
+
+    static func next(_ question: String) -> String? {
+        guard TestWindowPlacement.isActive, !pending.isEmpty else { return nil }
+        let answer = pending.removeFirst()
+        log("[dialog] \(question) -> \(answer)")
+        return answer
+    }
+
+    /// Unbuffered, so a test reading the output sees it at once.
+    public static func log(_ line: String) {
+        FileHandle.standardError.write(Data((line + "\n").utf8))
+    }
+
+    static func conflictPolicy(_ word: String) -> TransferConflictPolicy? {
+        switch word {
+        case "merge": return .merge
+        case "keepBoth": return .keepBoth
+        case "replace": return .replace
+        case "skip": return .skip
+        default: return nil
+        }
+    }
+}
+#endif
+
 // MARK: - Reporting
 
 extension PaneDialogs: OperationNoticing {
     func tell(_ notice: OperationNotice) {
+        #if DEBUG
+        if TestWindowPlacement.isActive { ScriptedDialogAnswers.log("[notice] \(notice)") }
+        #endif
         switch notice {
         case .transferFailed(let count, let name, let reason):
             presentMessage(
@@ -40,6 +78,12 @@ extension PaneDialogs: OperationNoticing {
 extension PaneDialogs: TransferQuestions {
     /// One conflict at a time; Merge comes first for two folders.
     func resolve(_ conflict: TransferConflictQuestion) -> TransferConflictAnswer? {
+        #if DEBUG
+        if let word = ScriptedDialogAnswers.next("conflict \(conflict.source.lastPathComponent) \(conflict.index + 1)/\(conflict.count) canMerge=\(conflict.canMerge)") {
+            let all = word.hasSuffix("!")
+            return ScriptedDialogAnswers.conflictPolicy(all ? String(word.dropLast()) : word).map { TransferConflictAnswer($0, applyToAll: all) }
+        }
+        #endif
         let alert = NSAlert()
         alert.messageText = String(
             format: NSLocalizedString("An item named “%1$@” already exists in “%2$@”.", comment: "Conflict alert; item name and destination folder"),
@@ -72,6 +116,11 @@ extension PaneDialogs: TransferQuestions {
 
     /// Asked once per merge: what to do with files that exist in both folders.
     func mergeFilePolicy(forFilesInBoth shared: [URL]) -> MergeFilePolicy? {
+        #if DEBUG
+        if let word = ScriptedDialogAnswers.next("merge files \(shared.map(\.lastPathComponent))") {
+            return ["keepNewer": .keepNewer, "replace": .replace, "keepBoth": .keepBoth, "skip": .skip][word]
+        }
+        #endif
         let alert = NSAlert()
         alert.messageText = shared.count == 1
             ? String(format: NSLocalizedString("“%@” exists in both folders.", comment: "Merge alert title; file name"), shared[0].lastPathComponent)
@@ -94,6 +143,9 @@ extension PaneDialogs: TransferQuestions {
 
     /// After Esc during a move: true to undo the part that already moved.
     func undoCancelledMove(_ outcome: TransferOutcome, total: Int) -> Bool {
+        #if DEBUG
+        if let word = ScriptedDialogAnswers.next("undo cancelled move") { return word == "yes" }
+        #endif
         let alert = NSAlert()
         alert.messageText = NSLocalizedString("Moving was cancelled", comment: "Alert title")
         var text: String
@@ -118,6 +170,9 @@ extension PaneDialogs: TransferQuestions {
     /// After a cancelled copy: keep the items already copied, or move them to
     /// the Trash. Returns true for the Trash.
     func undoCancelledCopy(_ outcome: TransferOutcome, total: Int, folderName: String) -> Bool {
+        #if DEBUG
+        if let word = ScriptedDialogAnswers.next("undo cancelled copy") { return word == "yes" }
+        #endif
         let alert = NSAlert()
         alert.messageText = NSLocalizedString("Copying was cancelled", comment: "Alert title")
         var text = String(
