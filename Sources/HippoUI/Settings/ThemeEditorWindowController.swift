@@ -30,7 +30,7 @@ public final class ThemeEditorWindowController: NSWindowController, NSTextFieldD
         self.original = original
         self.isNew = isNew
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 490, height: 400),
+            contentRect: NSRect(x: 0, y: 0, width: 490, height: 470),
             styleMask: [.titled],
             backing: .buffered,
             defer: false
@@ -88,6 +88,14 @@ public final class ThemeEditorWindowController: NSWindowController, NSTextFieldD
              NSLocalizedString("Default (macOS accent)", comment: "Theme color default"),
              NSLocalizedString("Fill of the selected rows", comment: "Theme editor tooltip"),
              \Theme.selection, \Theme.selection),
+            (NSLocalizedString("Window:", comment: "Theme editor label"),
+             NSLocalizedString("Default (macOS)", comment: "Theme color default"),
+             NSLocalizedString("Background of the window: tab bars, path bars and status lines", comment: "Theme editor tooltip"),
+             \Theme.windowBackground, \Theme.windowBackground),
+            (NSLocalizedString("Tabs:", comment: "Theme editor label"),
+             NSLocalizedString("Default (none)", comment: "Theme color default"),
+             NSLocalizedString("Fill of the tabs; the selected tab mixes in the accent", comment: "Theme editor tooltip"),
+             \Theme.tabBackground, \Theme.tabBackground),
             (NSLocalizedString("Preview:", comment: "Theme editor label"),
              NSLocalizedString("Default (macOS)", comment: "Theme color default"),
              NSLocalizedString("Background of the preview area under each pane", comment: "Theme editor tooltip"),
@@ -163,6 +171,8 @@ public final class ThemeEditorWindowController: NSWindowController, NSTextFieldD
         case \Theme.alternateBackground: return NSColor.alternatingContentBackgroundColors.last ?? .controlBackgroundColor
         case \Theme.selection: return .selectedContentBackgroundColor
         case \Theme.previewBackground: return .textBackgroundColor
+        case \Theme.windowBackground: return .windowBackgroundColor
+        case \Theme.tabBackground: return .controlBackgroundColor
         case \Theme.sidebarBackground: return .windowBackgroundColor
         default: return .hippoOrange
         }

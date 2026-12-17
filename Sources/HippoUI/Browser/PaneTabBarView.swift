@@ -147,11 +147,20 @@ final class TabItemView: NSView, NSDraggingSource {
     /// tab of the other side only a faint gray, so the two sides differ.
     func setSelected(_ selected: Bool) {
         isSelectedTab = selected
-        highlight.layer?.backgroundColor = !selected
-            ? NSColor.clear.cgColor
-            : paneIsActive
-                ? NSColor.hippoAccent.withAlphaComponent(0.20).cgColor
-                : NSColor.labelColor.withAlphaComponent(0.07).cgColor
+        if let fill = HippoAccent.tab {
+            // A theme fill for the tabs: the selected one blends in the
+            // accent (active side) or a touch of gray (other side).
+            let color = !selected ? fill
+                : paneIsActive ? (fill.blended(withFraction: 0.30, of: .hippoAccent) ?? fill)
+                : (fill.blended(withFraction: 0.12, of: .labelColor) ?? fill)
+            highlight.layer?.backgroundColor = color.cgColor
+        } else {
+            highlight.layer?.backgroundColor = !selected
+                ? NSColor.clear.cgColor
+                : paneIsActive
+                    ? NSColor.hippoAccent.withAlphaComponent(0.20).cgColor
+                    : NSColor.labelColor.withAlphaComponent(0.07).cgColor
+        }
         titleLabel.textColor = selected ? .labelColor : .secondaryLabelColor
         titleLabel.font = .systemFont(
             ofSize: NSFont.smallSystemFontSize,

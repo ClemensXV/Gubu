@@ -30,6 +30,11 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
     public var previewBackground: String?
     /// Background of the sidebar, or `nil` for the translucent system sidebar.
     public var sidebarBackground: String?
+    /// Background of the whole window (tab bars, path bars, status lines),
+    /// or `nil` for the system window background.
+    public var windowBackground: String?
+    /// Fill of the tabs that are not selected, or `nil` for none.
+    public var tabBackground: String?
     public var isBuiltIn: Bool
 
     public init(
@@ -42,6 +47,8 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
         accent: String? = nil,
         previewBackground: String? = nil,
         sidebarBackground: String? = nil,
+        windowBackground: String? = nil,
+        tabBackground: String? = nil,
         isBuiltIn: Bool = true
     ) {
         self.id = id
@@ -53,6 +60,8 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
         self.accent = accent
         self.previewBackground = previewBackground
         self.sidebarBackground = sidebarBackground
+        self.windowBackground = windowBackground
+        self.tabBackground = tabBackground
         self.isBuiltIn = isBuiltIn
     }
 
@@ -91,7 +100,9 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
         selection: "FF2EA6",
         accent: "3DFF2E",
         previewBackground: "12062B",
-        sidebarBackground: "2A0A5E"
+        sidebarBackground: "2A0A5E",
+        windowBackground: "0F0424",
+        tabBackground: "3A1270"
     )
 
     public static let graphite = Theme(
@@ -102,7 +113,9 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
         alternateBackground: "242529",
         selection: "3B3D42",
         previewBackground: "1A1B1E",
-        sidebarBackground: "18191B"
+        sidebarBackground: "18191B",
+        windowBackground: "161719",
+        tabBackground: "26272B"
     )
 
     public static let nord = Theme(
@@ -113,7 +126,9 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
         alternateBackground: "343B49",
         selection: "4C566A",
         previewBackground: "2B303B",
-        sidebarBackground: "272C36"
+        sidebarBackground: "272C36",
+        windowBackground: "242933",
+        tabBackground: "3B4252"
     )
 
     public static let solarizedLight = Theme(
@@ -124,7 +139,9 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
         alternateBackground: "F7F1DE",
         selection: "E4DCC3",
         previewBackground: "FDF6E3",
-        sidebarBackground: "EEE8D5"
+        sidebarBackground: "EEE8D5",
+        windowBackground: "EEE8D5",
+        tabBackground: "E4DDC8"
     )
 
     public static let solarizedDark = Theme(
@@ -135,7 +152,9 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
         alternateBackground: "073642",
         selection: "0E4B5A",
         previewBackground: "002B36",
-        sidebarBackground: "00212B"
+        sidebarBackground: "00212B",
+        windowBackground: "00212B",
+        tabBackground: "073642"
     )
 
     public static let builtIn: [Theme] = [

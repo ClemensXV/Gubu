@@ -896,3 +896,8 @@
 "Background of the preview area under each pane" = "Hintergrund der Vorschau unter jedem Pane";
 "Background of the sidebar with favorites, locations and tags" = "Hintergrund der Seitenleiste mit Favoriten, Orten und Tags";
 "Themes set the colors of the file lists, the selection, the accent, the preview and the sidebar. Hippo, System, Crazy and the others are built in; New… makes your own." = "Themes legen die Farben der Dateilisten, der Auswahl, des Akzents, der Vorschau und der Seitenleiste fest. Hippo, System, Crazy und die anderen sind eingebaut; mit Neu… legst du eigene an.";
+"Window:" = "Fenster:";
+"Tabs:" = "Tabs:";
+"Default (none)" = "Standard (keine)";
+"Background of the window: tab bars, path bars and status lines" = "Hintergrund des Fensters: Tab-Leisten, Pfadleisten und Statuszeilen";
+"Fill of the tabs; the selected tab mixes in the accent" = "Füllung der Tabs; der ausgewählte Tab mischt den Akzent dazu";

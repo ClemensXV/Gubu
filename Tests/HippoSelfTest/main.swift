@@ -945,11 +945,14 @@ do {
     mine.selection = "system:blue"
     mine.previewBackground = "101010"
     mine.sidebarBackground = "system:window"
+    mine.windowBackground = "202020"
+    mine.tabBackground = "system:purple"
     unknown.save(mine)
     check(unknown.current.selection == "system:blue", "editing the selected custom theme updates the current theme")
     let again = ThemeStore(defaults: defaults, storageKey: "theme")
     check(again.custom.count == 1 && again.current.id == mine.id && again.current.selection == "system:blue", "custom themes and their selection survive a relaunch")
     check(again.current.previewBackground == "101010" && again.current.sidebarBackground == "system:window", "preview and sidebar colors are saved with a theme")
+    check(again.current.windowBackground == "202020" && again.current.tabBackground == "system:purple", "window and tab colors are saved with a theme")
     check(Theme.hippo.previewBackground == nil && Theme.hippo.sidebarBackground == nil && Theme.crazy.sidebarBackground != nil, "Hippo keeps the system preview and sidebar; Crazy colors them")
     again.delete(id: mine.id)
     check(again.custom.isEmpty && again.current.id == Theme.hippo.id, "deleting the selected custom theme falls back to Hippo")

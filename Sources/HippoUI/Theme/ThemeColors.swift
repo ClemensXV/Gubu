@@ -45,6 +45,8 @@ public extension SystemColorName {
 @MainActor
 public enum HippoAccent {
     public static var current: NSColor = .hippoOrange
+    /// The theme's fill for tabs that are not selected, if any.
+    public static var tab: NSColor?
 }
 
 public extension ThemeAppearance {
@@ -65,6 +67,8 @@ public extension Theme {
     var accentColor: NSColor { Self.color(from: accent) ?? .hippoOrange }
     var previewBackgroundColor: NSColor? { Self.color(from: previewBackground) }
     var sidebarBackgroundColor: NSColor? { Self.color(from: sidebarBackground) }
+    var windowBackgroundColor: NSColor? { Self.color(from: windowBackground) }
+    var tabBackgroundColor: NSColor? { Self.color(from: tabBackground) }
 
     /// `RRGGBB` for a color, as themes store it.
     static func hex(from color: NSColor) -> String {
