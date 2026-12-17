@@ -1974,6 +1974,19 @@ do {
     check(history.3 == "/tmp" && history.4 == 3, "going further back than the history does nothing")
 }
 
+// MARK: - Select by pattern
+
+do {
+    let images = SelectionPattern("*.jpg; *.PNG , IMG_2024*")
+    check(images.patterns.count == 3, "patterns split at semicolons and commas")
+    check(images.matches("Beach.JPG") && images.matches("icon.png") && images.matches("IMG_2024_01.heic"), "patterns match ignoring case")
+    check(!images.matches("notes.txt") && !images.matches("photo.jpeg"), "patterns leave other names out")
+    let plain = SelectionPattern("report")
+    check(plain.matches("Q3 Report final.pdf") && !plain.matches("summary.pdf"), "text without wildcards matches names containing it")
+    check(SelectionPattern(" ; ").isEmpty, "an empty pattern matches nothing")
+    check(SelectionPattern("file?.txt").matches("file1.txt") && !SelectionPattern("file?.txt").matches("file10.txt"), "? stands for one character")
+}
+
 // MARK: - Summary
 
 print("")

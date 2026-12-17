@@ -136,6 +136,12 @@ public enum MenuBuilder {
         menu.addItem(makeItem(NSLocalizedString("Find in Folder…", comment: "Edit menu item"), #selector(MainWindowController.find(_:)), "f", [.command], target))
         menu.addItem(makeItem(NSLocalizedString("Advanced Search…", comment: "Edit menu item"), #selector(MainWindowController.showAdvancedSearch(_:)), "f", [.command, .shift], target))
         menu.addItem(withTitle: NSLocalizedString("Select All", comment: "Edit menu item"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let selectPattern = makeItem(NSLocalizedString("Select by Pattern…", comment: "Edit menu item"), #selector(MainWindowController.selectByPattern(_:)), "", [], target)
+        selectPattern.toolTip = NSLocalizedString("Select files by name, such as *.jpg. In the file list, + opens this too.", comment: "Edit menu tooltip")
+        menu.addItem(selectPattern)
+        let deselectPattern = makeItem(NSLocalizedString("Deselect by Pattern…", comment: "Edit menu item"), #selector(MainWindowController.deselectByPattern(_:)), "", [], target)
+        deselectPattern.toolTip = NSLocalizedString("Take files out of the selection by name. In the file list, − opens this too.", comment: "Edit menu tooltip")
+        menu.addItem(deselectPattern)
         item.submenu = menu
         return item
     }

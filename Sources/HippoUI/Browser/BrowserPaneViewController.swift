@@ -1117,6 +1117,27 @@ public final class BrowserPaneViewController: NSViewController {
 
     // MARK: - Selection
 
+    /// Adds the items whose names match `pattern` to the selection, or
+    /// takes them out of it. Returns how many items matched.
+    @discardableResult
+    public func selectItems(matching pattern: SelectionPattern, adding: Bool, includeFolders: Bool) -> Int {
+        let all = rows.compactMap { row -> FileItem? in
+            if case .item(let item) = row { return item }
+            return nil
+        }
+        let matched = Set(all.filter { (includeFolders || !$0.isDirectory) && pattern.matches($0.name) }.map(\.url))
+        var urls = Set(selectedItems.map(\.url))
+        if adding {
+            urls.formUnion(matched)
+        } else {
+            urls.subtract(matched)
+        }
+        applySelection(urls, scroll: adding && !matched.isEmpty)
+        updateStatus()
+        activate()
+        return matched.count
+    }
+
     public var selectedItems: [FileItem] {
         if model.settings.mode == .icon {
             let sections = iconSections
@@ -2735,6 +2756,7 @@ private final class ActivatingTableView: NSTableView {
             onQuickLook()
             return
         }
+        if MenuKeyRouting.performPatternKey(event, from: self) { return }
         super.keyDown(with: event)
     }
 }
@@ -2744,6 +2766,17 @@ private final class ActivatingTableView: NSTableView {
 /// list would use ⌥J as type-select.
 @MainActor
 enum MenuKeyRouting {
+    /// "+" and "−" open Select by Pattern and Deselect by Pattern, as in
+    /// two-pane commanders.
+    static func performPatternKey(_ event: NSEvent, from sender: Any) -> Bool {
+        guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return false }
+        switch event.characters {
+        case "+": return NSApp.sendAction(Selector(("selectByPattern:")), to: nil, from: sender)
+        case "-": return NSApp.sendAction(Selector(("deselectByPattern:")), to: nil, from: sender)
+        default: return false
+        }
+    }
+
     static func performMenuKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control])
         let isFunctionKey = (event.charactersIgnoringModifiers?.unicodeScalars.first?.value).map { (0xF704...0xF70F).contains($0) } ?? false
@@ -2817,6 +2850,7 @@ private final class BrowserCollectionView: NSCollectionView {
             onQuickLook()
             return
         }
+        if MenuKeyRouting.performPatternKey(event, from: self) { return }
         super.keyDown(with: event)
     }
 }

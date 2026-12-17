@@ -783,3 +783,16 @@
 "Go back. Hold or right-click for the folders before." = "Zurück. Gedrückt halten oder Rechtsklick zeigt die vorherigen Ordner.";
 "Go forward. Hold or right-click for the folders ahead." = "Vorwärts. Gedrückt halten oder Rechtsklick zeigt die nächsten Ordner.";
 "Clear Menu" = "Einträge löschen";
+
+/* Select by pattern */
+"Select by Pattern" = "Nach Muster auswählen";
+"Deselect by Pattern" = "Nach Muster abwählen";
+"Select by Pattern…" = "Nach Muster auswählen …";
+"Deselect by Pattern…" = "Nach Muster abwählen …";
+"Names like *.jpg or IMG_2024*; separate several with a semicolon. Text without * or ? matches names that contain it. Case is ignored." = "Namen wie *.jpg oder IMG_2024*; mehrere mit Semikolon trennen. Text ohne * oder ? findet Namen, die ihn enthalten. Groß- und Kleinschreibung zählt nicht.";
+"Select" = "Auswählen";
+"Deselect" = "Abwählen";
+"Include folders" = "Ordner einbeziehen";
+"Also select folders whose names match" = "Auch Ordner mit passendem Namen auswählen";
+"Select files by name, such as *.jpg. In the file list, + opens this too." = "Dateien nach Namen auswählen, etwa *.jpg. In der Dateiliste öffnet auch + diesen Dialog.";
+"Take files out of the selection by name. In the file list, − opens this too." = "Dateien nach Namen aus der Auswahl nehmen. In der Dateiliste öffnet auch − diesen Dialog.";

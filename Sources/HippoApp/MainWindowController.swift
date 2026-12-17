@@ -1595,6 +1595,54 @@ public final class MainWindowController: NSWindowController {
 
     // MARK: - Commands
 
+    // MARK: - Select by pattern
+
+    @objc func selectByPattern(_ sender: Any?) {
+        askForPattern(adding: true)
+    }
+
+    @objc func deselectByPattern(_ sender: Any?) {
+        askForPattern(adding: false)
+    }
+
+    private func askForPattern(adding: Bool) {
+        guard let window, window.attachedSheet == nil else { return }
+        let defaults = UserDefaults.standard
+        let alert = NSAlert()
+        alert.messageText = adding
+            ? NSLocalizedString("Select by Pattern", comment: "Select by pattern alert title")
+            : NSLocalizedString("Deselect by Pattern", comment: "Deselect by pattern alert title")
+        alert.informativeText = NSLocalizedString("Names like *.jpg or IMG_2024*; separate several with a semicolon. Text without * or ? matches names that contain it. Case is ignored.", comment: "Select by pattern alert message")
+        alert.addButton(withTitle: adding
+            ? NSLocalizedString("Select", comment: "Select by pattern button")
+            : NSLocalizedString("Deselect", comment: "Deselect by pattern button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+
+        let field = NSTextField(string: defaults.string(forKey: "Hippo.selectPattern.last") ?? "*.")
+        field.frame = NSRect(x: 0, y: 26, width: 280, height: 24)
+        let folders = NSButton(checkboxWithTitle: NSLocalizedString("Include folders", comment: "Select by pattern checkbox"), target: nil, action: nil)
+        folders.state = defaults.bool(forKey: "Hippo.selectPattern.folders") ? .on : .off
+        folders.frame = NSRect(x: 0, y: 0, width: 280, height: 20)
+        folders.toolTip = NSLocalizedString("Also select folders whose names match", comment: "Select by pattern checkbox tooltip")
+        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 52))
+        accessory.addSubview(field)
+        accessory.addSubview(folders)
+        alert.accessoryView = accessory
+        alert.window.initialFirstResponder = field
+
+        let pane = activePane
+        alert.beginSheetModal(for: window) { response in
+            guard response == .alertFirstButtonReturn else { return }
+            let pattern = SelectionPattern(field.stringValue)
+            guard !pattern.isEmpty else { return }
+            defaults.set(field.stringValue, forKey: "Hippo.selectPattern.last")
+            defaults.set(folders.state == .on, forKey: "Hippo.selectPattern.folders")
+            if pane.selectItems(matching: pattern, adding: adding, includeFolders: folders.state == .on) == 0 {
+                NSSound.beep()
+            }
+        }
+    }
+
     // MARK: - History
 
     private let recentFolders = RecentFolders()
