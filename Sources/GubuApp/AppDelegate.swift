@@ -49,6 +49,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
+    public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        QuitGuard.mayQuitNow() ? .terminateNow : .terminateCancel
+    }
+
     public func applicationWillTerminate(_ notification: Notification) {
         mainWindowController?.saveWindowState()
     }

@@ -957,3 +957,12 @@
 "0 of %ld items were moved." = "0 von %ld Objekten wurden verschoben.";
 "“%1$@” was half done (%2$ld of %3$ld files). If you keep it, it is named “%4$@”." = "„%1$@“ war halb fertig (%2$ld von %3$ld Dateien). Wenn du es behältst, heißt es „%4$@“.";
 "The unfinished folder could not be kept" = "Der unfertige Ordner konnte nicht behalten werden";
+
+/* Quitting during a transfer */
+"Transfers are still running" = "Es laufen noch Übertragungen";
+"This is not a good moment to quit: one transfer has not finished." = "Gerade ist kein guter Zeitpunkt zum Beenden: Eine Übertragung ist noch nicht fertig.";
+"This is not a good moment to quit: %ld transfers have not finished." = "Gerade ist kein guter Zeitpunkt zum Beenden: %ld Übertragungen sind noch nicht fertig.";
+"“Cancel and Quit” keeps what has already been transferred and drops what is unfinished; the originals of that stay untouched." = "„Abbrechen und beenden“ behält, was schon übertragen ist, und verwirft das Unfertige; dessen Originale bleiben unberührt.";
+"Don’t Quit" = "Nicht beenden";
+"Quit When Done" = "Nach Abschluss beenden";
+"Cancel and Quit" = "Abbrechen und beenden";

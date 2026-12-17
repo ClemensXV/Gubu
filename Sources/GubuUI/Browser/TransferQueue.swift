@@ -14,6 +14,38 @@ public final class TransferQueue {
     private var running: Set<ObjectIdentifier> = []
     private var waiting: [(token: CancellationToken, resume: CheckedContinuation<Void, Never>)] = []
 
+    /// Every transfer from its start until its last clean-up is done,
+    /// waiting ones included. Quitting looks here.
+    private var open: [ObjectIdentifier: CancellationToken] = [:]
+    /// True once the user chose to cancel everything and quit: the usual
+    /// questions after a cancel are skipped then.
+    public private(set) var isQuitting = false
+    /// Called when the last open transfer has closed.
+    public var onAllClosed: (() -> Void)?
+
+    public var openCount: Int { open.count }
+
+    func opened(_ token: CancellationToken) {
+        open[ObjectIdentifier(token)] = token
+    }
+
+    func closed(_ token: CancellationToken) {
+        open.removeValue(forKey: ObjectIdentifier(token))
+        if open.isEmpty {
+            isQuitting = false
+            onAllClosed?()
+        }
+    }
+
+    /// Cancels every transfer, running or waiting, for a quit.
+    public func cancelAllForQuit() {
+        isQuitting = true
+        for token in open.values {
+            token.cancel()
+            cancelled(token)
+        }
+    }
+
     /// True: one transfer at a time. False (default): all at once.
     public var isSequential: Bool {
         get { UserDefaults.standard.bool(forKey: Self.defaultsKey) }

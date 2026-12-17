@@ -85,6 +85,7 @@ public final class MainWindowController: NSWindowController {
         window.tabbingMode = .disallowed
 
         super.init(window: window)
+        window.delegate = self
         TestWindowPlacement.placeMainWindow(window)
 
         configureSplitView(state: state)
@@ -2604,5 +2605,15 @@ extension MainWindowController: NSToolbarItemValidation {
         default:
             return true
         }
+    }
+}
+
+// MARK: - Closing the window
+
+extension MainWindowController: NSWindowDelegate {
+    /// Closing the window quits Gubu, so it gets the same question as ⌘Q
+    /// while copies or moves are running.
+    public func windowShouldClose(_ sender: NSWindow) -> Bool {
+        QuitGuard.mayQuitNow()
     }
 }

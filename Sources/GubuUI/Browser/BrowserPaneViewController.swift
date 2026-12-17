@@ -2515,6 +2515,7 @@ public final class BrowserPaneViewController: NSViewController {
         let activityID = ActivityLog.shared.begin(title: activityTitle, detail: initialDetail)
 
         let token = CancellationToken()
+        TransferQueue.shared.opened(token)
         let row = beginTransfer(
             verb: kind == .copy
                 ? NSLocalizedString("Copying", comment: "Status bar verb while copying files")
@@ -2569,7 +2570,10 @@ public final class BrowserPaneViewController: NSViewController {
             // The item that was moving when Esc came stays where it was.
             var undone = false
             var keptPartial: URL?
-            if kind == .move, outcome.cancelled, outcome.hasFinishedWork {
+            // Cancelled because the app is quitting: no questions. What is
+            // finished stays, the unfinished folder is dropped.
+            let quitting = TransferQueue.shared.isQuitting
+            if kind == .move, outcome.cancelled, outcome.hasFinishedWork, !quitting {
                 if askUndoCancelledMove(outcome, of: pending.count) {
                     let failures = await Task.detached { () -> [(url: URL, reason: String)] in
                         if let partial = outcome.partial { FileTransfer.discardPartial(partial) }
@@ -2585,7 +2589,7 @@ public final class BrowserPaneViewController: NSViewController {
                 }
             }
             // A cancelled copy: keep what was copied, or take it back.
-            if kind == .copy, outcome.cancelled, outcome.hasFinishedWork {
+            if kind == .copy, outcome.cancelled, outcome.hasFinishedWork, !quitting {
                 if askUndoCancelledCopy(outcome, of: pending.count, into: destinationName) {
                     let failures = await Task.detached { () -> [(url: URL, reason: String)] in
                         if let partial = outcome.partial { FileTransfer.discardPartial(partial) }
@@ -2601,7 +2605,9 @@ public final class BrowserPaneViewController: NSViewController {
                 }
             }
             // Kept: the half-done folder becomes visible as "… (incomplete)".
-            if let partial = outcome.partial, !undone {
+            if let partial = outcome.partial, quitting {
+                await Task.detached { FileTransfer.discardPartial(partial) }.value
+            } else if let partial = outcome.partial, !undone {
                 let name = String(
                     format: NSLocalizedString("%@ (incomplete)", comment: "Name of a folder whose copy was cancelled halfway; %@ is the folder name"),
                     partial.target.lastPathComponent
@@ -2638,6 +2644,7 @@ public final class BrowserPaneViewController: NSViewController {
 
             model.reload()
             onFinish?(outcome)
+            TransferQueue.shared.closed(token)
         }
     }
 
