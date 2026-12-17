@@ -1901,6 +1901,37 @@ do {
     check(TerminalSettings(defaults: defaults).bundleID == "com.googlecode.iterm2" && TerminalSettings(defaults: defaults).opensTabs, "terminal settings persist")
 }
 
+// MARK: - Workspaces
+
+do {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-ws-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir.appendingPathComponent("a/b"), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = WorkspaceStore(fileURL: dir.appendingPathComponent("workspaces.json"))
+    check(store.load().isEmpty, "no workspaces at first")
+    let first = store.add(Workspace(name: "Project", leftTabs: [PaneState(path: "/tmp")], rightTabs: [PaneState(path: "/usr")]))
+    store.add(Workspace(name: "Photos", leftTabs: [PaneState(path: "/a")], rightTabs: [PaneState(path: "/b")]))
+    check(store.load().map(\.name) == ["Project", "Photos"], "workspaces keep their order")
+    store.add(Workspace(name: "project", leftTabs: [PaneState(path: "/x"), PaneState(path: "/y")], rightTabs: [PaneState(path: "/z")], leftActiveTab: 1))
+    let replaced = store.load()
+    check(replaced.count == 2 && replaced[0].id == first.id && replaced[0].name == "Project" && replaced[0].leftTabs.count == 2 && replaced[0].leftActiveTab == 1, "saving under an existing name replaces its tabs")
+    store.rename(first.id, to: "  Work  ")
+    check(store.load()[0].name == "Work", "renaming trims the name")
+    store.rename(first.id, to: "   ")
+    check(store.load()[0].name == "Work", "an empty name is refused")
+    store.update(first.id, with: Workspace(name: "ignored", leftTabs: [PaneState(path: "/q")], rightTabs: [PaneState(path: "/r")]))
+    check(store.load()[0].name == "Work" && store.load()[0].leftTabs.map(\.path) == ["/q"], "updating keeps the name, takes the tabs")
+    store.move(from: 1, to: 0)
+    check(store.load().map(\.name) == ["Photos", "Work"], "workspaces can be reordered")
+    store.delete(first.id)
+    check(store.load().map(\.name) == ["Photos"], "deleting removes only that workspace")
+
+    let deep = dir.appendingPathComponent("a/b").path
+    check(FolderFallback.existingFolder(for: deep) == (deep as NSString).standardizingPath, "an existing folder stays")
+    check(FolderFallback.existingFolder(for: deep + "/gone/too") == (deep as NSString).standardizingPath, "a missing folder falls back to its nearest parent")
+    check(FolderFallback.existingFolder(for: "/Volumes/NoSuchDrive/x", home: "/home-x") == "/home-x", "a missing drive falls back to home")
+}
+
 // MARK: - Summary
 
 print("")

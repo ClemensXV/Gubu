@@ -271,6 +271,14 @@ public enum MenuBuilder {
         menu.addItem(makeItem(NSLocalizedString("Show Next Tab", comment: "Window menu item"), #selector(MainWindowController.showNextTab(_:)), "\t", [.control], target))
         menu.addItem(makeItem(NSLocalizedString("Show Previous Tab", comment: "Window menu item"), #selector(MainWindowController.showPreviousTab(_:)), "\t", [.control, .shift], target))
         menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Save Tabs as Workspace…", comment: "Window menu item"), #selector(MainWindowController.saveTabsAsWorkspace(_:)), "", [], target))
+        let workspacesItem = NSMenuItem(title: NSLocalizedString("Workspaces", comment: "Window menu item"), action: nil, keyEquivalent: "")
+        let workspacesMenu = NSMenu(title: NSLocalizedString("Workspaces", comment: "Window submenu title"))
+        workspacesMenu.identifier = NSUserInterfaceItemIdentifier("workspaces")
+        workspacesMenu.delegate = target as? NSMenuDelegate
+        workspacesItem.submenu = workspacesMenu
+        menu.addItem(workspacesItem)
+        menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("Bring All to Front", comment: "Window menu item"), action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         NSApp.windowsMenu = menu
         item.submenu = menu

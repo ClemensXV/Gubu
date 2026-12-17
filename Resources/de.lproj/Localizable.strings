@@ -761,3 +761,18 @@
 "Eject “%@”" = "„%@“ auswerfen";
 "“%@” could not be ejected" = "„%@“ konnte nicht ausgeworfen werden";
 "A program may still be using a file on it. Close it and try again." = "Ein Programm benutzt vielleicht noch eine Datei darauf. Schließe es und versuche es erneut.";
+
+/* Workspaces */
+"Workspaces" = "Arbeitsbereiche";
+"Open Workspace" = "Arbeitsbereich öffnen";
+"Save Current Tabs Here" = "Aktuelle Tabs hier speichern";
+"Rename Workspace…" = "Arbeitsbereich umbenennen …";
+"Delete Workspace" = "Arbeitsbereich löschen";
+"Rename Workspace" = "Arbeitsbereich umbenennen";
+"Delete the workspace “%@”?" = "Arbeitsbereich „%@“ löschen?";
+"Only the saved set of tabs is deleted, no files or folders." = "Gelöscht wird nur die gespeicherte Tab-Zusammenstellung, keine Dateien oder Ordner.";
+"Open the tabs of “%@”: %@" = "Öffnet die Tabs von „%1$@“: %2$@";
+"Save Tabs as Workspace…" = "Tabs als Arbeitsbereich sichern …";
+"Save Tabs as Workspace" = "Tabs als Arbeitsbereich sichern";
+"The tabs on both sides are saved under this name. Pick the workspace in the sidebar or in Window › Workspaces to open them again. Using an existing name replaces its tabs." = "Die Tabs beider Seiten werden unter diesem Namen gesichert. Wähle den Arbeitsbereich in der Seitenleiste oder unter Fenster › Arbeitsbereiche, um sie wieder zu öffnen. Ein vorhandener Name bekommt die neuen Tabs.";
+"No Workspaces" = "Keine Arbeitsbereiche";

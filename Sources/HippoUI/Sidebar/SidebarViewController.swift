@@ -22,6 +22,13 @@ public final class SidebarViewController: NSViewController {
     public var onEject: ((URL) -> Void)?
     /// Tags section rows by favorite id.
     private var tagRows: [UUID: FileTag] = [:]
+    /// Asked to open a saved workspace.
+    public var onOpenWorkspace: ((Workspace) -> Void)?
+    /// Asked to save the current tabs into an existing workspace.
+    public var onUpdateWorkspace: ((Workspace) -> Void)?
+    /// Workspaces section rows by favorite id.
+    private var workspaceRows: [UUID: Workspace] = [:]
+    private let workspaceStore = WorkspaceStore()
 
     private let outlineView = NSOutlineView()
     private let scrollView = NSScrollView()
@@ -73,6 +80,16 @@ public final class SidebarViewController: NSViewController {
         )
         eject.target = self
         menu.addItem(eject)
+        for (title, action) in [
+            (NSLocalizedString("Open Workspace", comment: "Sidebar workspace menu item"), #selector(openClickedWorkspace(_:))),
+            (NSLocalizedString("Save Current Tabs Here", comment: "Sidebar workspace menu item: replace the workspace's tabs with the open ones"), #selector(updateClickedWorkspace(_:))),
+            (NSLocalizedString("Rename Workspace…", comment: "Sidebar workspace menu item"), #selector(renameClickedWorkspace(_:))),
+            (NSLocalizedString("Delete Workspace", comment: "Sidebar workspace menu item"), #selector(deleteClickedWorkspace(_:)))
+        ] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
         menu.delegate = self
         outlineView.menu = menu
 
@@ -96,6 +113,9 @@ public final class SidebarViewController: NSViewController {
         networkBrowser.onChange = { [weak self] _ in self?.reloadFavorites() }
         networkBrowser.start()
         // Mounted and ejected volumes (USB disks, SMB shares) update Locations.
+        NotificationCenter.default.addObserver(forName: .hippoWorkspacesDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadFavorites() }
+        }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -119,6 +139,9 @@ public final class SidebarViewController: NSViewController {
             sections.append(("network", network))
         }
         sections.append(("tags", tagsSection()))
+        if let workspaces = workspacesSection() {
+            sections.append(("workspaces", workspaces))
+        }
 
         // The user's order: sections, then items in the built sections.
         sections = SidebarOrder.sorted(sections, key: \.key, order: order.sections)
@@ -140,6 +163,7 @@ public final class SidebarViewController: NSViewController {
     /// built rows get new ids every time.
     private func itemKey(_ favorite: Favorite, in section: String) -> String {
         if let tag = tagRows[favorite.id] { return "tag:" + tag.name }
+        if let workspace = workspaceRows[favorite.id] { return "workspace:" + workspace.id.uuidString }
         if networkServers[favorite.id] != nil { return "server:" + favorite.name }
         if section.hasPrefix("stored-") { return favorite.id.uuidString }
         return favorite.path ?? favorite.name
@@ -229,6 +253,19 @@ public final class SidebarViewController: NSViewController {
         return Favorite(kind: .smart, name: NSLocalizedString("Tags", comment: "Sidebar section"), symbol: "tag", children: children)
     }
 
+    /// The user's saved tab sets; hidden until the first one is saved.
+    private func workspacesSection() -> Favorite? {
+        workspaceRows = [:]
+        let workspaces = workspaceStore.load()
+        guard !workspaces.isEmpty else { return nil }
+        let children = workspaces.map { workspace -> Favorite in
+            let favorite = Favorite(kind: .smart, name: workspace.name, symbol: "rectangle.split.2x1")
+            workspaceRows[favorite.id] = workspace
+            return favorite
+        }
+        return Favorite(kind: .smart, name: NSLocalizedString("Workspaces", comment: "Sidebar section"), symbol: "rectangle.split.2x1", children: children)
+    }
+
     /// Cloud folders kept in sync by installed vendor clients.
     private static func dynamicCloudDrives() -> Favorite? {
         let drives = CloudDriveLocator().locate()
@@ -273,9 +310,62 @@ extension SidebarViewController: NSMenuDelegate {
         // Only the user's own favorites can be removed; only volumes ejected.
         let editable = clickedFavorite() != nil
         let ejectable = clickedVolume() != nil
+        let workspace = clickedWorkspace() != nil
+        let workspaceActions: Set<Selector> = [
+            #selector(openClickedWorkspace(_:)), #selector(updateClickedWorkspace(_:)),
+            #selector(renameClickedWorkspace(_:)), #selector(deleteClickedWorkspace(_:))
+        ]
         for item in menu.items {
-            item.isHidden = item.action == #selector(ejectClickedVolume(_:)) ? !ejectable : !editable
+            if item.action == #selector(ejectClickedVolume(_:)) {
+                item.isHidden = !ejectable
+            } else if let action = item.action, workspaceActions.contains(action) {
+                item.isHidden = !workspace
+            } else {
+                item.isHidden = !editable
+            }
         }
+    }
+
+    private func clickedWorkspace() -> Workspace? {
+        let row = outlineView.clickedRow
+        guard row >= 0, let node = outlineView.item(atRow: row) as? FavoriteNode else { return nil }
+        return workspaceRows[node.favorite.id]
+    }
+
+    @objc private func openClickedWorkspace(_ sender: Any?) {
+        guard let workspace = clickedWorkspace() else { return }
+        onOpenWorkspace?(workspace)
+    }
+
+    @objc private func updateClickedWorkspace(_ sender: Any?) {
+        guard let workspace = clickedWorkspace() else { return }
+        onUpdateWorkspace?(workspace)
+    }
+
+    @objc private func renameClickedWorkspace(_ sender: Any?) {
+        guard let workspace = clickedWorkspace() else { return }
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString("Rename Workspace", comment: "Rename workspace alert title")
+        alert.addButton(withTitle: NSLocalizedString("Rename", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        let field = NSTextField(string: workspace.name)
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        workspaceStore.rename(workspace.id, to: field.stringValue)
+    }
+
+    @objc private func deleteClickedWorkspace(_ sender: Any?) {
+        guard let workspace = clickedWorkspace() else { return }
+        let alert = NSAlert()
+        alert.messageText = String(format: NSLocalizedString("Delete the workspace “%@”?", comment: "Delete workspace alert; %@ is its name"), workspace.name)
+        alert.informativeText = NSLocalizedString("Only the saved set of tabs is deleted, no files or folders.", comment: "Delete workspace alert message")
+        alert.addButton(withTitle: NSLocalizedString("Delete", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        alert.buttons[0].hasDestructiveAction = true
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        workspaceStore.delete(workspace.id)
     }
 
     private func clickedVolume() -> URL? {
@@ -556,6 +646,9 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         cell.textField?.stringValue = node.favorite.localizedName
         cell.textField?.textColor = node.isGroup ? .secondaryLabelColor : .labelColor
         cell.toolTip = node.url.map { ($0.path as NSString).abbreviatingWithTildeInPath }
+        if let workspace = workspaceRows[node.favorite.id] {
+            cell.toolTip = String(format: NSLocalizedString("Open the tabs of “%@”: %@", comment: "Sidebar workspace tooltip; name, then the folders"), workspace.name, workspace.summary)
+        }
         if let tag = tagRows[node.favorite.id] {
             cell.imageView?.image = TagsMenu.swatch(for: tag)
             cell.toolTip = String(format: NSLocalizedString("Show all items tagged “%@”", comment: "Sidebar tag tooltip"), TagsMenu.title(for: tag))
@@ -578,6 +671,11 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         }
         if let tag = tagRows[node.favorite.id] {
             onSelectTag?(tag)
+            outlineView.deselectAll(nil)
+            return
+        }
+        if let workspace = workspaceRows[node.favorite.id] {
+            onOpenWorkspace?(workspace)
             outlineView.deselectAll(nil)
             return
         }

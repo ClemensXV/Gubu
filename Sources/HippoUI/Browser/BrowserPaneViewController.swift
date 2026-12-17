@@ -2754,6 +2754,8 @@ enum MenuKeyRouting {
 
 /// Unpacks archive items dragged out of an archive tab into the folder the
 /// drop receiver names (Finder, another Hippo pane, the desktop).
+/// macOS calls these methods on background queues, so none of them may be
+/// bound to the main actor.
 final class ArchivePromiseWriter: NSObject, NSFilePromiseProviderDelegate, @unchecked Sendable {
     static let shared = ArchivePromiseWriter()
 
@@ -2769,13 +2771,13 @@ final class ArchivePromiseWriter: NSObject, NSFilePromiseProviderDelegate, @unch
         return queue
     }()
 
-    func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType fileType: String) -> String {
+    nonisolated func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType fileType: String) -> String {
         (provider.userInfo as? Item)?.name ?? "Untitled"
     }
 
-    func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue { queue }
+    nonisolated func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue { queue }
 
-    func filePromiseProvider(_ provider: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void) {
+    nonisolated func filePromiseProvider(_ provider: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void) {
         guard let item = provider.userInfo as? Item else { completionHandler(nil); return }
         let semaphore = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var failure: Error?
@@ -3344,13 +3346,14 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
               let receivers = info.draggingPasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver],
               !receivers.isEmpty else { return false }
         for receiver in receivers {
-            receiver.receivePromisedFiles(atDestination: destination, options: [:], operationQueue: Self.promiseQueue) { _, error in
-                if let error {
-                    Task { @MainActor [weak self] in
-                        self?.presentMessage(title: NSLocalizedString("An item could not be extracted", comment: "Alert title"), message: error.localizedDescription)
+            receiver.receivePromisedFiles(atDestination: destination, options: [:], operationQueue: Self.promiseQueue) { @Sendable [weak self] _, error in
+                let message = error?.localizedDescription
+                Task { @MainActor in
+                    if let message {
+                        self?.presentMessage(title: NSLocalizedString("An item could not be extracted", comment: "Alert title"), message: message)
                     }
+                    self?.model.reload()
                 }
-                Task { @MainActor [weak self] in self?.model.reload() }
             }
         }
         return true

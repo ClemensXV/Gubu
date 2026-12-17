@@ -56,16 +56,7 @@ public final class BrowserTabsViewController: NSViewController {
         self.settingsStore = settingsStore
         super.init(nibName: nil, bundle: nil)
 
-        let states = initialTabs.isEmpty ? [PaneState(path: NSHomeDirectory())] : initialTabs
-        panes = states.map { state in
-            let model = BrowserModel(
-                provider: provider,
-                directory: URL(fileURLWithPath: state.path, isDirectory: true),
-                settings: state.settings,
-                settingsStore: settingsStore
-            )
-            return makePane(model: model)
-        }
+        panes = makePanes(for: initialTabs)
         activeIndex = min(max(activeTab, 0), panes.count - 1)
         if let first = panes.first(where: { !$0.model.isSearchResults }) {
             lastBrowserDirectory = first.model.directory
@@ -172,6 +163,43 @@ public final class BrowserTabsViewController: NSViewController {
                 settings: pane.model.settings
             )
         }
+    }
+
+    /// The saved tabs and which of them is active, counted among the saved
+    /// ones (search, server and archive tabs are left out).
+    public func savedTabs() -> (tabs: [PaneState], active: Int) {
+        let kept = panes.indices.filter { index in
+            let model = panes[index].model
+            return !model.isSearchResults && !model.isRemote && !model.isArchive
+        }
+        let active = kept.firstIndex(of: activeIndex) ?? kept.lastIndex(where: { $0 < activeIndex }) ?? 0
+        return (tabStates(), active)
+    }
+
+    /// Panes for saved tabs. A folder that is gone (an ejected drive, a
+    /// deleted folder) opens its nearest existing parent instead.
+    private func makePanes(for states: [PaneState]) -> [BrowserPaneViewController] {
+        let states = states.isEmpty ? [PaneState(path: NSHomeDirectory())] : states
+        return states.map { state in
+            let model = BrowserModel(
+                provider: provider,
+                directory: URL(fileURLWithPath: FolderFallback.existingFolder(for: state.path), isDirectory: true),
+                settings: state.settings,
+                settingsStore: settingsStore
+            )
+            return makePane(model: model)
+        }
+    }
+
+    /// Replaces every tab on this side, as when opening a workspace.
+    public func replaceTabs(with states: [PaneState], activeTab: Int) {
+        for pane in panes {
+            pane.view.removeFromSuperview()
+            pane.removeFromParent()
+        }
+        panes = makePanes(for: states)
+        activeIndex = min(max(activeTab, 0), panes.count - 1)
+        showActivePane()
     }
 
     public func newTab(at url: URL? = nil) {

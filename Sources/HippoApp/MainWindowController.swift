@@ -238,6 +238,12 @@ public final class MainWindowController: NSWindowController {
         sidebarViewController.onEject = { [weak self] url in
             self?.eject(url)
         }
+        sidebarViewController.onOpenWorkspace = { [weak self] workspace in
+            self?.openWorkspace(workspace)
+        }
+        sidebarViewController.onUpdateWorkspace = { [weak self] workspace in
+            self?.updateWorkspace(workspace)
+        }
         sidebarViewController.onTagged = { [weak self] in
             self?.allPanes.forEach { $0.model.reload() }
         }
@@ -1475,8 +1481,8 @@ public final class MainWindowController: NSWindowController {
 
     public func saveWindowState() {
         guard let window else { return }
-        let left = leftTabs.tabStates()
-        let right = rightTabs.tabStates()
+        let (left, leftActive) = leftTabs.savedTabs()
+        let (right, rightActive) = rightTabs.savedTabs()
 
         let state = WindowState(
             frame: window.frame,
@@ -1489,10 +1495,83 @@ public final class MainWindowController: NSWindowController {
             activePane: activePaneIndex,
             leftTabs: left,
             rightTabs: right,
-            leftActiveTab: leftTabs.activeIndex,
-            rightActiveTab: rightTabs.activeIndex
+            leftActiveTab: leftActive,
+            rightActiveTab: rightActive
         )
         stateStore.save(state)
+    }
+
+    // MARK: - Workspaces
+
+    private let workspaceStore = WorkspaceStore()
+
+    /// The open tabs of both sides as a workspace called `name`.
+    private func currentWorkspace(named name: String) -> Workspace {
+        let (left, leftActive) = leftTabs.savedTabs()
+        let (right, rightActive) = rightTabs.savedTabs()
+        return Workspace(
+            name: name,
+            leftTabs: left.isEmpty ? [PaneState(path: NSHomeDirectory())] : left,
+            rightTabs: right.isEmpty ? [PaneState(path: NSHomeDirectory())] : right,
+            leftActiveTab: leftActive,
+            rightActiveTab: rightActive,
+            activePane: activePaneIndex
+        )
+    }
+
+    /// Replaces the tabs on both sides with the workspace's tabs.
+    public func openWorkspace(_ workspace: Workspace) {
+        leftTabs.replaceTabs(with: workspace.leftTabs, activeTab: workspace.leftActiveTab)
+        rightTabs.replaceTabs(with: workspace.rightTabs, activeTab: workspace.rightActiveTab)
+        activatePane(workspace.activePane == 1 ? 1 : 0)
+        updateWindowTitle()
+    }
+
+    @objc func saveTabsAsWorkspace(_ sender: Any?) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = NSLocalizedString("Save Tabs as Workspace", comment: "Save workspace alert title")
+        alert.informativeText = NSLocalizedString("The tabs on both sides are saved under this name. Pick the workspace in the sidebar or in Window › Workspaces to open them again. Using an existing name replaces its tabs.", comment: "Save workspace alert message")
+        alert.addButton(withTitle: NSLocalizedString("Save", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        let field = NSTextField(string: "")
+        field.placeholderString = activePane.model.displayName
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            var name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if name.isEmpty { name = field.placeholderString ?? "Workspace" }
+            self.workspaceStore.add(self.currentWorkspace(named: name))
+        }
+    }
+
+    /// Saves the open tabs into an existing workspace.
+    private func updateWorkspace(_ workspace: Workspace) {
+        workspaceStore.update(workspace.id, with: currentWorkspace(named: workspace.name))
+    }
+
+    @objc func openWorkspaceFromMenu(_ sender: NSMenuItem) {
+        guard let id = (sender.representedObject as? String).flatMap(UUID.init(uuidString:)),
+              let workspace = workspaceStore.load().first(where: { $0.id == id }) else { return }
+        openWorkspace(workspace)
+    }
+
+    private func populateWorkspaces(_ menu: NSMenu) {
+        let workspaces = workspaceStore.load()
+        if workspaces.isEmpty {
+            let empty = menu.addItem(withTitle: NSLocalizedString("No Workspaces", comment: "Workspaces menu placeholder"), action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            return
+        }
+        for workspace in workspaces {
+            let item = NSMenuItem(title: workspace.name, action: #selector(openWorkspaceFromMenu(_:)), keyEquivalent: "")
+            item.representedObject = workspace.id.uuidString
+            item.target = self
+            item.toolTip = workspace.summary
+            menu.addItem(item)
+        }
     }
 
     private func splitRatio() -> Double {
@@ -2030,6 +2109,10 @@ extension MainWindowController: NSMenuDelegate {
         menu.removeAllItems()
         if menu.identifier?.rawValue == "servers" {
             populateServers(menu)
+            return
+        }
+        if menu.identifier?.rawValue == "workspaces" {
+            populateWorkspaces(menu)
             return
         }
         guard let file = activePane.selectedItems.first?.url else {
