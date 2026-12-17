@@ -2,9 +2,10 @@ import AppKit
 import HippoCore
 
 public extension NSColor {
-    /// Hippo's second accent (#FE608C), taken from the logo's pink. The
-    /// system accent stays in charge of selection and controls.
-    static let hippoAccent = NSColor(srgbRed: 0xFE / 255, green: 0x60 / 255, blue: 0x8C / 255, alpha: 1)
+    /// Hippo's second accent (#F98110), the orange of the logo's background.
+    /// The system accent (blue in the logo, too) stays in charge of selection
+    /// and controls.
+    static let hippoAccent = NSColor(srgbRed: 0xF9 / 255, green: 0x81 / 255, blue: 0x10 / 255, alpha: 1)
 }
 
 public extension ThemeAppearance {

@@ -153,7 +153,7 @@ final class TabItemView: NSView, NSDraggingSource {
 /// Horizontal tab strip shown at the top of each pane.
 ///
 /// Tabs are rectangular and divide the strip evenly, so one tab fills it
-/// completely. A short pink accent bar along the bottom edge marks the active pane.
+/// completely. A short orange accent bar along the bottom edge marks the active pane.
 public final class PaneTabBarView: NSView {
     public var onSelect: ((Int) -> Void)?
     public var onClose: ((Int) -> Void)?

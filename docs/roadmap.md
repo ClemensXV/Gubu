@@ -82,7 +82,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 
 ## Hippo — on top of OpenLift ✅
 
-- [x] Rename to Hippo, hippo icon, pink accent (#FE608C)
+- [x] Rename to Hippo, hippo icon, accent from the logo (now orange #F98110, the sticker logo)
 - [x] Localization (English default, German, Settings ▸ Language with System option)
 - [x] Tooltips everywhere; list text size (⌘+ / ⌘− / ⌘0)
 - [x] Import Finder favorites; Network sidebar section; SMB shares (⇧⌘K)

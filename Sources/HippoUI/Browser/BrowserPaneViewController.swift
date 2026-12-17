@@ -2779,7 +2779,7 @@ private final class PathBarControl: NSPathControl, NSMenuDelegate {
 /// Draws theme rows: background, alternating tint and a rounded selection
 /// fill. Falls back to AppKit drawing when a theme leaves a color unspecified.
 private final class ThemedRowView: NSTableRowView {
-    /// A folder row that dragged items will land in: pink fill and outline.
+    /// A folder row that dragged items will land in: orange fill and outline.
     override func drawDraggingDestinationFeedback(in dirtyRect: NSRect) {
         let rect = bounds.insetBy(dx: 3, dy: 1)
         let path = NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5)

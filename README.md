@@ -63,7 +63,7 @@ files in a folder, and feels at home on macOS.
   tab remembers where the cursor was in every folder it visited.
 - One global **Show Hidden Files** switch (⇧⌘.) with an eye button in the
   toolbar that follows it.
-- Live refresh through FSEvents, rounded rows, a pink accent on the active
+- Live refresh through FSEvents, rounded rows, an orange accent on the active
   pane, and a gray selection in the inactive one.
 - Bigger and smaller list text with ⌘+ / ⌘− / ⌘0.
 - Sidebar sections: Favorites (import them from Finder in Settings),
@@ -112,7 +112,7 @@ Hippo follows Finder's rules:
 | ⌥⌘ Option-Command | make an alias (“Name alias”) |
 
 The cursor badge shows what will happen. Drop onto a folder row or icon and
-it lights up pink, and the files go into it. Drop anywhere else and they go
+it lights up orange, and the files go into it. Drop anywhere else and they go
 into the pane's current folder. A folder can't be dropped into itself.
 
 ### Transfers
