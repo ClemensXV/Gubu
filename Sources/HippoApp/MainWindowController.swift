@@ -400,14 +400,17 @@ public final class MainWindowController: NSWindowController {
     }
 
     @objc func makeListTextBigger(_ sender: Any?) {
+        if PreviewKeyZoom.zoom(1, in: window) { return }
         applyListTextSize(ListTextSize.bigger(than: listTextSizeStore.current))
     }
 
     @objc func makeListTextSmaller(_ sender: Any?) {
+        if PreviewKeyZoom.zoom(-1, in: window) { return }
         applyListTextSize(ListTextSize.smaller(than: listTextSizeStore.current))
     }
 
     @objc func resetListTextSize(_ sender: Any?) {
+        if PreviewKeyZoom.zoom(0, in: window) { return }
         applyListTextSize(ListTextSize.standard)
     }
 
@@ -2206,7 +2209,7 @@ extension MainWindowController: NSMenuItemValidation {
         case #selector(makeListTextSmaller(_:)):
             return listTextSizeStore.current > ListTextSize.minimum
         case #selector(resetListTextSize(_:)):
-            return listTextSizeStore.current != ListTextSize.standard
+            return listTextSizeStore.current != ListTextSize.standard || PreviewKeyZoom.hasFocus(in: window)
         case #selector(openSelection(_:)):
             return !isEditingText && !activePane.selectedItems.isEmpty
         case #selector(runInTerminal(_:)):

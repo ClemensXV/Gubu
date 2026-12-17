@@ -245,6 +245,8 @@ final class ZoomPDFView: PDFView {
     private static let minZoom: CGFloat = 0.1
     private static let maxZoom: CGFloat = 10
 
+    func zoomStep(_ factor: CGFloat) { zoom(by: factor) }
+
     private func zoom(by factor: CGFloat) {
         let current = scaleFactor
         autoScales = false
@@ -286,21 +288,31 @@ final class ZoomPDFView: PDFView {
         super.mouseDown(with: event)
     }
 
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard window?.firstResponder === self || window?.firstResponder === documentView,
-              event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else {
-            return super.performKeyEquivalent(with: event)
-        }
-        switch event.charactersIgnoringModifiers {
-        case "+", "=": zoom(by: 1.25); return true
-        case "-": zoom(by: 0.8); return true
-        case "0": resetZoom(); return true
-        default: return super.performKeyEquivalent(with: event)
-        }
-    }
-
     /// Back to fitting the width.
     func resetZoom() { autoScales = true }
+}
+
+/// ⌘+ / ⌘- / ⌘0 belong to the list text size, unless a PDF preview has the
+/// keyboard: then they zoom the PDF.
+@MainActor
+public enum PreviewKeyZoom {
+    /// step > 0 zooms in, < 0 out, 0 fits the width. False when no PDF
+    /// preview has the focus.
+    public static func zoom(_ step: Int, in window: NSWindow?) -> Bool {
+        guard let pdf = focusedPDF(in: window) else { return false }
+        if step == 0 { pdf.resetZoom() } else { pdf.zoomStep(step > 0 ? 1.25 : 0.8) }
+        return true
+    }
+
+    /// A PDF preview has the keyboard.
+    public static func hasFocus(in window: NSWindow?) -> Bool { focusedPDF(in: window) != nil }
+
+    private static func focusedPDF(in window: NSWindow?) -> ZoomPDFView? {
+        var view = window?.firstResponder as? NSView
+        while let current = view, !(current is ZoomPDFView) { view = current.superview }
+        guard let pdf = view as? ZoomPDFView, pdf.document != nil else { return nil }
+        return pdf
+    }
 }
 
 /// A player that takes the keyboard on the first click anywhere in the
