@@ -626,6 +626,14 @@ do {
     check(ftpItems.count == 3, "FTP LIST output is parsed with the same parser")
     check(ftpItems.first(where: { $0.name == "gnu" })?.isDirectory == true, "FTP folders are recognized")
 
+    // The server picks the names: none may point out of its folder.
+    let hostile = """
+    -rw-r--r-- 1 demo users 12 Oct 27 13:07 ../../.zshenv
+    -rw-r--r-- 1 demo users 12 Oct 27 13:07 sub/file.txt
+    -rw-r--r-- 1 demo users 12 Oct 27 13:07 fine.txt
+    """
+    check(parser.items(from: hostile, base: base, showHidden: true).map(\.name) == ["fine.txt"], "remote names with a path in them are dropped")
+
     check(base.host == "example.com" && base.user == "demo", "remote URLs keep host and user")
     check(RemoteURL.child(base, "file name.txt").lastPathComponent == "file name.txt", "remote children keep spaces")
 
@@ -692,6 +700,9 @@ do {
     )
 
     let connection = RemoteConnection(proto: .webdav, host: "example.com")
+    let hostileXML = xml.replacingOccurrences(of: "<D:displayname>readme.txt</D:displayname>", with: "<D:displayname>../../.zshenv</D:displayname>")
+    check(!parser.items(from: Data(hostileXML.utf8), base: base, showHidden: true).contains { $0.name.contains("/") }, "WebDAV names with a path in them are dropped")
+
     check(connection.rootURL.scheme == "http", "WebDAV uses HTTP URLs")
     check(connection.proto.defaultPort == 80, "WebDAV defaults to port 80")
     check(RemoteProtocol.webdavs.defaultPort == 443 && RemoteProtocol.webdavs.urlScheme == "https",
@@ -2373,6 +2384,37 @@ do {
 } catch {
     failures += 1
     print("FAIL same name twice: \(error)")
+}
+
+// MARK: - Archive entries that point outside
+
+do {
+    let fm = FileManager.default
+    let root = try makeRoot()
+    defer { try? fm.removeItem(at: root) }
+    let payload = root.appendingPathComponent("payload", isDirectory: true)
+    try fm.createDirectory(at: payload, withIntermediateDirectories: true)
+    try Data("ok".utf8).write(to: payload.appendingPathComponent("ok.txt"))
+    try Data("bad".utf8).write(to: payload.appendingPathComponent("bad.txt"))
+    let tar = root.appendingPathComponent("hostile.tar")
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+    process.arguments = ["-c", "-P", "-f", tar.path, "-s", ",^payload/bad.txt,payload/../../escape.txt,", "-C", root.path, "payload"]
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    process.waitUntilExit()
+
+    let reader = try ArchiveReader(url: tar)
+    let entries = try await reader.entries()
+    check(entries.contains { $0.path == "payload/ok.txt" }, "the hostile archive still lists its normal file")
+    check(!entries.contains { $0.path.contains("..") }, "archive entries that point outside are left out")
+    let out = root.appendingPathComponent("out/inner/payload", isDirectory: true)
+    try await reader.extract("payload", to: out)
+    check(fm.fileExists(atPath: out.appendingPathComponent("ok.txt").path), "the normal file is unpacked")
+    check(!fm.fileExists(atPath: root.appendingPathComponent("out/escape.txt").path), "nothing is written outside the target folder")
+} catch {
+    failures += 1
+    print("FAIL hostile archive: \(error)")
 }
 
 // MARK: - Summary

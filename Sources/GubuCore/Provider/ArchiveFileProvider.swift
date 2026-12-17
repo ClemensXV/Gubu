@@ -180,6 +180,10 @@ public struct ArchiveReader: Sendable {
         let directory = isDirectory || name.hasSuffix("/")
         while name.hasSuffix("/") { name.removeLast() }
         guard !name.isEmpty, name != "." else { return nil }
+        // An entry that would land outside the folder it is unpacked into
+        // ("../x", "/etc/x") is left out.
+        let components = name.split(separator: "/", omittingEmptySubsequences: false)
+        guard !name.hasPrefix("/"), !components.contains(".."), !components.contains("") else { return nil }
         return ArchiveEntry(path: name, isDirectory: directory, size: directory ? 0 : size, modified: modified)
     }
 

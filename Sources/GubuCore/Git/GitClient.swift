@@ -356,7 +356,10 @@ public enum GitClient {
     private static func run(_ arguments: [String]) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
-        process.arguments = arguments
+        // A repository's own config can name a program for git to run
+        // (core.fsmonitor); just looking into a downloaded folder must not
+        // start it.
+        process.arguments = ["-c", "core.fsmonitor=false"] + arguments
         let output = Pipe()
         let errors = Pipe()
         process.standardOutput = output

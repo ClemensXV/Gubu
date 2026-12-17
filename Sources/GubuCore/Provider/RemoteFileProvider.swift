@@ -177,7 +177,9 @@ public struct UnixListingParser: Sendable {
             name = String(name[..<targetRange.lowerBound])
         }
         name = name.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty, name != ".", name != ".." else { return nil }
+        // The server chooses these names: one that could leave the folder
+        // it is listed in ("../x") or carry a command (a line break) is dropped.
+        guard RemoteName.isSafe(name) else { return nil }
         if !showHidden, name.hasPrefix(".") { return nil }
 
         let isDirectory = mode.hasPrefix("d")
@@ -345,6 +347,15 @@ public struct SFTPRemoteProvider: FileProvider, RemoteFileTransferring {
     }
 
     private func runSync(_ commands: [String]) throws -> String {
+        // sftp reads one command per line (and "!" runs a local shell), so a
+        // line break inside a file name would start a command of its own.
+        guard commands.allSatisfy({ !RemoteName.hasControlCharacters($0) }),
+              !connection.host.hasPrefix("-"), !connection.username.hasPrefix("-") else {
+            throw FileProviderError.ioFailure(
+                connection.rootURL,
+                underlying: NSLocalizedString("The name contains characters that cannot be sent to the server", comment: "Remote error")
+            )
+        }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/script")
 
@@ -717,6 +728,14 @@ public struct FTPRemoteProvider: FileProvider, RemoteFileTransferring {
     }
 
     private func execute(url: String, extra: [String], tlsMax: String?) throws -> (status: Int32, text: String) {
+        // The config is read line by line: a line break inside a name would
+        // add an option of its own.
+        guard !RemoteName.hasControlCharacters(url), extra.allSatisfy({ !RemoteName.hasControlCharacters($0) }) else {
+            throw FileProviderError.ioFailure(
+                connection.rootURL,
+                underlying: NSLocalizedString("The name contains characters that cannot be sent to the server", comment: "Remote error")
+            )
+        }
         var config = [
             "silent",
             "show-error",
@@ -761,5 +780,17 @@ public struct FTPRemoteProvider: FileProvider, RemoteFileTransferring {
         value
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
+    }
+}
+
+/// Checks on names that come from a server or go to one.
+enum RemoteName {
+    /// A single path component that stays inside its folder.
+    static func isSafe(_ name: String) -> Bool {
+        !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !hasControlCharacters(name)
+    }
+
+    static func hasControlCharacters(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7f }
     }
 }

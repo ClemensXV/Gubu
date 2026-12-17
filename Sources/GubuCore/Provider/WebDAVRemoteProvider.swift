@@ -19,7 +19,7 @@ public struct WebDAVListingParser: Sendable {
                 ? (url.lastPathComponent.removingPercentEncoding ?? url.lastPathComponent)
                 : resource.displayName
             let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { return nil }
+            guard RemoteName.isSafe(name) else { return nil }
             if !showHidden, name.hasPrefix(".") { return nil }
 
             let contentType = resource.contentType.flatMap {
