@@ -1986,9 +1986,42 @@ public final class MainWindowController: NSWindowController {
             : NSLocalizedString("Hidden files are hidden. Click to show them in both panes.", comment: "Toolbar item tooltip")
     }
 
+    /// Where the divider was before the right pane was hidden.
+    private var ratioBeforeSinglePane: Double = 0.5
+
     @objc public func toggleSinglePane(_ sender: Any?) {
+        if !isSinglePane { ratioBeforeSinglePane = splitRatio() }
         isSinglePane.toggle()
         panesSplit.splitViewItems.last?.isCollapsed = isSinglePane
+        if !isSinglePane {
+            // Put the divider back where it was.
+            let ratio = ratioBeforeSinglePane
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.isSinglePane else { return }
+                let total = self.panesSplit.splitView.bounds.width
+                if total > 0 { self.panesSplit.splitView.setPosition(total * ratio, ofDividerAt: 0) }
+            }
+        }
+        // The right pane keeps its folder and tabs while hidden; work moves
+        // to the left one.
+        if isSinglePane, activePaneIndex == 1 {
+            activatePane(0)
+            leftTabs.activePane.activate()
+        }
+        if let item = window?.toolbar?.items.first(where: { $0.itemIdentifier.rawValue == "singlePane" }) {
+            styleSinglePaneItem(item)
+        }
+    }
+
+    /// One rectangle while one pane is shown, two side by side otherwise.
+    private func styleSinglePaneItem(_ item: NSToolbarItem) {
+        item.image = NSImage(
+            systemSymbolName: isSinglePane ? "rectangle" : "rectangle.split.2x1",
+            accessibilityDescription: item.label
+        )
+        item.toolTip = isSinglePane
+            ? NSLocalizedString("One pane is shown. Click to show both panes again (⌘\\).", comment: "Toolbar item tooltip")
+            : NSLocalizedString("Two panes are shown. Click to hide the right one (⌘\\); it keeps its folder and tabs.", comment: "Toolbar item tooltip")
     }
 
     @objc public func swapPanes(_ sender: Any?) {
@@ -2294,7 +2327,7 @@ extension MainWindowController: NSMenuItemValidation {
 extension MainWindowController: NSToolbarDelegate {
     private static let identifiers: [NSToolbarItem.Identifier] = [
         .init("back"), .init("forward"), .init("up"), .flexibleSpace,
-        .init("newFolder"), .init("trash"), .init("hidden")
+        .init("singlePane"), .init("newFolder"), .init("trash"), .init("hidden")
     ]
 
     public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -2345,6 +2378,11 @@ extension MainWindowController: NSToolbarDelegate {
             item.toolTip = NSLocalizedString("Go to the enclosing folder", comment: "Toolbar item tooltip")
             item.image = NSImage(systemSymbolName: "arrow.up", accessibilityDescription: item.label)
             item.action = #selector(goUp(_:))
+        case "singlePane":
+            item.label = NSLocalizedString("Single Pane", comment: "Toolbar item label")
+            item.paletteLabel = item.label
+            item.action = #selector(toggleSinglePane(_:))
+            styleSinglePaneItem(item)
         case "newFolder":
             item.label = NSLocalizedString("New Folder", comment: "Toolbar item label")
             item.paletteLabel = item.label

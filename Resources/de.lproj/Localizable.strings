@@ -924,3 +924,5 @@
 "Search this folder and its subfolders by name, extension or text in files" = "Diesen Ordner und seine Unterordner nach Name, Endung oder Text in Dateien durchsuchen";
 "Match case" = "Groß-/Kleinschreibung";
 "Name and text must match upper and lower case exactly" = "Name und Text müssen in Groß- und Kleinschreibung genau übereinstimmen";
+"One pane is shown. Click to show both panes again (⌘\\)." = "Ein Pane wird angezeigt. Klicken, um wieder beide zu zeigen (⌘\\).";
+"Two panes are shown. Click to hide the right one (⌘\\); it keeps its folder and tabs." = "Zwei Panes werden angezeigt. Klicken, um das rechte auszublenden (⌘\\); es behält Ordner und Tabs.";

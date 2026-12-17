@@ -45,6 +45,8 @@ files in a folder, and feels at home on macOS.
 
 - Two panes with a sidebar, a clickable path bar and a status bar per side
   (`1 of 15 selected (91 bytes), 28,75 GB available`).
+- Single Pane (⌘\ or the toolbar button next to New Folder) hides the right
+  pane; it keeps its folder and tabs, and the divider returns where it was.
 - Tabs on each side: drag a tab to the other side or reorder it within its
   bar. Drop files on a tab to move or copy them into that tab's
   folder (same rules as any drop); resting on a tab opens it. The folders of the
