@@ -424,6 +424,9 @@ public final class BrowserPaneViewController: NSViewController {
     private func configureStatusBar() {
         statusLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         statusLabel.textColor = .secondaryLabelColor
+        // A long file name gives way in the middle, so speed and time left stay visible.
+        statusLabel.lineBreakMode = .byTruncatingMiddle
+        statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -962,6 +965,7 @@ public final class BrowserPaneViewController: NSViewController {
 
     private func updateStatus() {
         onSelectionChanged?()
+        statusLabel.toolTip = operationProgressText
         if let operationProgressText {
             statusLabel.stringValue = operationProgressText
             return
@@ -2451,6 +2455,7 @@ public final class BrowserPaneViewController: NSViewController {
     private func beginOperation(verb: String, token: CancellationToken) {
         guard activeTransferToken === token else { return }
         operationVerb = verb
+        operationSpeed = TransferSpeedMeter()
         operationProgressText = "\(verb)…"
         operationBar.doubleValue = 0
         operationBar.isHidden = false
@@ -2463,11 +2468,19 @@ public final class BrowserPaneViewController: NSViewController {
         guard activeTransferToken === token else { return }
         operationBar.doubleValue = value.fraction * 100
         let percent = Int((value.fraction * 100).rounded())
-        operationProgressText = value.currentName.isEmpty
+        operationSpeed.add(bytes: value.bytesCompleted, at: ProcessInfo.processInfo.systemUptime)
+        let head = value.currentName.isEmpty
             ? String(format: NSLocalizedString("%1$@ — %2$ld%%", comment: "Transfer progress; verb and percentage"), operationVerb, percent)
             : String(format: NSLocalizedString("%1$@ “%2$@” — %3$ld%%", comment: "Transfer progress; verb, item name and percentage"), operationVerb, value.currentName, percent)
+        let details = value.detailText(
+            bytesPerSecond: operationSpeed.bytesPerSecond,
+            secondsLeft: operationSpeed.secondsLeft(totalBytes: value.totalBytes)
+        )
+        operationProgressText = details.isEmpty ? head : head + " · " + details
         updateStatus()
     }
+
+    private var operationSpeed = TransferSpeedMeter()
 
     private func endOperation(token: CancellationToken) {
         guard activeTransferToken === token else { return }

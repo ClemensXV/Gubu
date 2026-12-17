@@ -119,7 +119,8 @@ into the pane's current folder. A folder can't be dropped into itself.
 
 - Copy (⌃⌘C) and move (⌃⌘M) to the other pane, or drag and drop.
 - Transfers are planned first (targets, conflicts, total size), then run with
-  progress and can be cancelled with Esc. Conflicts ask per item with
+  progress and can be cancelled with Esc. The status line of the pane shows
+  the item, percentage, items and bytes done, the speed and the time left. Conflicts ask per item with
   “apply to all”.
 - A folder dropped onto a folder of the same name can be **merged**: the
   contents go together at every depth, and files that exist on both sides are

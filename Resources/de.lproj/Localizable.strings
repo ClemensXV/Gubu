@@ -881,3 +881,7 @@
 "Undo the Move" = "Verschieben rückgängig machen";
 "Keep What Was Moved" = "Verschobenes behalten";
 "Not everything could be moved back" = "Nicht alles konnte zurückverschoben werden";
+"%1$ld of %2$ld items" = "%1$ld von %2$ld Objekten";
+"%1$@ of %2$@" = "%1$@ von %2$@";
+"%@/s" = "%@/s";
+"about %@ left" = "noch etwa %@";

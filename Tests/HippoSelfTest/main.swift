@@ -2115,6 +2115,23 @@ do {
     check(read(dst.appendingPathComponent("a.txt")) == "old A", "undo brings the replaced file back from the Trash")
 }
 
+// MARK: - Transfer speed
+
+do {
+    var meter = TransferSpeedMeter(window: 3)
+    meter.add(bytes: 0, at: 100)
+    check(meter.bytesPerSecond == nil, "speed is unknown with one reading")
+    meter.add(bytes: 100_000_000, at: 101)
+    meter.add(bytes: 200_000_000, at: 102)
+    check(meter.bytesPerSecond == 100_000_000, "speed averages the readings")
+    check(meter.secondsLeft(totalBytes: 500_000_000) == 3, "time left follows the speed")
+    meter.add(bytes: 210_000_000, at: 110)
+    check((meter.bytesPerSecond ?? 0) < 10_000_000, "old readings drop out of the average")
+    let progress = TransferProgress(itemsCompleted: 2, itemCount: 10, bytesCompleted: 1_000_000_000, totalBytes: 4_000_000_000, currentName: "x", finished: false)
+    let text = progress.detailText(bytesPerSecond: 200_000_000, secondsLeft: 15)
+    check(text.contains("3 of 10 items") && text.contains("/s") && text.contains("15"), "the status line shows items, speed and time left")
+}
+
 // MARK: - Summary
 
 print("")
