@@ -104,10 +104,15 @@ public struct TransferExecutor: Sendable {
         let manager = FileManager.default
 
         if !entry.hadConflict {
-            if rename(entry.source.path, entry.target.path) == 0 {
+            // Nothing was there when the plan was made, so nothing may be
+            // replaced now: plain rename(2) would write over a file silently.
+            let code = Self.renameExclusive(entry.source.path, entry.target.path)
+            if code == 0 {
                 return true
             }
-            let code = errno
+            if code == EEXIST {
+                throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: entry.target.path])
+            }
             if code == EXDEV || code == ENOTSUP || code == EPERM {
                 return false
             }
@@ -116,21 +121,30 @@ public struct TransferExecutor: Sendable {
 
         let backup = stagingURL(for: entry.target)
         try manager.moveItem(at: entry.target, to: backup)
-        do {
-            guard rename(entry.source.path, entry.target.path) == 0 else {
-                let code = errno
-                try? manager.moveItem(at: backup, to: entry.target)
-                if code == EXDEV || code == ENOTSUP || code == EPERM {
-                    return false
-                }
-                throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        guard rename(entry.source.path, entry.target.path) == 0 else {
+            let code = errno
+            // Put the replaced item back. If that fails it stays under its
+            // hidden name: never delete it, it is the only copy.
+            try? manager.moveItem(at: backup, to: entry.target)
+            if code == EXDEV || code == ENOTSUP || code == EPERM {
+                return false
             }
-            retire(backup, replacing: entry.target, session: session)
-            return true
-        } catch {
-            try? manager.removeItem(at: backup)
-            throw error
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
         }
+        retire(backup, replacing: entry.target, session: session)
+        return true
+    }
+
+    /// `rename(2)` that fails with `EEXIST` instead of replacing the target.
+    /// Returns 0 or the error number.
+    private static func renameExclusive(_ source: String, _ target: String) -> Int32 {
+        if renamex_np(source, target, UInt32(RENAME_EXCL)) == 0 { return 0 }
+        let code = errno
+        // A filesystem without exclusive rename: check, then rename plainly.
+        guard code == ENOTSUP else { return code }
+        var info = stat()
+        if lstat(target, &info) == 0 { return EEXIST }
+        return rename(source, target) == 0 ? 0 : errno
     }
 
     private func stageCopy(of entry: PlannedTransfer, session: Session) throws {
@@ -141,7 +155,7 @@ public struct TransferExecutor: Sendable {
 
         do {
             try copyTree(entry.source, staged, session: session)
-            try commit(staged, to: entry.target, session: session)
+            try commit(staged, to: entry.target, replacing: entry.hadConflict, session: session)
         } catch TransferError.cancelled {
             // A folder cut short keeps its finished files, so the user can
             // choose to keep them. A single file has nothing finished.
@@ -167,11 +181,16 @@ public struct TransferExecutor: Sendable {
 
     /// Moves a finished temporary item into its final name, keeping the old
     /// item until the new one is in place.
-    private func commit(_ staged: URL, to target: URL, session: Session) throws {
+    private func commit(_ staged: URL, to target: URL, replacing: Bool, session: Session) throws {
         let manager = FileManager.default
         if !manager.fileExists(atPath: target.path) {
             try manager.moveItem(at: staged, to: target)
             return
+        }
+        // Something appeared there after the plan was made: the user never
+        // agreed to replace it.
+        guard replacing else {
+            throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: target.path])
         }
 
         let backup = stagingURL(for: target)

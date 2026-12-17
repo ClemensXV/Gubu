@@ -40,6 +40,9 @@ public struct TransferPlan: Sendable {
     /// Source folders whose contents were merged item by item. After a move
     /// they are removed once empty.
     public var mergedFolders: [URL] = []
+    /// Targets already given to an entry of this plan (lowercased paths), so
+    /// two sources with the same name never land on one target.
+    var claimedTargets: Set<String> = []
 
     public init() {}
 
@@ -104,11 +107,18 @@ public struct TransferPlanner: Sendable {
                 plan.skipped.append(source)
                 return
             case .keepBoth:
-                target = FileTransfer.uniqueDestination(for: target)
+                target = FileTransfer.uniqueDestination(for: target, taken: plan.claimedTargets)
             case .replace, .merge:
                 break
             }
         }
+        // Another item of this batch already goes there (same name from a
+        // different folder): this one gets its own name instead of writing
+        // over the first.
+        if plan.claimedTargets.contains(target.path.lowercased()) {
+            target = FileTransfer.uniqueDestination(for: target, taken: plan.claimedTargets)
+        }
+        plan.claimedTargets.insert(target.path.lowercased())
 
         let isLink = (try? source.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink ?? false
         var isDirectory: ObjCBool = false
@@ -122,7 +132,9 @@ public struct TransferPlanner: Sendable {
                 isDirectory: isDirectory.boolValue && !isLink,
                 isSymbolicLink: isLink,
                 size: size,
-                hadConflict: exists
+                // Only a target that is really there gets replaced; a fresh
+                // "name copy" has nothing to move aside.
+                hadConflict: manager.fileExists(atPath: target.path)
             )
         )
         plan.totalBytes += size

@@ -109,8 +109,12 @@ public struct FileTransfer: Sendable {
     }
 
     /// Returns a non-existing `name copy`, `name copy 2`, … URL next to `url`.
-    public static func uniqueDestination(for url: URL) -> URL {
-        if !FileManager.default.fileExists(atPath: url.path) {
+    /// `taken` holds lowercased paths that count as existing too.
+    public static func uniqueDestination(for url: URL, taken: Set<String> = []) -> URL {
+        func isFree(_ candidate: URL) -> Bool {
+            !FileManager.default.fileExists(atPath: candidate.path) && !taken.contains(candidate.path.lowercased())
+        }
+        if isFree(url) {
             return url
         }
         let directory = url.deletingLastPathComponent()
@@ -121,7 +125,7 @@ public struct FileTransfer: Sendable {
             let suffix = index == 1 ? " copy" : " copy \(index)"
             let name = ext.isEmpty ? base + suffix : base + suffix + "." + ext
             let candidate = directory.appendingPathComponent(name)
-            if !FileManager.default.fileExists(atPath: candidate.path) {
+            if isFree(candidate) {
                 return candidate
             }
             index += 1

@@ -2300,6 +2300,71 @@ do {
     check(FileItemOrdering.filtered(items, by: "Resume", caseSensitive: true).count == 1, "Match Case still ignores accents")
 }
 
+// MARK: - Same name twice in one batch
+
+// Two sources from different folders can share a name (search results, a
+// Finder selection across folders). The second must never write over the
+// first: neither on a move (rename(2) replaces silently) nor on a copy.
+do {
+    let fm = FileManager.default
+    for kind in [TransferKind.move, .copy] {
+        for strategy in [TransferExecutor.MoveStrategy.automatic, .copyAndDelete] {
+            let root = try makeRoot()
+            defer { try? fm.removeItem(at: root) }
+            let a = root.appendingPathComponent("A", isDirectory: true)
+            let b = root.appendingPathComponent("B", isDirectory: true)
+            let dest = root.appendingPathComponent("Dest", isDirectory: true)
+            for dir in [a, b, dest] { try fm.createDirectory(at: dir, withIntermediateDirectories: true) }
+            let first = a.appendingPathComponent("report.txt")
+            let second = b.appendingPathComponent("report.txt")
+            try Data("first".utf8).write(to: first)
+            try Data("second".utf8).write(to: second)
+
+            let plan = TransferPlanner().plan(sources: [first, second], to: dest, kind: kind, policy: .replace)
+            let outcome = TransferExecutor(moveStrategy: strategy).execute(plan, kind: kind)
+
+            let label = "\(kind) (\(strategy))"
+            let landed = (try? fm.contentsOfDirectory(atPath: dest.path))?.filter { !$0.hasPrefix(".") } ?? []
+            var contents = Set(landed.compactMap { try? String(contentsOf: dest.appendingPathComponent($0), encoding: .utf8) })
+            for source in [first, second] {
+                if let text = try? String(contentsOf: source, encoding: .utf8) { contents.insert(text) }
+            }
+            check(contents == ["first", "second"], "\(label): two items with one name both survive, got \(contents.sorted())")
+            check(outcome.transferred.count + outcome.failures.count == 2, "\(label): both items are accounted for")
+            check(outcome.replaced.isEmpty, "\(label): nothing counts as replaced")
+        }
+    }
+
+    // Keep Both with the same name twice: two different new names.
+    let root = try makeRoot()
+    defer { try? fm.removeItem(at: root) }
+    let a = root.appendingPathComponent("A", isDirectory: true)
+    let b = root.appendingPathComponent("B", isDirectory: true)
+    let dest = root.appendingPathComponent("Dest", isDirectory: true)
+    for dir in [a, b, dest] { try fm.createDirectory(at: dir, withIntermediateDirectories: true) }
+    try Data("old".utf8).write(to: dest.appendingPathComponent("report.txt"))
+    try Data("first".utf8).write(to: a.appendingPathComponent("report.txt"))
+    try Data("second".utf8).write(to: b.appendingPathComponent("report.txt"))
+    let plan = TransferPlanner().plan(
+        sources: [a.appendingPathComponent("report.txt"), b.appendingPathComponent("report.txt")],
+        to: dest, kind: .copy, policy: .keepBoth
+    )
+    check(Set(plan.entries.map(\.target.lastPathComponent)).count == 2, "Keep Both gives two same-named items two different names")
+    _ = TransferExecutor().execute(plan, kind: .copy)
+    let names = (try? fm.contentsOfDirectory(atPath: dest.path))?.filter { !$0.hasPrefix(".") } ?? []
+    check(names.count == 3, "Keep Both keeps the old item and both new ones, got \(names.sorted())")
+
+    // Keep Both on a move within one volume (the rename path).
+    let extra = a.appendingPathComponent("report.txt")
+    let moved = await FileTransfer().transfer([extra], to: dest, kind: .move, policy: .keepBoth)
+    check(moved.failures.isEmpty && moved.transferred.count == 1, "Keep Both works for a move, failures: \(moved.failures.map(\.reason))")
+    check(!fm.fileExists(atPath: extra.path), "Keep Both move takes the source away")
+    check((try? String(contentsOf: dest.appendingPathComponent("report.txt"), encoding: .utf8)) == "old", "Keep Both move leaves the existing item alone")
+} catch {
+    failures += 1
+    print("FAIL same name twice: \(error)")
+}
+
 // MARK: - Summary
 
 print("")
