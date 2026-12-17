@@ -210,7 +210,7 @@ public enum MenuBuilder {
         let previewItem = makeItem(NSLocalizedString("Show Preview Area", comment: "View menu item"), #selector(MainWindowController.togglePreviewArea(_:)), "p", [.command, .shift], target)
         previewItem.toolTip = NSLocalizedString("Show the selected file as text at the bottom of the active pane", comment: "View menu item tooltip")
         menu.addItem(previewItem)
-        let terminalItem = makeItem(NSLocalizedString("Add Terminal", comment: "View menu item"), #selector(MainWindowController.addTerminal(_:)), "`", [.control], target)
+        let terminalItem = makeItem(NSLocalizedString("Add Terminal", comment: "View menu item"), #selector(MainWindowController.addTerminal(_:)), "t", [.command, .shift], target)
         terminalItem.toolTip = NSLocalizedString("Open a terminal in the active folder, as a tab at the bottom of the active pane", comment: "View menu item tooltip")
         menu.addItem(terminalItem)
         menu.addItem(makeItem(NSLocalizedString("Refresh", comment: "View menu item"), #selector(MainWindowController.refresh(_:)), "r", [.command], target))
