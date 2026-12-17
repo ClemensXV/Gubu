@@ -340,7 +340,7 @@ public final class BrowserPaneViewController: NSViewController {
             forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader,
             withIdentifier: IconSectionHeader.identifier
         )
-        collectionView.registerForDraggedTypes([NSPasteboard.PasteboardType.fileURL])
+        collectionView.registerForDraggedTypes([NSPasteboard.PasteboardType.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
         collectionView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: true)
         collectionView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: false)
         collectionView.menu = makeContextMenu()
@@ -383,7 +383,7 @@ public final class BrowserPaneViewController: NSViewController {
         tableView.target = self
         tableView.doubleAction = #selector(tableDoubleClicked(_:))
         tableView.menu = makeContextMenu()
-        tableView.registerForDraggedTypes([.fileURL])
+        tableView.registerForDraggedTypes([.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
         tableView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: true)
         tableView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: false)
         tableView.sortDescriptors = [NSSortDescriptor(key: model.settings.sort.key.rawValue, ascending: model.settings.sort.ascending)]
@@ -2218,6 +2218,11 @@ public final class BrowserPaneViewController: NSViewController {
 
     /// Copies or moves the current selection into `destination`.
     public func transferSelection(to destination: URL, kind: TransferKind) {
+        // An archive is read-only: copying out extracts, moving can't work.
+        if model.isArchive {
+            if kind == .copy { extractSelection(to: destination) } else { NSSound.beep() }
+            return
+        }
         let sources = selectedItems.map(\.url)
         guard !sources.isEmpty else { return }
         transfer(sources: sources, to: destination, kind: kind)
@@ -2428,8 +2433,47 @@ public final class BrowserPaneViewController: NSViewController {
 
     // MARK: - Clipboard
 
+    /// A private folder for items unpacked from archives for the clipboard
+    /// or a drag; macOS clears it with the other caches.
+    private static func archiveStagingFolder() throws -> URL {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("dev.hippo.Hippo/From Archives", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return base
+    }
+
+    /// ⌘C in an archive: unpacks the selection to a private folder and puts
+    /// those files on the clipboard, so ⌘V works here, in Finder and anywhere.
+    private func copyArchiveSelectionToClipboard() {
+        guard let provider = archiveProvider else { return }
+        let items = selectedItems
+        guard !items.isEmpty else { return }
+        Task { [weak self] in
+            do {
+                let folder = try Self.archiveStagingFolder()
+                var urls: [URL] = []
+                for item in items {
+                    let target = folder.appendingPathComponent(item.name)
+                    try await provider.extract(provider.relativePath(for: item.url), to: target)
+                    urls.append(target)
+                }
+                FileClipboard.shared.write(urls, mode: .copy)
+            } catch {
+                self?.presentMessage(
+                    title: NSLocalizedString("An item could not be extracted", comment: "Alert title"),
+                    message: error.localizedDescription
+                )
+            }
+        }
+    }
+
     @objc public func copy(_ sender: Any?) {
-        guard !model.isRemote, !model.isArchive else { NSSound.beep(); return }
+        if model.isArchive {
+            copyArchiveSelectionToClipboard()
+            return
+        }
+        guard !model.isRemote else { NSSound.beep(); return }
         let urls = selectedItems.map(\.url)
         guard !urls.isEmpty else { return }
         FileClipboard.shared.write(urls, mode: .copy)
@@ -2708,6 +2752,42 @@ enum MenuKeyRouting {
     }
 }
 
+/// Unpacks archive items dragged out of an archive tab into the folder the
+/// drop receiver names (Finder, another Hippo pane, the desktop).
+final class ArchivePromiseWriter: NSObject, NSFilePromiseProviderDelegate, @unchecked Sendable {
+    static let shared = ArchivePromiseWriter()
+
+    struct Item {
+        let name: String
+        let path: String
+        let provider: ArchiveFileProvider
+    }
+
+    private let queue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
+    func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType fileType: String) -> String {
+        (provider.userInfo as? Item)?.name ?? "Untitled"
+    }
+
+    func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue { queue }
+
+    func filePromiseProvider(_ provider: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void) {
+        guard let item = provider.userInfo as? Item else { completionHandler(nil); return }
+        let semaphore = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var failure: Error?
+        Task.detached {
+            do { try await item.provider.extract(item.path, to: url) } catch { failure = error }
+            semaphore.signal()
+        }
+        semaphore.wait()
+        completionHandler(failure)
+    }
+}
+
 // MARK: - Icon view
 
 /// Collection view that reports activation, open-on-double-click and Space
@@ -2931,10 +3011,12 @@ extension BrowserPaneViewController: NSCollectionViewDelegate, NSCollectionViewD
         _ collectionView: NSCollectionView,
         pasteboardWriterForItemAt indexPath: IndexPath
     ) -> NSPasteboardWriting? {
-        guard !model.isRemote, !model.isArchive else { return nil }
         guard indexPath.section < iconSections.count,
               indexPath.item < iconSections[indexPath.section].items.count else { return nil }
-        return iconSections[indexPath.section].items[indexPath.item].url as NSURL
+        let item = iconSections[indexPath.section].items[indexPath.item]
+        if model.isArchive { return archivePromise(for: item) }
+        guard !model.isRemote else { return nil }
+        return item.url as NSURL
     }
 
     public func collectionView(
@@ -2960,13 +3042,15 @@ extension BrowserPaneViewController: NSCollectionViewDelegate, NSCollectionViewD
         indexPath: IndexPath,
         dropOperation: NSCollectionView.DropOperation
     ) -> Bool {
+        guard !model.isRemote, !model.isArchive else { return false }
+        let folder = dropOperation == .on ? folderTarget(iconIndexPath: indexPath, info: draggingInfo) : nil
+        if receivePromises(draggingInfo, into: folder ?? model.directory) { return true }
         guard let urls = draggingInfo.draggingPasteboard.readObjects(
             forClasses: [NSURL.self],
             options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL], !urls.isEmpty, !model.isRemote, !model.isArchive else {
+        ) as? [URL], !urls.isEmpty else {
             return false
         }
-        let folder = dropOperation == .on ? folderTarget(iconIndexPath: indexPath, info: draggingInfo) : nil
         performDrop(urls, destination: folder ?? model.directory)
         return true
     }
@@ -3142,9 +3226,10 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
     // MARK: - Drag & drop
 
     public func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        guard !model.isRemote, !model.isArchive else { return nil }
         let rows = self.rows
         guard row < rows.count, case .item(let item) = rows[row] else { return nil }
+        if model.isArchive { return archivePromise(for: item) }
+        guard !model.isRemote else { return nil }
         return item.url as NSURL
     }
 
@@ -3171,14 +3256,17 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
         row: Int,
         dropOperation: NSTableView.DropOperation
     ) -> Bool {
+        guard !model.isSearchResults, !model.isRemote, !model.isArchive else { return false }
+        let destination = folderTarget(at: info)?.1 ?? model.directory
+        if receivePromises(info, into: destination) { return true }
         guard let urls = info.draggingPasteboard.readObjects(
             forClasses: [NSURL.self],
             options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL], !urls.isEmpty, !model.isSearchResults, !model.isRemote, !model.isArchive else {
+        ) as? [URL], !urls.isEmpty else {
             return false
         }
 
-        performDrop(urls, destination: folderTarget(at: info)?.1 ?? model.directory)
+        performDrop(urls, destination: destination)
         return true
     }
 
@@ -3231,7 +3319,8 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
 
     fileprivate func dragOperation(for info: NSDraggingInfo, destination: URL) -> NSDragOperation {
         let urls = draggedURLs(info)
-        guard !urls.isEmpty else { return [] }
+        // Items dragged out of an archive arrive as promises: always a copy.
+        if urls.isEmpty { return Self.hasPromises(info) ? .copy : [] }
         // Dropping items back into the folder they come from does nothing,
         // unless they are copied or aliased.
         let action = dropAction(for: urls, destination: destination)
@@ -3243,6 +3332,43 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
         case .move: return .move
         case .alias: return .link
         }
+    }
+
+    fileprivate static func hasPromises(_ info: NSDraggingInfo) -> Bool {
+        info.draggingPasteboard.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil)
+    }
+
+    /// Takes in files promised by a drag (from an archive tab, Mail, Photos …).
+    fileprivate func receivePromises(_ info: NSDraggingInfo, into destination: URL) -> Bool {
+        guard draggedURLs(info).isEmpty,
+              let receivers = info.draggingPasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver],
+              !receivers.isEmpty else { return false }
+        for receiver in receivers {
+            receiver.receivePromisedFiles(atDestination: destination, options: [:], operationQueue: Self.promiseQueue) { _, error in
+                if let error {
+                    Task { @MainActor [weak self] in
+                        self?.presentMessage(title: NSLocalizedString("An item could not be extracted", comment: "Alert title"), message: error.localizedDescription)
+                    }
+                }
+                Task { @MainActor [weak self] in self?.model.reload() }
+            }
+        }
+        return true
+    }
+
+    fileprivate static let promiseQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
+    /// A dragged archive item: the receiver says where, then it is unpacked.
+    fileprivate func archivePromise(for item: FileItem) -> NSPasteboardWriting? {
+        guard let provider = archiveProvider else { return nil }
+        let type = item.isDirectory ? UTType.folder : (UTType(filenameExtension: item.url.pathExtension) ?? .data)
+        let promise = NSFilePromiseProvider(fileType: type.identifier, delegate: ArchivePromiseWriter.shared)
+        promise.userInfo = ArchivePromiseWriter.Item(name: item.name, path: provider.relativePath(for: item.url), provider: provider)
+        return promise
     }
 
     fileprivate func performDrop(_ urls: [URL], destination: URL) {
@@ -3323,6 +3449,9 @@ extension BrowserPaneViewController: NSMenuItemValidation {
             return !model.isArchive && !selectedItems.isEmpty
         }
         guard model.isRemote || model.isArchive else { return true }
+        if model.isArchive, menuItem.action == #selector(copy(_:)) {
+            return !selectedItems.isEmpty
+        }
         switch menuItem.action {
         case #selector(cut(_:)), #selector(copy(_:)), #selector(paste(_:)),
              #selector(duplicateAction), #selector(batchRenameAction),

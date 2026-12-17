@@ -1827,7 +1827,10 @@ extension MainWindowController: NSMenuItemValidation {
              #selector(copy(_:)) where editingTextView != nil,
              #selector(paste(_:)) where editingTextView != nil:
             return editingTextView?.validateUserInterfaceItem(menuItem) ?? false
-        case #selector(cut(_:)), #selector(copy(_:)):
+        case #selector(copy(_:)):
+            // Copying out of an archive unpacks the items for the clipboard.
+            return !activePane.model.isRemote && !activePane.selectedItems.isEmpty
+        case #selector(cut(_:)):
             return !activePane.model.isRemote
                 && !activePane.model.isArchive
                 && !activePane.selectedItems.isEmpty
