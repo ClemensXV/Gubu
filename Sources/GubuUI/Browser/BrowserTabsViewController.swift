@@ -796,7 +796,8 @@ public final class BrowserTabsViewController: NSViewController {
         if let height = defaults.object(forKey: key + ".height") as? Double, height >= 80 {
             previewHeight = height
         }
-        if defaults.bool(forKey: key + ".visible") {
+        // Open unless it was closed: a first start shows the previews.
+        if defaults.object(forKey: key + ".visible") as? Bool ?? true {
             _ = view
             DispatchQueue.main.async { [weak self] in self?.setPreviewVisible(true) }
         }
