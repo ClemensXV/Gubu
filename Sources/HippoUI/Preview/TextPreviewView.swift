@@ -68,6 +68,16 @@ public final class TextPreviewView: NSView {
 
     public private(set) var url: URL?
 
+    // Treemap of a selected folder: scanned only on request (the scan walks
+    // everything below the folder), kept for the session.
+    private let treemap = TreemapView()
+    private let treemapPrompt = NSStackView()
+    private let treemapButton = NSButton()
+    private let treemapUpButton = NSButton()
+    private var treemapCancel: FolderSizer.CancelFlag?
+    private var treemapScanning: URL?
+    private static var treemapCache: [URL: SizeTree] = [:]
+
     /// One side of a file comparison, while one is shown.
     public struct ComparisonSide {
         public let rows: [FileComparison.Row]
@@ -203,7 +213,13 @@ public final class TextPreviewView: NSView {
         languagePopup.action = #selector(languageChanged(_:))
         languagePopup.toolTip = NSLocalizedString("Language for syntax colors", comment: "Text viewer tooltip")
         languagePopup.isHidden = true
-        let header = NSStackView(views: [pathLabel, NSView(), languagePopup, wrapButton, modeControl, backButton, editButton, reloadButton, extraButtons])
+        configureIconButton(treemapUpButton, symbol: "arrow.up.left.and.arrow.down.right",
+                            label: NSLocalizedString("Zoom Out", comment: "Treemap button"),
+                            tip: NSLocalizedString("Show the enclosing folder in the treemap again", comment: "Treemap tooltip"))
+        treemapUpButton.target = self
+        treemapUpButton.action = #selector(treemapUpPressed(_:))
+        treemapUpButton.isHidden = true
+        let header = NSStackView(views: [pathLabel, NSView(), languagePopup, wrapButton, modeControl, backButton, treemapUpButton, editButton, reloadButton, extraButtons])
         header.orientation = .horizontal
         header.spacing = 10
         header.translatesAutoresizingMaskIntoConstraints = false
@@ -307,6 +323,39 @@ public final class TextPreviewView: NSView {
         modelView.isHidden = true
         modelView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(modelView)
+
+        treemap.isHidden = true
+        treemap.translatesAutoresizingMaskIntoConstraints = false
+        treemap.onHover = { [weak self] node in self?.showTreemapStatus(hovering: node) }
+        treemap.onZoom = { [weak self] node in
+            guard let self else { return }
+            self.treemapUpButton.isHidden = !self.treemap.canZoomOut
+            self.pathLabel.stringValue = node.name
+            self.showTreemapStatus(hovering: nil)
+        }
+        addSubview(treemap)
+        treemapButton.title = NSLocalizedString("Show Treemap", comment: "Preview button: folder sizes as a map")
+        treemapButton.bezelStyle = .rounded
+        treemapButton.target = self
+        treemapButton.action = #selector(treemapPressed(_:))
+        treemapButton.toolTip = NSLocalizedString("Scans the folder and everything in it, then shows which files and folders take the most space. Large folders can take a while.", comment: "Preview tooltip")
+        let promptLabel = NSTextField(labelWithString: NSLocalizedString("See how this folder's space is used.", comment: "Preview text for a folder"))
+        promptLabel.textColor = .secondaryLabelColor
+        treemapPrompt.orientation = .vertical
+        treemapPrompt.spacing = 8
+        treemapPrompt.addArrangedSubview(promptLabel)
+        treemapPrompt.addArrangedSubview(treemapButton)
+        treemapPrompt.isHidden = true
+        treemapPrompt.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(treemapPrompt)
+        constraints += [
+            treemap.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
+            treemap.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            treemap.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            treemap.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: isCompact ? -3 : -6),
+            treemapPrompt.centerXAnchor.constraint(equalTo: treemap.centerXAnchor),
+            treemapPrompt.centerYAnchor.constraint(equalTo: treemap.centerYAnchor)
+        ]
         constraints += [
             modelView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
             modelView.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -376,6 +425,10 @@ public final class TextPreviewView: NSView {
     private func load() {
         guard let url else { return }
         hideImage()
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            loadFolder(url)
+            return
+        }
         // Text files, SVG included, can be opened in the editor from here.
         editButton.isHidden = true
         if url.pathExtension.lowercased() == "svg" {
@@ -473,6 +526,7 @@ public final class TextPreviewView: NSView {
     }
 
     private func hideImage() {
+        hideTreemap()
         languagePopup.isHidden = true
         highlightGeneration += 1
         playerView.player?.pause()
@@ -489,6 +543,105 @@ public final class TextPreviewView: NSView {
         imageView.image = nil
         modelView.isHidden = true
         modelView.scene = nil
+    }
+
+    // MARK: - Treemap
+
+    private func hideTreemap() {
+        treemapCancel?.cancel()
+        treemapCancel = nil
+        treemapScanning = nil
+        treemap.isHidden = true
+        treemapPrompt.isHidden = true
+        treemapUpButton.isHidden = true
+    }
+
+    private func loadFolder(_ url: URL) {
+        loadedFile = nil
+        modeControl.isHidden = true
+        wrapButton.isHidden = true
+        plainScroll.isHidden = true
+        richScroll.isHidden = true
+        if let tree = Self.treemapCache[url] {
+            showTreemap(tree)
+            return
+        }
+        treemap.clear()
+        treemap.isHidden = false
+        treemapPrompt.isHidden = false
+        treemapButton.isEnabled = true
+        treemapButton.title = NSLocalizedString("Show Treemap", comment: "Preview button: folder sizes as a map")
+        statusLabel.stringValue = NSLocalizedString("Folder", comment: "File kind")
+    }
+
+    /// Scans the shown folder and draws its treemap (the button, or Show
+    /// Treemap in the context menu).
+    public func startTreemap() {
+        guard let url, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return }
+        if let tree = Self.treemapCache[url] {
+            showTreemap(tree)
+            return
+        }
+        guard treemapScanning != url else { return }
+        treemapCancel?.cancel()
+        let cancel = FolderSizer.CancelFlag()
+        treemapCancel = cancel
+        treemapScanning = url
+        treemapPrompt.isHidden = false
+        treemapButton.isEnabled = false
+        treemapButton.title = NSLocalizedString("Scanning…", comment: "Treemap button while scanning")
+        statusLabel.stringValue = NSLocalizedString("Scanning…", comment: "Treemap button while scanning")
+        Task { [weak self] in
+            let tree = await Task.detached(priority: .userInitiated) {
+                SizeTree.scan(url, cancel: cancel) { progress in
+                    Task { @MainActor in
+                        guard let self, self.treemapScanning == url else { return }
+                        self.statusLabel.stringValue = String(
+                            format: NSLocalizedString("Scanning… %@ items, %@", comment: "Treemap scan progress"),
+                            NumberFormatter.localizedString(from: NSNumber(value: progress.items), number: .decimal),
+                            TreemapView.size(progress.bytes)
+                        )
+                    }
+                }
+            }.value
+            guard let self, self.url == url, self.treemapScanning == url, let tree else { return }
+            self.treemapScanning = nil
+            self.treemapCancel = nil
+            Self.treemapCache[url] = tree
+            self.showTreemap(tree)
+        }
+    }
+
+    private func showTreemap(_ tree: SizeTree) {
+        treemapPrompt.isHidden = true
+        treemap.isHidden = false
+        treemap.show(tree)
+        treemapUpButton.isHidden = true
+        showTreemapStatus(hovering: nil)
+    }
+
+    private func showTreemapStatus(hovering node: SizeTree?) {
+        guard let shown = treemap.current else { return }
+        if let node {
+            let share = shown.size > 0 ? Double(node.size) / Double(shown.size) : 0
+            statusLabel.stringValue = "\(node.name) · \(TreemapView.size(node.size)) · "
+                + String(format: NSLocalizedString("%.1f %% of “%@”", comment: "Treemap status: share of the shown folder"), share * 100, shown.name)
+        } else {
+            statusLabel.stringValue = String(
+                format: NSLocalizedString("%@ · %@ files · %@ folders · double-click a folder to zoom in", comment: "Treemap status"),
+                TreemapView.size(shown.size),
+                NumberFormatter.localizedString(from: NSNumber(value: shown.fileCount), number: .decimal),
+                NumberFormatter.localizedString(from: NSNumber(value: shown.folderCount), number: .decimal)
+            )
+        }
+    }
+
+    @objc private func treemapPressed(_ sender: Any?) {
+        startTreemap()
+    }
+
+    @objc private func treemapUpPressed(_ sender: Any?) {
+        treemap.zoomOut()
     }
 
     // MARK: - Formatted text, tables and PDF
@@ -991,6 +1144,13 @@ public final class TextPreviewView: NSView {
     }
 
     @objc private func reloadPressed(_ sender: Any?) {
+        if let url, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+            // Reload scans the folder again.
+            Self.treemapCache[url] = nil
+            load()
+            startTreemap()
+            return
+        }
         if comparison != nil {
             onReloadComparison?()
         } else {

@@ -1,0 +1,208 @@
+import AppKit
+import HippoCore
+
+/// Draws a `SizeTree` as a treemap: every file and folder is a rectangle
+/// whose area is its share of the space. Folders frame their contents under
+/// a title strip. Hover names an item, a double-click on a folder zooms in.
+@MainActor
+final class TreemapView: NSView {
+    private struct Tile {
+        let rect: CGRect
+        let node: SizeTree
+        let depth: Int
+        let hue: CGFloat
+    }
+
+    /// The scanned folder, and the one zoomed into.
+    private(set) var root: SizeTree?
+    private(set) var current: SizeTree?
+    private var zoomPath: [SizeTree] = []
+    private var tiles: [Tile] = []
+    private var laidOutSize: CGSize = .zero
+    private var hovered: Tile?
+
+    /// The item under the mouse (nil when it leaves).
+    var onHover: ((SizeTree?) -> Void)?
+    /// The shown folder changed (zoom in or out).
+    var onZoom: ((SizeTree) -> Void)?
+
+    override var isFlipped: Bool { true }
+
+    func show(_ tree: SizeTree) {
+        root = tree
+        current = tree
+        zoomPath = [tree]
+        relayout()
+    }
+
+    /// Nothing scanned yet: an empty area.
+    func clear() {
+        root = nil
+        current = nil
+        zoomPath = []
+        relayout()
+    }
+
+    var canZoomOut: Bool { zoomPath.count > 1 }
+
+    func zoomOut() {
+        guard zoomPath.count > 1 else { return }
+        zoomPath.removeLast()
+        current = zoomPath.last
+        relayout()
+        if let current { onZoom?(current) }
+    }
+
+    private func zoom(into node: SizeTree) {
+        guard node.isDirectory, !node.children.isEmpty, node !== current else { return }
+        // Keep the way back: every folder between the shown one and the target.
+        var chain: [SizeTree] = []
+        func find(_ from: SizeTree) -> Bool {
+            if from === node { return true }
+            for child in from.children where child.isDirectory {
+                chain.append(child)
+                if find(child) { return true }
+                chain.removeLast()
+            }
+            return false
+        }
+        if let current, find(current) { zoomPath += chain } else { zoomPath.append(node) }
+        current = node
+        relayout()
+        onZoom?(node)
+    }
+
+    // MARK: Layout
+
+    override func layout() {
+        super.layout()
+        if bounds.size != laidOutSize { relayout() }
+    }
+
+    private func relayout() {
+        laidOutSize = bounds.size
+        tiles = []
+        hovered = nil
+        if let current { add(current.children, in: bounds.insetBy(dx: 1, dy: 1), depth: 0, hue: nil) }
+        needsDisplay = true
+    }
+
+    private func add(_ nodes: [SizeTree], in rect: CGRect, depth: Int, hue: CGFloat?) {
+        guard rect.width >= 3, rect.height >= 3 else { return }
+        let rects = TreemapLayout.rects(for: nodes.map { Double($0.size) }, in: rect)
+        for (index, (node, frame)) in zip(nodes, rects).enumerated() {
+            guard frame.width >= 1, frame.height >= 1 else { continue }
+            // Each top-level entry gets its own hue; everything inside shares it.
+            // Each top-level entry gets its own hue; inside, siblings drift a
+            // little from their folder's hue so neighbours stay apart.
+            let tileHue = hue.map { ($0 + CGFloat(index % 6) * 0.035).truncatingRemainder(dividingBy: 1) }
+                ?? (CGFloat(index) * 0.618_034).truncatingRemainder(dividingBy: 1)
+            tiles.append(Tile(rect: frame, node: node, depth: depth, hue: tileHue))
+            if node.isDirectory, !node.children.isEmpty, depth < 5 {
+                let header: CGFloat = frame.height >= 34 && frame.width >= 40 ? 15 : 0
+                let inner = CGRect(x: frame.minX + 2, y: frame.minY + header + 1,
+                                   width: frame.width - 4, height: frame.height - header - 3)
+                add(node.children, in: inner, depth: depth + 1, hue: tileHue)
+            }
+        }
+    }
+
+    // MARK: Drawing
+
+    private func color(for tile: Tile) -> NSColor {
+        if tile.node.isMerged { return NSColor(white: 0.55, alpha: 1) }
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let base: CGFloat = dark ? 0.62 : 0.88
+        let brightness = max(base - CGFloat(tile.depth) * 0.07, 0.25)
+        let saturation: CGFloat = tile.node.isDirectory ? 0.40 : 0.55
+        return NSColor(hue: tile.hue, saturation: saturation, brightness: brightness, alpha: 1)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.textBackgroundColor.setFill()
+        bounds.fill()
+        let border = NSColor.black.withAlphaComponent(0.35)
+        for tile in tiles where tile.rect.intersects(dirtyRect) {
+            color(for: tile).setFill()
+            tile.rect.fill()
+            border.setStroke()
+            let outline = NSBezierPath(rect: tile.rect.insetBy(dx: 0.25, dy: 0.25))
+            outline.lineWidth = 0.5
+            outline.stroke()
+            drawLabel(for: tile)
+        }
+        if let hovered {
+            NSColor.white.setStroke()
+            let path = NSBezierPath(rect: hovered.rect.insetBy(dx: 1, dy: 1))
+            path.lineWidth = 2
+            path.stroke()
+        }
+    }
+
+    private func drawLabel(for tile: Tile) {
+        let rect = tile.rect
+        guard rect.width >= 40 else { return }
+        let folderWithStrip = tile.node.isDirectory && !tile.node.children.isEmpty
+        if folderWithStrip {
+            guard rect.height >= 34 else { return }
+            draw("\(tile.node.name)  \(Self.size(tile.node.size))",
+                 in: CGRect(x: rect.minX + 4, y: rect.minY + 1, width: rect.width - 8, height: 14), bold: true)
+        } else if rect.height >= 16 {
+            draw(tile.node.name, in: CGRect(x: rect.minX + 4, y: rect.minY + 2, width: rect.width - 8, height: 14), bold: false)
+            if rect.height >= 30 {
+                draw(Self.size(tile.node.size), in: CGRect(x: rect.minX + 4, y: rect.minY + 15, width: rect.width - 8, height: 14), bold: false)
+            }
+        }
+    }
+
+    private func draw(_ text: String, in rect: CGRect, bold: Bool) {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingMiddle
+        (text as NSString).draw(in: rect, withAttributes: [
+            .font: NSFont.systemFont(ofSize: 10, weight: bold ? .semibold : .regular),
+            .foregroundColor: NSColor.black.withAlphaComponent(0.85),
+            .paragraphStyle: style
+        ])
+    }
+
+    static func size(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    // MARK: Mouse
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    /// The deepest tile under a point.
+    private func tile(at point: CGPoint) -> Tile? {
+        tiles.last { $0.rect.contains(point) }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let found = tile(at: convert(event.locationInWindow, from: nil))
+        guard found?.node !== hovered?.node else { return }
+        if let old = hovered { setNeedsDisplay(old.rect.insetBy(dx: -2, dy: -2)) }
+        hovered = found
+        if let found { setNeedsDisplay(found.rect.insetBy(dx: -2, dy: -2)) }
+        onHover?(found?.node)
+        toolTip = found.map { "\($0.node.isMerged ? $0.node.name : $0.node.url.path)\n\(Self.size($0.node.size))" }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if let old = hovered { setNeedsDisplay(old.rect.insetBy(dx: -2, dy: -2)) }
+        hovered = nil
+        onHover?(nil)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard event.clickCount == 2 else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        // A double-click zooms one level in: into the outermost folder under the mouse.
+        let candidates = tiles.filter { $0.rect.contains(point) && $0.node.isDirectory && !$0.node.children.isEmpty }
+        if let target = candidates.first { zoom(into: target.node) }
+    }
+}

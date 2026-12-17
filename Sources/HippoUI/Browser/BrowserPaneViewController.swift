@@ -547,6 +547,7 @@ public final class BrowserPaneViewController: NSViewController {
         menu.addItem(openWithItem)
         menu.addItem(withTitle: NSLocalizedString("Edit", comment: "Context menu item: open in external editor"), action: #selector(editSelectionAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Open in Other Pane", comment: "Context menu item"), action: #selector(openInOtherPane), keyEquivalent: "")
+        menu.addItem(withTitle: NSLocalizedString("Show Treemap", comment: "Context menu item: folder sizes as a map"), action: #selector(showTreemapAction), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("Quick Look", comment: "Context menu item"), action: #selector(quickLookAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Get Info", comment: "Context menu item"), action: #selector(getInfoAction), keyEquivalent: "")
@@ -1760,6 +1761,12 @@ public final class BrowserPaneViewController: NSViewController {
             guard response == .OK, let application = panel.url else { return }
             OpenWithMenu.open(url, with: application)
         }
+    }
+
+    /// Shows how the selected folder's space is used, in the preview area.
+    @objc func showTreemapAction() {
+        guard !model.isRemote, !model.isArchive, let item = focusedItem, item.isDirectory else { NSSound.beep(); return }
+        NotificationCenter.default.post(name: .hippoShowTreemap, object: self, userInfo: ["url": item.url])
     }
 
     @objc func openInOtherPane() {
@@ -3814,6 +3821,9 @@ extension BrowserPaneViewController: NSMenuItemValidation {
         if menuItem.action == #selector(removeCloudDownloadAction) {
             return canRemoveCloudDownload
         }
+        if menuItem.action == #selector(showTreemapAction) {
+            return !model.isRemote && !model.isArchive && selectedItems.count == 1 && selectedItems[0].isDirectory
+        }
         if menuItem.action == #selector(copyPathAction) {
             return !model.isArchive && !selectedItems.isEmpty
         }
@@ -3872,6 +3882,8 @@ public extension Notification.Name {
     /// The sidebar options in Settings changed (for example the Trash entry).
     static let hippoSidebarOptionsDidChange = Notification.Name("hippoSidebarOptionsDidChange")
     static let hippoOpenInOtherPane = Notification.Name("HippoOpenInOtherPane")
+    /// Shows the treemap of the folder in `userInfo["url"]`; object is the pane.
+    static let hippoShowTreemap = Notification.Name("hippoShowTreemap")
     /// Requests the Get Info panel for the URLs in `userInfo["urls"]`.
     static let hippoGetInfo = Notification.Name("hippoGetInfo")
     /// Opens the advanced search window; `userInfo` carries the root folder,

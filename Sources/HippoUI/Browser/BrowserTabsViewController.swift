@@ -93,6 +93,17 @@ public final class BrowserTabsViewController: NSViewController {
             }
         }
         tabBar.onMoveTab = { [weak self] from, to in self?.moveTab(from: from, to: to) }
+        NotificationCenter.default.addObserver(forName: .hippoShowTreemap, object: nil, queue: .main) { [weak self] note in
+            let url = note.userInfo?["url"] as? URL
+            let sender = (note.object as AnyObject?).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated {
+                guard let self, let url, self.panes.contains(where: { ObjectIdentifier($0) == sender }) else { return }
+                if self.preview.comparison != nil { self.preview.onExitComparison?() }
+                if !self.isPreviewVisible { self.setPreviewVisible(true) }
+                if self.preview.url != url { self.preview.show(url) }
+                self.preview.startTreemap()
+            }
+        }
         // Files dropped on a tab go into that tab's folder, as Finder's tabs do.
         tabBar.onFileDragOperation = { [weak self] info, index in
             guard let self, self.panes.indices.contains(index), self.panes[index].acceptsFileDrops else { return [] }
@@ -621,7 +632,10 @@ public final class BrowserTabsViewController: NSViewController {
     private var previewTarget: URL? {
         let pane = activePane
         guard !pane.model.isRemote, !pane.model.isArchive else { return nil }
-        let files = pane.selectedItems.filter { !$0.isDirectory }
+        let selected = pane.selectedItems
+        // One folder: its treemap (scanned on request); otherwise one file.
+        if selected.count == 1, selected[0].isDirectory { return selected[0].url }
+        let files = selected.filter { !$0.isDirectory }
         return files.count == 1 ? files[0].url : nil
     }
 

@@ -1,3 +1,4 @@
+import CoreGraphics
 import ModelIO
 import Foundation
 import HippoCore
@@ -2152,6 +2153,39 @@ do {
     let listed = try? await LocalFileProvider().list(folder, options: ListOptions())
     check(listed?.first?.added != nil, "local files carry their Date Added")
     try? FileManager.default.removeItem(at: folder)
+}
+
+// MARK: - Treemap
+
+do {
+    let bounds = CGRect(x: 0, y: 0, width: 300, height: 200)
+    let values: [Double] = [600, 300, 100, 0]
+    let rects = TreemapLayout.rects(for: values, in: bounds)
+    let area = { (r: CGRect) in Double(r.width * r.height) }
+    check(abs(area(rects[0]) - 36_000) < 1 && abs(area(rects[1]) - 18_000) < 1 && abs(area(rects[2]) - 6_000) < 1,
+          "treemap areas follow the sizes")
+    check(rects[3] == .zero && rects.prefix(3).allSatisfy { bounds.insetBy(dx: -0.01, dy: -0.01).contains($0) },
+          "treemap rectangles stay inside, an empty entry gets none")
+    var overlaps = false
+    for i in 0..<3 { for j in (i + 1)..<3 where rects[i].insetBy(dx: 0.01, dy: 0.01).intersects(rects[j].insetBy(dx: 0.01, dy: 0.01)) { overlaps = true } }
+    check(!overlaps, "treemap rectangles do not overlap")
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("hippo-treemap-\(UUID().uuidString)")
+    let fm = FileManager.default
+    try? fm.createDirectory(at: root.appendingPathComponent("big/inner"), withIntermediateDirectories: true)
+    fm.createFile(atPath: root.appendingPathComponent("big/inner/a.bin").path, contents: Data(count: 400_000))
+    fm.createFile(atPath: root.appendingPathComponent("big/b.bin").path, contents: Data(count: 100_000))
+    fm.createFile(atPath: root.appendingPathComponent("small.txt").path, contents: Data(count: 10_000))
+    try? fm.createSymbolicLink(at: root.appendingPathComponent("link"), withDestinationURL: root.appendingPathComponent("big"))
+    let tree = SizeTree.scan(root)
+    check(tree?.children.first?.name == "big" && tree?.children.count == 2, "treemap scan sorts largest first and skips symbolic links")
+    check(tree?.fileCount == 3 && tree?.folderCount == 2, "treemap scan counts files and folders")
+    let bigSize = tree?.children.first?.size ?? 0
+    check(bigSize >= 500_000 && (tree?.size ?? 0) >= bigSize, "treemap folder sizes add up their contents")
+    let cancelled = FolderSizer.CancelFlag()
+    cancelled.cancel()
+    check(SizeTree.scan(root, cancel: cancelled) == nil, "a cancelled treemap scan returns nothing")
+    try? fm.removeItem(at: root)
 }
 
 // MARK: - Summary

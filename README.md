@@ -59,6 +59,10 @@ files in a folder, and feels at home on macOS.
   that direction, and Go › Recent Folders lists the last 20 folders you
   opened, across tabs and launches.
 - Select by Pattern (+) and Deselect by Pattern (−): `*.jpg; IMG_2024*`.
+- **Treemap.** Select a folder and click Show Treemap in the preview (or
+  right-click › Show Treemap): every file and folder becomes a rectangle sized
+  by the space it takes. Hover for name, size and share, double-click a folder
+  to zoom in. The folder is only scanned on request, then kept until Reload.
 - List view with sortable columns (name, size, kind, date modified). Right-click
   a column header to show more (date created, date added, tags, permissions)
   or to reset the columns, folders first,
@@ -288,7 +292,7 @@ After changing the logo, run `./Scripts/make-icon.sh`.
 swift run -c release HippoSelfTest
 ```
 
-A dependency-free runner with 476 checks, from sorting and transfers to
+A dependency-free runner with 483 checks, from sorting and transfers to
 archives, folder sync, Finder tags and the drag-and-drop rules.
 
 ## Keyboard shortcuts

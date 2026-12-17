@@ -904,3 +904,13 @@
 "Date Added" = "Hinzugefügt am";
 "Reset Columns" = "Spalten zurücksetzen";
 "Shows Name, Size, Kind and Date Modified again, in their original order and widths" = "Zeigt wieder Name, Größe, Art und Änderungsdatum, in der ursprünglichen Reihenfolge und Breite";
+"Show Treemap" = "Treemap zeigen";
+"Zoom Out" = "Herauszoomen";
+"Show the enclosing folder in the treemap again" = "Den übergeordneten Ordner wieder in der Treemap zeigen";
+"Scans the folder and everything in it, then shows which files and folders take the most space. Large folders can take a while." = "Durchsucht den Ordner mit allem darin und zeigt dann, welche Dateien und Ordner am meisten Platz belegen. Große Ordner können eine Weile dauern.";
+"See how this folder's space is used." = "Sieh dir an, wie der Platz in diesem Ordner belegt ist.";
+"Scanning…" = "Wird durchsucht …";
+"Scanning… %@ items, %@" = "Wird durchsucht … %@ Objekte, %@";
+"%.1f %% of “%@”" = "%.1f %% von „%@“";
+"%@ · %@ files · %@ folders · double-click a folder to zoom in" = "%@ · %@ Dateien · %@ Ordner · Doppelklick auf einen Ordner zoomt hinein";
+"%d smaller items" = "%d kleinere Objekte";
