@@ -73,21 +73,24 @@ public struct ArchiveCreator: Sendable {
         process.currentDirectoryURL = parent
         // -r recurse into folders, -q quiet, -y store symbolic links as links,
         // -X drop extra file attributes (no __MACOSX noise).
-        process.arguments = ["-r", "-q", "-y", "-X", destination.path] + arguments
+        // "--" ends the options: a file called "-m" must stay a file name
+        // (zip's -m would delete the originals after packing them).
+        process.arguments = ["-r", "-q", "-y", "-X", destination.path, "--"] + arguments
 
         let errorPipe = Pipe()
         process.standardError = errorPipe
-        process.standardOutput = Pipe()
+        process.standardOutput = FileHandle.nullDevice
 
         do {
             try process.run()
         } catch {
             throw CreateError.toolFailed(error.localizedDescription)
         }
+        // Read before waiting: a full pipe would stall zip for good.
+        let data = errorPipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
 
         guard process.terminationStatus == 0 else {
-            let data = errorPipe.fileHandleForReading.readDataToEndOfFile()
             let message = String(decoding: data, as: UTF8.self)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             try? FileManager.default.removeItem(at: destination)

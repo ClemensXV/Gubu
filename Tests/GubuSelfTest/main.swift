@@ -347,6 +347,16 @@ do {
 
     let nextDestination = ArchiveCreator.destination(for: [single, folder], in: root)
     check(nextDestination.lastPathComponent == "Archive copy.zip", "zip naming avoids overwriting an archive")
+
+    // A file whose name looks like a zip option ("-m" would delete the
+    // originals after packing) is packed as a file and nothing is removed.
+    let dashed = root.appendingPathComponent("-m")
+    try Data("dash".utf8).write(to: dashed)
+    let dashZip = root.appendingPathComponent("dash.zip")
+    _ = try await ArchiveCreator().createArchive(containing: [dashed, single], to: dashZip)
+    check(FileManager.default.fileExists(atPath: single.path) && FileManager.default.fileExists(atPath: dashed.path), "zip never removes the originals, whatever they are called")
+    let dashListing = try zipListing(dashZip).split(separator: "\n")
+    check(dashListing.contains("-m"), "a file called -m is packed as a file")
 } catch {
     failures += 1
     print("FAIL search/archives: \(error)")

@@ -114,7 +114,7 @@ public extension TransferProgress {
     /// The pieces of the detail text, each on its own so a view can give
     /// every piece a steady column. Sizes keep their trailing zeros
     /// ("1.50 GB"), so a number does not change width as it counts.
-    public struct DetailParts: Sendable {
+    struct DetailParts: Sendable {
         public var items: String?
         public var bytes: String?
         public var speed: String?
@@ -122,7 +122,7 @@ public extension TransferProgress {
         public var all: [String] { [items, bytes, speed, timeLeft].compactMap { $0 } }
     }
 
-    public func detailParts(bytesPerSecond: Double?, secondsLeft: Double?) -> DetailParts {
+    func detailParts(bytesPerSecond: Double?, secondsLeft: Double?) -> DetailParts {
         var parts = DetailParts()
         if itemCount > 1 {
             parts.items = String(format: NSLocalizedString("%1$ld of %2$ld items", comment: "Transfer detail; done and total item count"), min(itemsCompleted + 1, itemCount), itemCount)
