@@ -919,3 +919,5 @@
 "Counting everything in this folder" = "Alles in diesem Ordner wird gezählt";
 "Click to see how this folder's space is used" = "Klicken, um zu sehen, wie der Platz in diesem Ordner belegt ist";
 "%@ · %@ files · %@ folders · click shows it in the other pane, double-click zooms in" = "%@ · %@ Dateien · %@ Ordner · Klick zeigt es im anderen Pane, Doppelklick zoomt hinein";
+"Include Spotlight" = "Spotlight einbeziehen";
+"Also ask Spotlight for the text, so PDFs, Word, Pages and other indexed documents are found too. Only works where Spotlight indexes, usually not on network or SFTP drives." = "Fragt zusätzlich Spotlight nach dem Text, damit auch PDFs, Word-, Pages- und andere indizierte Dokumente gefunden werden. Funktioniert nur, wo Spotlight indiziert, meist nicht auf Netzlaufwerken oder SFTP.";

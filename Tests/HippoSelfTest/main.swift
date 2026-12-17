@@ -386,6 +386,15 @@ do {
     outcome = await collectSearch(criteria)
     check(outcome.items.contains { $0.name == ".hidden.txt" }, "content search can include hidden files")
 
+    // With Spotlight included, Hippo's own reading still finds text files
+    // that are not indexed yet.
+    criteria = SearchCriteria(root: root, contentContains: "needle", recursive: true, useSpotlight: true)
+    outcome = await collectSearch(criteria)
+    check(Set(outcome.items.map(\.url.lastPathComponent)) == ["alpha.txt", "gamma.txt"], "Spotlight search still reads text files itself")
+    check(SearchEngine.spotlightQuery(for: "two  words") == #"kMDItemTextContent == "two*"cdw && kMDItemTextContent == "words*"cdw"#, "Spotlight query needs every word")
+    check(SearchEngine.spotlightQuery(for: #"a"b*"#) == #"kMDItemTextContent == "a\"b\**"cdw"#, "Spotlight query escapes quotes and wildcards")
+    check(SearchEngine.spotlightQuery(for: "   ").isEmpty, "Spotlight query is empty for blank text")
+
     // Single-level content search must not descend.
     criteria = SearchCriteria(root: root, contentContains: "needle", recursive: false)
     outcome = await collectSearch(criteria)

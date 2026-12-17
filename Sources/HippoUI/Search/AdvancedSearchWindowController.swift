@@ -23,6 +23,12 @@ public final class AdvancedSearchWindowController: NSWindowController {
         target: nil,
         action: nil
     )
+    private let spotlightButton = NSButton(
+        checkboxWithTitle: NSLocalizedString("Include Spotlight", comment: "Advanced search checkbox"),
+        target: nil,
+        action: nil
+    )
+    private static let spotlightKey = "Hippo.searchUsesSpotlight"
     private let hiddenButton = NSButton(
         checkboxWithTitle: NSLocalizedString("Include hidden", comment: "Advanced search checkbox"),
         target: nil,
@@ -97,6 +103,10 @@ public final class AdvancedSearchWindowController: NSWindowController {
         window?.makeFirstResponder(focusContent ? contentField : nameField)
     }
 
+    @objc private func spotlightToggled(_ sender: NSButton) {
+        UserDefaults.standard.set(sender.state == .on, forKey: Self.spotlightKey)
+    }
+
     // MARK: - Layout
 
     private func configureContent() {
@@ -129,6 +139,13 @@ public final class AdvancedSearchWindowController: NSWindowController {
         contentField.placeholderString = NSLocalizedString("Text inside files (optional)", comment: "Advanced search placeholder")
         contentField.toolTip = NSLocalizedString("Find files that contain this text", comment: "Tooltip")
         contentField.widthAnchor.constraint(equalToConstant: 420).isActive = true
+        spotlightButton.state = UserDefaults.standard.bool(forKey: Self.spotlightKey) ? .on : .off
+        spotlightButton.target = self
+        spotlightButton.action = #selector(spotlightToggled(_:))
+        spotlightButton.toolTip = NSLocalizedString("Also ask Spotlight for the text, so PDFs, Word, Pages and other indexed documents are found too. Only works where Spotlight indexes, usually not on network or SFTP drives.", comment: "Tooltip")
+        let contentRow = NSStackView(views: [contentField, spotlightButton])
+        contentRow.orientation = .horizontal
+        contentRow.spacing = 8
 
         extensionField.placeholderString = NSLocalizedString("pdf, txt", comment: "Advanced search placeholder for file extensions")
         extensionField.toolTip = NSLocalizedString("Limit results to these file extensions, separated by commas or spaces", comment: "Tooltip")
@@ -157,7 +174,7 @@ public final class AdvancedSearchWindowController: NSWindowController {
         let grid = NSGridView(views: [])
         grid.addRow(with: [label(NSLocalizedString("Search in:", comment: "Advanced search label")), scopeRow])
         grid.addRow(with: [label(NSLocalizedString("Name contains:", comment: "Advanced search label")), nameField])
-        grid.addRow(with: [label(NSLocalizedString("Text in contents:", comment: "Advanced search label")), contentField])
+        grid.addRow(with: [label(NSLocalizedString("Text in contents:", comment: "Advanced search label")), contentRow])
         grid.addRow(with: [label(NSLocalizedString("Extensions:", comment: "Advanced search label")), optionsRow])
         grid.columnSpacing = 10
         grid.rowSpacing = 8
@@ -429,7 +446,8 @@ public final class AdvancedSearchWindowController: NSWindowController {
             itemType: type,
             extensions: extensionField.stringValue
                 .split(whereSeparator: { $0 == "," || $0 == " " })
-                .map(String.init)
+                .map(String.init),
+            useSpotlight: spotlightButton.state == .on && scope.isFileURL
         )
 
         let token = CancellationToken()

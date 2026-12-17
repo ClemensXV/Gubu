@@ -1,4 +1,5 @@
 import Foundation
+import CoreServices
 
 /// What to look for and where.
 public struct SearchCriteria: Sendable, Equatable {
@@ -28,6 +29,9 @@ public struct SearchCriteria: Sendable, Equatable {
     public var extensions: [String]
     /// Safety valve for accidental "search everything" runs.
     public var maxResults: Int
+    /// Also asks Spotlight for the text, so indexed PDFs, Office files and
+    /// the like are found too. Hippo's own reading of text files still runs.
+    public var useSpotlight: Bool
 
     public init(
         root: URL,
@@ -37,8 +41,10 @@ public struct SearchCriteria: Sendable, Equatable {
         includeHidden: Bool = false,
         itemType: ItemType = .all,
         extensions: [String] = [],
-        maxResults: Int = 20_000
+        maxResults: Int = 20_000,
+        useSpotlight: Bool = false
     ) {
+        self.useSpotlight = useSpotlight
         self.root = root
         self.nameContains = nameContains
         self.contentContains = contentContains
@@ -145,6 +151,11 @@ public struct SearchEngine: Sendable {
         let content = criteria.trimmedContent
         let extensions = criteria.normalizedExtensions
         let provider = LocalFileProvider()
+        // Files Spotlight says contain the text, by resolved path.
+        let spotlightHits: Set<String> = {
+            guard criteria.useSpotlight, let content else { return [] }
+            return spotlightMatches(content, in: criteria.root)
+        }()
 
         func finish(cancelled: Bool) {
             if !batch.isEmpty {
@@ -200,6 +211,9 @@ public struct SearchEngine: Sendable {
                     size: values.fileSize,
                     maxBytes: maxContentBytes
                 )
+                if !contentMatches, !spotlightHits.isEmpty {
+                    contentMatches = spotlightHits.contains(url.resolvingSymlinksInPath().path)
+                }
             }
 
             if typeMatches, extensionMatches, nameMatches, contentMatches,
@@ -272,6 +286,44 @@ public struct SearchEngine: Sendable {
     }
 
     // MARK: - Content
+
+    /// Spotlight query for the text: every word must occur (word starts,
+    /// any case or accent), as in Finder. Returns resolved file paths.
+    public static func spotlightMatches(_ text: String, in root: URL) -> Set<String> {
+        let query = spotlightQuery(for: text)
+        guard !query.isEmpty,
+              let mdQuery = MDQueryCreate(kCFAllocatorDefault, query as CFString, nil, nil)
+        else { return [] }
+        let scope = [root.resolvingSymlinksInPath().path] as CFArray
+        MDQuerySetSearchScope(mdQuery, scope, 0)
+        guard MDQueryExecute(mdQuery, CFOptionFlags(kMDQuerySynchronous.rawValue)) else { return [] }
+        var paths = Set<String>()
+        for index in 0..<MDQueryGetResultCount(mdQuery) {
+            guard let raw = MDQueryGetResultAtIndex(mdQuery, index) else { continue }
+            let item = Unmanaged<MDItem>.fromOpaque(raw).takeUnretainedValue()
+            if let path = MDItemCopyAttribute(item, kMDItemPath) as? String {
+                paths.insert(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
+            }
+        }
+        return paths
+    }
+
+    /// `kMDItemTextContent == "word*"cdw && …` with quotes, backslashes and
+    /// wildcards escaped.
+    public static func spotlightQuery(for text: String) -> String {
+        text.split(whereSeparator: { $0.isWhitespace })
+            .map { word -> String in
+                var escaped = ""
+                for character in word {
+                    if character == "\\" || character == "\"" || character == "*" || character == "?" {
+                        escaped.append("\\")
+                    }
+                    escaped.append(character)
+                }
+                return "kMDItemTextContent == \"\(escaped)*\"cdw"
+            }
+            .joined(separator: " && ")
+    }
 
     private static func fileContains(
         _ needle: String,
