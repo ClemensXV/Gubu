@@ -3152,6 +3152,20 @@ private final class ActivatingTableView: NSTableView {
         trackSelectionFrame(from: point, mouseDown: event, flags: flags)
     }
 
+    /// As in Finder: a right-click on a row outside the selection selects
+    /// that row first, so the menu acts on what was clicked; inside the
+    /// selection it acts on all of it; on empty space nothing stays selected.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        onActivate?()
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        if row < 0 {
+            deselectAll(nil)
+        } else if !selectedRowIndexes.contains(row), delegate?.tableView?(self, shouldSelectRow: row) != false {
+            selectRowIndexes([row], byExtendingSelection: false)
+        }
+        return super.menu(for: event)
+    }
+
     /// The point is on a file's icon or the text of its name (or on a
     /// group header), where a press keeps its usual meaning.
     private func isOnItem(_ point: NSPoint) -> Bool {
@@ -3348,6 +3362,22 @@ private final class BrowserCollectionView: NSCollectionView {
     override func mouseDown(with event: NSEvent) {
         onActivate?()
         super.mouseDown(with: event)
+    }
+
+    /// As in the list: a right-click on a tile outside the selection selects
+    /// it first; on empty space nothing stays selected.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        onActivate?()
+        let clicked = indexPathForItem(at: convert(event.locationInWindow, from: nil))
+        if clicked == nil || !selectionIndexPaths.contains(clicked!) {
+            let old = selectionIndexPaths
+            let new: Set<IndexPath> = clicked.map { [$0] } ?? []
+            selectionIndexPaths = new
+            // Setting the selection in code does not tell the delegate.
+            if !old.isEmpty { delegate?.collectionView?(self, didDeselectItemsAt: old) }
+            if !new.isEmpty { delegate?.collectionView?(self, didSelectItemsAt: new) }
+        }
+        return super.menu(for: event)
     }
 
     override func keyDown(with event: NSEvent) {
