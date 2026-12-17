@@ -128,7 +128,12 @@ final class TabItemView: NSView, NSDraggingSource {
         return hit === closeButton ? closeButton : self
     }
 
+    private var isSelectedTab = false
+
+    func refreshAccent() { setSelected(isSelectedTab) }
+
     func setSelected(_ selected: Bool) {
+        isSelectedTab = selected
         highlight.layer?.backgroundColor = selected
             ? NSColor.hippoAccent.withAlphaComponent(0.10).cgColor
             : NSColor.clear.cgColor
@@ -294,6 +299,15 @@ public final class PaneTabBarView: NSView {
             tab.setSelected(index == activeIndex)
             stack.addArrangedSubview(tab)
         }
+    }
+
+    /// Repaints everything that uses the accent, after a theme change.
+    public func refreshAccent() {
+        dropHighlight.layer?.backgroundColor = NSColor.hippoAccent.withAlphaComponent(0.18).cgColor
+        insertionLine.layer?.backgroundColor = NSColor.hippoAccent.cgColor
+        accentBar.layer?.backgroundColor = NSColor.hippoAccent.cgColor
+        let tabs = stack.arrangedSubviews.compactMap { $0 as? TabItemView }
+        for tab in tabs { tab.refreshAccent() }
     }
 
     /// Shows or hides the accent bar that marks the active pane.

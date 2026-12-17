@@ -28,7 +28,7 @@ public final class MainWindowController: NSWindowController {
     private let bookmarkStore = RemoteBookmarkStore()
     private let themeStore = ThemeStore.shared
     private let listTextSizeStore = ListTextSizeStore.shared
-    private var currentTheme = Theme.system
+    private var currentTheme = Theme.hippo
     private let shortcuts = ShortcutStore()
 
     private var isSinglePane = false
@@ -94,6 +94,7 @@ public final class MainWindowController: NSWindowController {
         observeModels()
         installTabKeyMonitor()
         applyTheme(themeStore.current, persist: false)
+        rebuildThemeMenu()
         applyListTextSize(listTextSizeStore.current)
         updateWindowTitle()
         TestWindowPlacement.placeMainWindow(window)
@@ -367,6 +368,7 @@ public final class MainWindowController: NSWindowController {
     private func applyTheme(_ theme: Theme, persist: Bool = true) {
         currentTheme = theme
         NSApp.appearance = theme.appearance.nsAppearance
+        HippoAccent.current = theme.accentColor
         leftTabs.applyTheme(theme)
         rightTabs.applyTheme(theme)
         if persist {
@@ -394,10 +396,36 @@ public final class MainWindowController: NSWindowController {
         applyListTextSize(ListTextSize.standard)
     }
 
+    /// View › Theme lists the built-in themes and then the user's own.
+    func rebuildThemeMenu() {
+        guard let menu = NSApp.mainMenu.flatMap(Self.themeMenu(in:)) else { return }
+        menu.removeAllItems()
+        func add(_ theme: Theme, title: String) {
+            let item = NSMenuItem(title: title, action: #selector(setTheme(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = theme.id
+            menu.addItem(item)
+        }
+        Theme.builtIn.forEach { add($0, title: $0.localizedName) }
+        if !themeStore.custom.isEmpty {
+            menu.addItem(.separator())
+            themeStore.custom.forEach { add($0, title: $0.name) }
+        }
+    }
+
+    private static func themeMenu(in menu: NSMenu) -> NSMenu? {
+        for item in menu.items {
+            guard let sub = item.submenu else { continue }
+            if sub.items.contains(where: { $0.action == #selector(setTheme(_:)) }) { return sub }
+            if let found = themeMenu(in: sub) { return found }
+        }
+        return nil
+    }
+
     @objc func setTheme(_ sender: Any?) {
         guard let item = sender as? NSMenuItem,
               let id = item.representedObject as? String,
-              let theme = Theme.theme(withID: id) else { return }
+              let theme = ThemeStore.shared.theme(withID: id) else { return }
         applyTheme(theme)
     }
 
@@ -496,6 +524,12 @@ public final class MainWindowController: NSWindowController {
             }
             controller.onThemeChanged = { [weak self] theme in
                 self?.applyTheme(theme)
+            }
+            controller.onThemePreview = { [weak self] theme in
+                self?.applyTheme(theme, persist: false)
+            }
+            controller.onThemesEdited = { [weak self] in
+                self?.rebuildThemeMenu()
             }
             settingsWindowController = controller
         }
@@ -1319,7 +1353,7 @@ public final class MainWindowController: NSWindowController {
     }
 
     func testSetTheme(_ id: String) {
-        guard let theme = Theme.theme(withID: id) else { return }
+        guard let theme = ThemeStore.shared.theme(withID: id) else { return }
         applyTheme(theme)
     }
 

@@ -68,7 +68,7 @@ public final class BrowserPaneViewController: NSViewController {
     private var gitRefreshToken = UUID()
     private var gitDirectory: URL?
     /// Color scheme for the list canvas; system by default.
-    public private(set) var theme = Theme.system
+    public private(set) var theme = Theme.hippo
     /// Point size of list text; see `applyListTextSize(_:)`.
     private var listTextSize = CGFloat(ListTextSize.standard)
     private var listFont: NSFont { .systemFont(ofSize: listTextSize) }
@@ -2790,7 +2790,7 @@ private final class ThemedRowView: NSTableRowView {
         path.stroke()
     }
 
-    var theme = Theme.system {
+    var theme = Theme.hippo {
         didSet { needsDisplay = true }
     }
     var isAlternateRow = false {

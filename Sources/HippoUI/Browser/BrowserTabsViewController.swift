@@ -43,7 +43,7 @@ public final class BrowserTabsViewController: NSViewController {
     /// Last real folder shown in this container; new tabs use it while a
     /// search-results tab is active.
     private var lastBrowserDirectory = URL(fileURLWithPath: NSHomeDirectory())
-    private var currentTheme = Theme.system
+    private var currentTheme = Theme.hippo
     private var currentListTextSize = ListTextSize.standard
 
     public init(
@@ -272,6 +272,9 @@ public final class BrowserTabsViewController: NSViewController {
     public func applyTheme(_ theme: Theme) {
         currentTheme = theme
         panes.forEach { $0.applyTheme(theme) }
+        tabBar.refreshAccent()
+        dividerHighlight.layer?.backgroundColor = NSColor.hippoAccent.cgColor
+        panes.forEach { $0.setPreviewButtonState(isPreviewVisible) }
     }
 
     public func applyListTextSize(_ size: Int) {

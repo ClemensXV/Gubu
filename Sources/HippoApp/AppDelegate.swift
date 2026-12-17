@@ -26,6 +26,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         mainWindowController = controller
 
         NSApp.mainMenu = MenuBuilder.build(target: controller)
+        controller.rebuildThemeMenu()
         controller.applyShortcuts()
 
         controller.showWindow(nil)

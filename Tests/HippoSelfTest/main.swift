@@ -908,7 +908,9 @@ do {
     check(Set(Theme.builtIn.map(\.id)).count == Theme.builtIn.count, "theme identifiers are unique")
     check(Theme.theme(withID: "nord")?.name == "Nord", "theme lookup resolves built-ins")
     check(Theme.theme(withID: "does-not-exist") == nil, "unknown theme identifiers do not resolve")
-    check(Theme.system.background == nil && Theme.system.selection == nil, "system theme leaves colors to AppKit")
+    check(Theme.hippo.background == nil && Theme.hippo.selection == nil && Theme.hippo.accent == nil, "the Hippo theme leaves colors to AppKit and the logo orange")
+    check(Theme.system.accent == "system:accent" && SystemColorName(reference: "system:accent") == .accent, "the System theme takes the system accent")
+    check(Theme.hippo.id == "system", "the Hippo theme keeps the old identifier")
     check(Theme.nord.appearance == .dark, "nord is a dark theme")
     check(Theme.solarizedLight.appearance == .light, "solarized light is a light theme")
     check(Theme.graphite.background != nil && Theme.graphite.selection != nil, "graphite defines row colors")
@@ -918,7 +920,7 @@ do {
     defaults.removePersistentDomain(forName: suite)
 
     let store = ThemeStore(defaults: defaults, storageKey: "theme")
-    check(store.current.id == Theme.system.id, "theme store defaults to system")
+    check(store.current.id == Theme.hippo.id, "theme store defaults to Hippo")
     store.select(Theme.nord)
     check(store.current.id == Theme.nord.id, "theme store updates the current theme")
 
@@ -927,10 +929,24 @@ do {
 
     defaults.set("missing-theme", forKey: "theme")
     let unknown = ThemeStore(defaults: defaults, storageKey: "theme")
-    check(unknown.current.id == Theme.system.id, "unknown stored theme falls back to system")
+    check(unknown.current.id == Theme.hippo.id, "unknown stored theme falls back to Hippo")
 
     unknown.select(Theme.graphite)
     check(defaults.string(forKey: "theme") == Theme.graphite.id, "theme selection is written back")
+
+    // Custom themes: saved, found, edited, persisted, deleted.
+    var mine = Theme.crazy.customCopy(named: "Mine")
+    mine.accent = "112233"
+    unknown.save(mine)
+    check(!mine.isBuiltIn && unknown.theme(withID: mine.id)?.accent == "112233", "a custom theme is saved and found")
+    unknown.select(mine)
+    mine.selection = "system:blue"
+    unknown.save(mine)
+    check(unknown.current.selection == "system:blue", "editing the selected custom theme updates the current theme")
+    let again = ThemeStore(defaults: defaults, storageKey: "theme")
+    check(again.custom.count == 1 && again.current.id == mine.id && again.current.selection == "system:blue", "custom themes and their selection survive a relaunch")
+    again.delete(id: mine.id)
+    check(again.custom.isEmpty && again.current.id == Theme.hippo.id, "deleting the selected custom theme falls back to Hippo")
     defaults.removePersistentDomain(forName: suite)
 }
 

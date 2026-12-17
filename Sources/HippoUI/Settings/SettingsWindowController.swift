@@ -16,6 +16,10 @@ public final class SettingsWindowController: NSWindowController {
     public var onEditShortcuts: (() -> Void)?
     public var onImportFinderFavorites: (() -> Void)?
     public var onThemeChanged: ((Theme) -> Void)?
+    /// Shows a theme without choosing it (while the theme editor is open).
+    public var onThemePreview: ((Theme) -> Void)?
+    /// Custom themes were added, changed or deleted.
+    public var onThemesEdited: (() -> Void)?
 
     private let showHiddenButton = NSButton(
         checkboxWithTitle: NSLocalizedString("Show hidden files in all open folders", comment: "Settings checkbox"),
@@ -28,6 +32,8 @@ public final class SettingsWindowController: NSWindowController {
         action: nil
     )
     private let themePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let editThemeButton = NSButton(title: NSLocalizedString("Edit…", comment: "Settings button: edit the custom theme"), target: nil, action: nil)
+    private var themeEditor: ThemeEditorWindowController?
     private let languagePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let languageNote = NSTextField(labelWithString: "")
     private let viewerPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -69,11 +75,9 @@ public final class SettingsWindowController: NSWindowController {
         foldersFirst: Bool,
         limit: Int,
         version: String,
-        theme: Theme = .system
+        theme: Theme = .hippo
     ) {
-        if let index = themePopUp.itemArray.firstIndex(where: { $0.representedObject as? String == theme.id }) {
-            themePopUp.selectItem(at: index)
-        }
+        reloadThemes(selecting: theme.id)
         updateEditorLabel()
         showHiddenButton.state = showHidden ? .on : .off
         foldersFirstButton.state = foldersFirst ? .on : .off
@@ -125,19 +129,21 @@ public final class SettingsWindowController: NSWindowController {
         resetButton.toolTip = NSLocalizedString("Forget the view mode, sorting and grouping saved for individual folders", comment: "Settings tooltip")
 
         // Appearance
-        themePopUp.removeAllItems()
-        for theme in Theme.builtIn {
-            themePopUp.addItem(withTitle: theme.localizedName)
-            themePopUp.lastItem?.representedObject = theme.id
-        }
         themePopUp.target = self
         themePopUp.action = #selector(themeChanged(_:))
         themePopUp.widthAnchor.constraint(equalToConstant: 200).isActive = true
         themePopUp.toolTip = NSLocalizedString("Color scheme for the file lists", comment: "Settings tooltip")
 
+        let newThemeButton = NSButton(title: NSLocalizedString("New…", comment: "Settings button: new custom theme"), target: self, action: #selector(newTheme(_:)))
+        newThemeButton.toolTip = NSLocalizedString("Make your own theme, starting from the one chosen now", comment: "Settings tooltip")
+        editThemeButton.target = self
+        editThemeButton.action = #selector(editTheme(_:))
+        editThemeButton.toolTip = NSLocalizedString("Change or delete your own theme; the built-in themes stay as they are", comment: "Settings tooltip")
         let themeRow = NSStackView(views: [
             NSTextField(labelWithString: NSLocalizedString("Theme:", comment: "Settings label")),
-            themePopUp
+            themePopUp,
+            newThemeButton,
+            editThemeButton
         ])
         themeRow.orientation = .horizontal
         themeRow.spacing = 8
@@ -147,7 +153,7 @@ public final class SettingsWindowController: NSWindowController {
             themeRow,
             secondaryLabel(
                 NSLocalizedString(
-                    "Themes set the file list background, alternating rows and selection color; System follows the macOS light or dark appearance.",
+                    "Themes set the file list background, alternating rows, selection and accent color. Hippo, System, Crazy and the others are built in; New… makes your own.",
                     comment: "Settings explanation for themes"
                 )
             )
@@ -485,8 +491,76 @@ public final class SettingsWindowController: NSWindowController {
 
     @objc private func themeChanged(_ sender: NSPopUpButton) {
         guard let id = sender.selectedItem?.representedObject as? String,
-              let theme = Theme.theme(withID: id) else { return }
+              let theme = ThemeStore.shared.theme(withID: id) else { return }
         onThemeChanged?(theme)
+        updateEditThemeButton()
+    }
+
+    /// Built-in themes, then the user's own, with the given one selected.
+    private func reloadThemes(selecting id: String) {
+        themePopUp.removeAllItems()
+        for theme in Theme.builtIn {
+            themePopUp.addItem(withTitle: theme.localizedName)
+            themePopUp.lastItem?.representedObject = theme.id
+        }
+        let custom = ThemeStore.shared.custom
+        if !custom.isEmpty {
+            themePopUp.menu?.addItem(.separator())
+            for theme in custom {
+                themePopUp.addItem(withTitle: theme.name)
+                themePopUp.lastItem?.representedObject = theme.id
+            }
+        }
+        if let index = themePopUp.itemArray.firstIndex(where: { $0.representedObject as? String == id }) {
+            themePopUp.selectItem(at: index)
+        }
+        updateEditThemeButton()
+    }
+
+    private var selectedTheme: Theme {
+        (themePopUp.selectedItem?.representedObject as? String).flatMap(ThemeStore.shared.theme(withID:)) ?? ThemeStore.shared.current
+    }
+
+    private func updateEditThemeButton() {
+        editThemeButton.isEnabled = !selectedTheme.isBuiltIn
+    }
+
+    @objc private func newTheme(_ sender: Any?) {
+        let base = selectedTheme
+        let name = String(format: NSLocalizedString("%@ Copy", comment: "Name of a new theme made from another; %@ is its name"), base.localizedName)
+        openThemeEditor(base.customCopy(named: name), original: base, isNew: true)
+    }
+
+    @objc private func editTheme(_ sender: Any?) {
+        let theme = selectedTheme
+        guard !theme.isBuiltIn else { return }
+        openThemeEditor(theme, original: theme, isNew: false)
+    }
+
+    private func openThemeEditor(_ theme: Theme, original: Theme, isNew: Bool) {
+        guard let window else { return }
+        let editor = ThemeEditorWindowController(theme: theme, original: original, isNew: isNew)
+        editor.onPreview = { [weak self] theme in self?.onThemePreview?(theme) }
+        editor.onSave = { [weak self] theme in
+            ThemeStore.shared.save(theme)
+            self?.onThemesEdited?()
+            self?.onThemeChanged?(theme)
+            self?.reloadThemes(selecting: theme.id)
+            self?.themeEditor = nil
+        }
+        editor.onDelete = { [weak self] id in
+            ThemeStore.shared.delete(id: id)
+            let current = ThemeStore.shared.current
+            self?.onThemesEdited?()
+            self?.onThemeChanged?(current)
+            self?.reloadThemes(selecting: current.id)
+            self?.themeEditor = nil
+        }
+        themeEditor = editor
+        onThemePreview?(theme)
+        if let sheet = editor.window {
+            window.beginSheet(sheet) { [weak self] _ in self?.themeEditor = nil }
+        }
     }
 
     @objc private func showHiddenChanged(_ sender: NSButton) {
