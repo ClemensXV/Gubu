@@ -64,7 +64,19 @@ public struct LocalFileProvider: FileProvider {
             throw FileProviderError.ioFailure(directory, underlying: error.localizedDescription)
         }
 
-        return entries.compactMap { Self.makeItem(from: $0) }
+        return entries
+            .filter { !Self.isTransferScratch($0.lastPathComponent) }
+            .compactMap { Self.makeItem(from: $0) }
+    }
+
+    /// Gubu's own temporary items while a copy or move runs
+    /// (".name.gubu-1a2b3c4d.tmp", ".gubu-replaced-…"). They are hidden even
+    /// when hidden files are shown: they vanish or get renamed any moment.
+    public static func isTransferScratch(_ name: String) -> Bool {
+        guard name.hasPrefix(".") else { return false }
+        if name.hasPrefix(".gubu-replaced-") { return true }
+        guard name.hasSuffix(".tmp"), let range = name.range(of: ".gubu-", options: .backwards) else { return false }
+        return name.distance(from: range.upperBound, to: name.endIndex) == 12  // 8 hex digits + ".tmp"
     }
 
     public func metadata(for url: URL) async throws -> FileItem {

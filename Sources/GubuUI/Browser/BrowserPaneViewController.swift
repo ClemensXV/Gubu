@@ -1194,6 +1194,20 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     private func presentListingError(_ error: Error) {
+        // The folder shown here is gone (deleted, renamed, or a temporary
+        // transfer folder that finished): go up to the nearest one that
+        // still exists, as Finder does, instead of an error.
+        if let providerError = error as? FileProviderError,
+           case .notFound(let missing) = providerError, missing.isFileURL {
+            var parent = missing.deletingLastPathComponent()
+            while parent.path != "/", !FileManager.default.fileExists(atPath: parent.path) {
+                parent = parent.deletingLastPathComponent()
+            }
+            if parent.standardizedFileURL != missing.standardizedFileURL {
+                model.navigate(to: parent, addToHistory: false)
+                return
+            }
+        }
         present(error: error, title: NSLocalizedString("Can’t open folder", comment: "Alert title"))
     }
 
