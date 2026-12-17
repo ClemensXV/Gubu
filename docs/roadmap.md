@@ -58,6 +58,12 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 - [x] Release build, icon, versioning (0.1.0)
 - [x] Universal app for Apple silicon and Intel (`make-app.sh --universal`), macOS 14 or newer
 - [ ] First public release on GitHub (0.2.0)
+- [ ] Apple Developer Program (99 € a year): needed to notarize the app
+      (no Gatekeeper warning for direct downloads), for TestFlight and for the
+      Mac App Store. Until then testers open it with Open Anyway (README ›
+      Download). TestFlight and the App Store require the App Sandbox, which
+      limits a file manager with a built-in terminal; a notarized download
+      outside the store does not need it.
 - [ ] (later) Developer ID signing + notarization
 
 ## Post-MVP — Remote and advanced ⬜
