@@ -78,7 +78,7 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
     /// the old "system" identifier, so earlier choices keep their look.
     public static let hippo = Theme(
         id: "system",
-        name: "Hippo",
+        name: "Gubu",
         appearance: .system
     )
 
@@ -176,7 +176,7 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
     public var localizedName: String {
         guard isBuiltIn else { return name }
         switch id {
-        case "system": return NSLocalizedString("Hippo", comment: "Theme name")
+        case "system": return NSLocalizedString("Gubu", comment: "Theme name")
         case "system-colors": return NSLocalizedString("System", comment: "Theme name")
         case "crazy": return NSLocalizedString("Crazy", comment: "Theme name")
         case "graphite": return NSLocalizedString("Graphite", comment: "Theme name")

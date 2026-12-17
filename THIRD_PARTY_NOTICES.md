@@ -1,21 +1,21 @@
 # Third-party notices
 
-Hippo is licensed under the PolyForm Shield License 1.0.0 (see
+Gubu is licensed under the PolyForm Shield License 1.0.0 (see
 `LICENSE`). It includes the following
 third-party software, each under its own license, reproduced here as those
 licenses require. This file is also shipped inside the app at
-`Hippo.app/Contents/Resources/THIRD_PARTY_NOTICES.md`.
+`Gubu.app/Contents/Resources/THIRD_PARTY_NOTICES.md`.
 
 | Component | Used for | License |
 |---|---|---|
-| OpenLift | The base Hippo is built on: panes, transfers, providers and more | MIT |
+| OpenLift | The base Gubu is built on: panes, transfers, providers and more | MIT |
 | [Highlightr](https://github.com/raspu/Highlightr) (commit `da9bb2e`) | Syntax colors in the preview | MIT |
 | [highlight.js](https://highlightjs.org) 11.11.1, bundled with Highlightr | Recognizing code in about 190 languages | BSD 3-Clause |
 | highlight.js themes "Atom One Dark" and "Atom One Light", bundled with Highlightr | Colors for code | Part of highlight.js, BSD 3-Clause |
 | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) 1.99.6 (commit `2ac12e9`) | The terminal at the bottom of each pane | MIT |
 
 The names of the highlight.js copyright holder and contributors are not used
-to endorse or promote Hippo.
+to endorse or promote Gubu.
 
 ---
 

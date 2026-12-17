@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Hippo and assembles a runnable .app bundle.
+# Builds Gubu (the Swift product is still called Hippo) and assembles a runnable .app bundle.
 #
 # Usage: Scripts/make-app.sh [debug|release] [--universal]
 #   --universal  one app for Apple silicon and Intel Macs (arm64 + x86_64)
@@ -12,7 +12,7 @@ cd "$ROOT"
 
 swift build -c "$CONFIG"
 BIN_PATH="$(swift build -c "$CONFIG" --show-bin-path)"
-APP="$ROOT/build/Hippo.app"
+APP="$ROOT/build/Gubu.app"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -25,9 +25,9 @@ if [ "$UNIVERSAL" = "--universal" ]; then
     lipo -create \
         "$ROOT/.build-arm64/$CONFIG/Hippo" \
         "$ROOT/.build-x86_64/$CONFIG/Hippo" \
-        -output "$APP/Contents/MacOS/Hippo"
+        -output "$APP/Contents/MacOS/Gubu"
 else
-    cp "$BIN_PATH/Hippo" "$APP/Contents/MacOS/Hippo"
+    cp "$BIN_PATH/Hippo" "$APP/Contents/MacOS/Gubu"
 fi
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 if [ -f "$ROOT/Resources/Hippo.icns" ]; then
@@ -47,7 +47,7 @@ for lproj in "$ROOT"/Resources/*.lproj; do
 done
 
 # Sign with a fixed local certificate when there is one, so macOS keeps the
-# permissions granted to Hippo (Downloads, Photos, …) across rebuilds; an
+# permissions granted to Gubu (Downloads, Photos, …) across rebuilds; an
 # ad-hoc signature changes with every build and macOS asks again.
 # Set HIPPO_SIGN_IDENTITY to use another identity, or "-" for ad-hoc.
 IDENTITY="${HIPPO_SIGN_IDENTITY:-Hippo Local Signing}"

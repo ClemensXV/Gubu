@@ -104,8 +104,8 @@ public final class ThemeEditorWindowController: NSWindowController, NSTextFieldD
              NSLocalizedString("Default (translucent)", comment: "Theme color default"),
              NSLocalizedString("Background of the sidebar with favorites, locations and tags", comment: "Theme editor tooltip"),
              \Theme.sidebarBackground, \Theme.sidebarBackground),
-            (NSLocalizedString("Hippo accent:", comment: "Theme editor label"),
-             NSLocalizedString("Default (Hippo orange)", comment: "Theme color default"),
+            (NSLocalizedString("Gubu accent:", comment: "Theme editor label"),
+             NSLocalizedString("Default (Gubu orange)", comment: "Theme color default"),
              NSLocalizedString("Bar under the active pane, tab tint and drop highlights", comment: "Theme editor tooltip"),
              \Theme.accent, \Theme.accent)
         ]

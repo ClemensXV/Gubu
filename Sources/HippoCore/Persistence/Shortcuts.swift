@@ -62,7 +62,7 @@ public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
 
     public var title: String {
         switch self {
-        case .standard: return NSLocalizedString("Hippo Default", comment: "Shortcut preset name")
+        case .standard: return NSLocalizedString("Gubu Default", comment: "Shortcut preset name")
         case .classicCommander: return NSLocalizedString("Classic Commander", comment: "Shortcut preset name")
         }
     }
@@ -70,7 +70,7 @@ public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
     public var detail: String {
         switch self {
         case .standard:
-            return NSLocalizedString("Hippo's own keys, as close to Finder as a two-pane manager allows.", comment: "Shortcut preset description")
+            return NSLocalizedString("Gubu's own keys, as close to Finder as a two-pane manager allows.", comment: "Shortcut preset description")
         case .classicCommander:
             return NSLocalizedString(
                 "Classic two-pane function keys: F3 view, F5 copy, F6 move, F7 new folder, F8 delete, F2 refresh.",

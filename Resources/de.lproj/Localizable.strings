@@ -1,4 +1,4 @@
-/* German translations for Hippo. Keys are the English UI texts used in the code.
+/* German translations for Gubu. Keys are the English UI texts used in the code.
    To add a language: copy this file to Resources/<code>.lproj/, translate the
    right-hand side, and add <code> to CFBundleLocalizations in Info.plist. */
 
@@ -43,7 +43,7 @@
 "1 operation" = "1 Vorgang";
 "1 result" = "1 Treffer";
 "About" = "Über";
-"About Hippo" = "Über Hippo";
+"About Gubu" = "Über Gubu";
 "Activity" = "Aktivität";
 "Add this server to the Servers menu for quick access; the password is not saved" = "Diesen Server für schnellen Zugriff zum Menü „Server“ hinzufügen; das Passwort wird nicht gesichert";
 "Added" = "Hinzugefügt";
@@ -114,7 +114,7 @@
 "Cloud Drives" = "Cloud-Laufwerke";
 "Color scheme for the file lists" = "Farbschema für die Dateilisten";
 "Command" = "Befehl";
-"Command-key shortcuts that Hippo ships with." = "Die mit Hippo gelieferten Tastaturkurzbefehle mit der Befehlstaste.";
+"Command-key shortcuts that Gubu ships with." = "Die mit Gubu gelieferten Tastaturkurzbefehle mit der Befehlstaste.";
 "Commit" = "Commit";
 "Commit message" = "Commit-Nachricht";
 "Commit to %@" = "Commit auf %@";
@@ -245,16 +245,16 @@
 "HEIC image" = "HEIC-Bild";
 "Help" = "Hilfe";
 "Hidden Files" = "Unsichtbare Dateien";
-"Hide Hippo" = "Hippo ausblenden";
+"Hide Gubu" = "Gubu ausblenden";
 "Hide Others" = "Andere ausblenden";
-"Hippo Default" = "Hippo-Standard";
-"Hippo Help" = "Hippo-Hilfe";
+"Gubu Default" = "Gubu-Standard";
+"Gubu Help" = "Gubu-Hilfe";
 "Home" = "Benutzerordner";
 "host or IP" = "Host oder IP-Adresse";
 "Host:" = "Host:";
 "How many finished operations the activity log keeps" = "Anzahl der abgeschlossenen Vorgänge, die das Aktivitätsprotokoll aufbewahrt";
 "HTML document" = "HTML-Dokument";
-"If this folder is protected, grant Hippo access in System Settings ▸ Privacy & Security ▸ Full Disk Access, then try again." = "Wenn dieser Ordner geschützt ist, Hippo unter „Systemeinstellungen“ ▸ „Datenschutz & Sicherheit“ ▸ „Festplattenvollzugriff“ Zugriff gewähren und es erneut versuchen.";
+"If this folder is protected, grant Gubu access in System Settings ▸ Privacy & Security ▸ Full Disk Access, then try again." = "Wenn dieser Ordner geschützt ist, Gubu unter „Systemeinstellungen“ ▸ „Datenschutz & Sicherheit“ ▸ „Festplattenvollzugriff“ Zugriff gewähren und es erneut versuchen.";
 "Include hidden" = "Unsichtbare einbeziehen";
 "Info" = "Informationen";
 "initial path" = "Startpfad";
@@ -351,7 +351,7 @@
 "Protocol used to connect to the server" = "Protokoll für die Verbindung zum Server";
 "Protocol:" = "Protokoll:";
 "Quick Look" = "Übersicht";
-"Quit Hippo" = "Hippo beenden";
+"Quit Gubu" = "Gubu beenden";
 "Ready" = "Bereit";
 "Record a new shortcut for the selected command" = "Neuen Tastaturkurzbefehl für den ausgewählten Befehl aufnehmen";
 "Recursive search results" = "Ergebnisse der rekursiven Suche";
@@ -529,21 +529,21 @@
 "“%@” is not a supported archive." = "„%@“ ist kein unterstütztes Archiv.";
 "“%@” no longer exists." = "„%@“ ist nicht mehr vorhanden.";
 "“%@” was not found in the archive." = "„%@“ wurde im Archiv nicht gefunden.";
-"Language of the interface. System uses the macOS language when Hippo has a translation for it, otherwise English." = "Sprache der Benutzeroberfläche. „System“ verwendet die macOS-Sprache, wenn Hippo dafür eine Übersetzung hat, sonst Englisch.";
+"Language of the interface. System uses the macOS language when Gubu has a translation for it, otherwise English." = "Sprache der Benutzeroberfläche. „System“ verwendet die macOS-Sprache, wenn Gubu dafür eine Übersetzung hat, sonst Englisch.";
 "Language:" = "Sprache:";
-"Takes effect after restarting Hippo." = "Wird nach einem Neustart von Hippo wirksam.";
+"Takes effect after restarting Gubu." = "Wird nach einem Neustart von Gubu wirksam.";
 "Actual Size" = "Originalgröße";
 "Bigger Text" = "Text vergrößern";
 "Smaller Text" = "Text verkleinern";
 "%ld folders were added to the sidebar." = "%ld Ordner wurden zur Seitenleiste hinzugefügt.";
 "1 folder was added to the sidebar." = "1 Ordner wurde zur Seitenleiste hinzugefügt.";
-"Add the folders from the Finder sidebar's Favorites to Hippo's sidebar. Needs Full Disk Access." = "Fügt die Ordner aus den Finder-Favoriten zur Seitenleiste von Hippo hinzu. Erfordert vollen Festplattenzugriff.";
-"All folders from the Finder favorites are already in Hippo's sidebar." = "Alle Ordner aus den Finder-Favoriten sind bereits in der Seitenleiste von Hippo.";
+"Add the folders from the Finder sidebar's Favorites to Gubu's sidebar. Needs Full Disk Access." = "Fügt die Ordner aus den Finder-Favoriten zur Seitenleiste von Gubu hinzu. Erfordert vollen Festplattenzugriff.";
+"All folders from the Finder favorites are already in Gubu's sidebar." = "Alle Ordner aus den Finder-Favoriten sind bereits in der Seitenleiste von Gubu.";
 "Finder favorites could not be read" = "Die Finder-Favoriten konnten nicht gelesen werden";
 "Finder favorites imported" = "Finder-Favoriten importiert";
-"Hippo needs Full Disk Access" = "Hippo benötigt vollen Festplattenzugriff";
+"Gubu needs Full Disk Access" = "Gubu benötigt vollen Festplattenzugriff";
 "Import Finder Favorites…" = "Finder-Favoriten importieren …";
-"macOS keeps the Finder favorites in a protected folder. Turn on Hippo under System Settings → Privacy & Security → Full Disk Access, restart Hippo, then try again." = "macOS speichert die Finder-Favoriten in einem geschützten Ordner. Hippo unter Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff aktivieren, Hippo neu starten und den Import erneut ausführen.";
+"macOS keeps the Finder favorites in a protected folder. Turn on Gubu under System Settings → Privacy & Security → Full Disk Access, restart Gubu, then try again." = "macOS speichert die Finder-Favoriten in einem geschützten Ordner. Gubu unter Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff aktivieren, Gubu neu starten und den Import erneut ausführen.";
 "Nothing to import" = "Nichts zu importieren";
 "The list was not found or its format has changed in this version of macOS." = "Die Liste wurde nicht gefunden oder ihr Format hat sich in dieser macOS-Version geändert.";
 "%1$@ ↔ %2$@" = "%1$@ ↔ %2$@";
@@ -698,11 +698,11 @@
 "Show the file in the preview area under the active pane, which follows the selection" = "Die Datei im Vorschaubereich unter dem aktiven Bereich zeigen, der der Auswahl folgt";
 "Compare the two files in a separate window" = "Die beiden Dateien in einem eigenen Fenster vergleichen";
 "Show one file in each pane's preview area, side by side, with the differences marked" = "Je eine Datei im Vorschaubereich beider Seiten zeigen, nebeneinander, mit markierten Unterschieden";
-"How Hippo looks: colors, language and text" = "Wie Hippo aussieht: Farben, Sprache und Text";
-"How Hippo behaves with files, viewers and comparisons" = "Wie Hippo mit Dateien, Anzeige und Vergleichen umgeht";
+"How Gubu looks: colors, language and text" = "Wie Gubu aussieht: Farben, Sprache und Text";
+"How Gubu behaves with files, viewers and comparisons" = "Wie Gubu mit Dateien, Anzeige und Vergleichen umgeht";
 "The log of copies, moves and other operations, and how much of it Undo remembers" = "Das Protokoll der Kopier-, Verschiebe- und anderen Vorgänge, und wie viel davon „Widerrufen“ behält";
 "Version and license" = "Version und Lizenz";
-"The installed version of Hippo" = "Die installierte Version von Hippo";
+"The installed version of Gubu" = "Die installierte Version von Gubu";
 "The app that opens a file when you choose File › Edit (⌘E) or Edit in the right-click menu" = "Die App, die eine Datei öffnet, wenn du Ablage › Bearbeiten (⌘E) oder Bearbeiten im Rechtsklick-Menü wählst";
 "Open the file in the editor chosen in Settings (⌘E)" = "Die Datei im Editor aus den Einstellungen öffnen (⌘E)";
 "Replace the layout “%@”?" = "Die Belegung „%@“ ersetzen?";
@@ -729,13 +729,13 @@
 "They are not saved in a layout yet. Use Save As… first to keep them." = "Sie sind noch in keiner Belegung gespeichert. Nutze zuerst „Sichern unter …“, um sie zu behalten.";
 "Delete the layout “%@”?" = "Die Belegung „%@“ löschen?";
 "You changed keys: use Save As… to keep them under a name." = "Du hast Tasten geändert: Mit „Sichern unter …“ behältst du sie unter einem Namen.";
-"A layout is a complete set of keys. Ready-made ones come with Hippo; your own are saved under a name." = "Eine Belegung ist ein vollständiger Satz Tasten. Fertige kommen mit Hippo, eigene speicherst du unter einem Namen.";
+"A layout is a complete set of keys. Ready-made ones come with Gubu; your own are saved under a name." = "Eine Belegung ist ein vollständiger Satz Tasten. Fertige kommen mit Gubu, eigene speicherst du unter einem Namen.";
 "Where the command is in the menu bar" = "Wo der Befehl in der Menüleiste steht";
 "%@ is already used by %@" = "%@ ist schon belegt durch %@";
 "Give the selected command its default key again" = "Dem ausgewählten Befehl wieder seine Standardtaste geben";
 "Discard your changed keys?" = "Deine geänderten Tasten verwerfen?";
 "All keys you changed go back to those of “%@”." = "Alle geänderten Tasten gehen zurück auf die von „%@“.";
-"Hippo's own keys, as close to Finder as a two-pane manager allows." = "Hippos eigene Tasten, so nah am Finder, wie es ein Zwei-Fenster-Manager erlaubt.";
+"Gubu's own keys, as close to Finder as a two-pane manager allows." = "Gubus eigene Tasten, so nah am Finder, wie es ein Zwei-Fenster-Manager erlaubt.";
 "Save Layout As" = "Belegung sichern unter";
 "Use Here" = "Hier verwenden";
 "Give the saved layout another name" = "Der gespeicherten Belegung einen anderen Namen geben";
@@ -743,7 +743,7 @@
 "Ask before running scripts" = "Vor dem Ausführen von Skripten fragen";
 "%@ cannot be handed a command, so scripts run in Terminal" = "%@ nimmt keine Befehle von außen an, deshalb laufen Skripte im Terminal";
 "The terminal app that Open in Terminal (⌃⌘T) and Run in Terminal use; only installed ones are listed" = "Das Terminal-Programm für „Im Terminal öffnen“ (⌃⌘T) und „Im Terminal ausführen“; nur installierte werden angezeigt";
-"Open folders and scripts in a new tab of iTerm's front window instead of a new window. macOS asks once whether Hippo may control iTerm." = "Ordner und Skripte in einem neuen Tab des vorderen iTerm-Fensters statt in einem neuen Fenster öffnen. macOS fragt einmal, ob Hippo iTerm steuern darf.";
+"Open folders and scripts in a new tab of iTerm's front window instead of a new window. macOS asks once whether Gubu may control iTerm." = "Ordner und Skripte in einem neuen Tab des vorderen iTerm-Fensters statt in einem neuen Fenster öffnen. macOS fragt einmal, ob Gubu iTerm steuern darf.";
 "Show the command and ask before Run in Terminal starts a script" = "Den Befehl zeigen und nachfragen, bevor „Im Terminal ausführen“ ein Skript startet";
 "Terminal:" = "Terminal:";
 "Run in Terminal" = "Im Terminal ausführen";
@@ -753,7 +753,7 @@
 "Scripts can change or delete files. Run only what you trust." = "Skripte können Dateien ändern oder löschen. Führe nur aus, was du kennst.";
 "Run" = "Ausführen";
 "Don't ask again" = "Nicht mehr fragen";
-"Hippo may not control iTerm. Allow it in System Settings › Privacy & Security › Automation." = "Hippo darf iTerm nicht steuern. Erlaube es unter Systemeinstellungen › Datenschutz & Sicherheit › Automation.";
+"Gubu may not control iTerm. Allow it in System Settings › Privacy & Security › Automation." = "Gubu darf iTerm nicht steuern. Erlaube es unter Systemeinstellungen › Datenschutz & Sicherheit › Automation.";
 "iTerm did not respond." = "iTerm hat nicht geantwortet.";
 "Eject" = "Auswerfen";
 "Eject “%@”" = "„%@“ auswerfen";
@@ -800,7 +800,7 @@
 "Calculate" = "Berechnen";
 "Copy Checksum" = "Prüfsumme kopieren";
 "The kind of checksum. Download pages usually name the one they list." = "Die Art der Prüfsumme. Download-Seiten nennen meist, welche sie angeben.";
-"Read the whole file and calculate its checksum. If the clipboard holds a checksum, Hippo says whether it matches." = "Liest die ganze Datei und berechnet ihre Prüfsumme. Liegt eine Prüfsumme in der Zwischenablage, sagt Hippo, ob sie passt.";
+"Read the whole file and calculate its checksum. If the clipboard holds a checksum, Gubu says whether it matches." = "Liest die ganze Datei und berechnet ihre Prüfsumme. Liegt eine Prüfsumme in der Zwischenablage, sagt Gubu, ob sie passt.";
 "✓ Matches the checksum on the clipboard" = "✓ Stimmt mit der Prüfsumme in der Zwischenablage überein";
 "✗ Does not match the checksum on the clipboard" = "✗ Stimmt nicht mit der Prüfsumme in der Zwischenablage überein";
 
@@ -820,7 +820,7 @@
 "Keep Newer keeps whichever version was changed last." = "„Neuere behalten“ behält jeweils die zuletzt geänderte Version.";
 "Keep Newer" = "Neuere behalten";
 "Replace All" = "Alle ersetzen";
-"Hippo" = "Hippo";
+"Gubu" = "Gubu";
 "Crazy" = "Crazy";
 "System Accent" = "Systemakzent";
 "System Selection" = "Systemauswahl";
@@ -854,10 +854,10 @@
 "List background:" = "Listenhintergrund:";
 "Alternate rows:" = "Wechselzeilen:";
 "Selection:" = "Auswahl:";
-"Hippo accent:" = "Hippo-Akzent:";
+"Gubu accent:" = "Gubu-Akzent:";
 "Default (macOS)" = "Standard (macOS)";
 "Default (macOS accent)" = "Standard (macOS-Akzent)";
-"Default (Hippo orange)" = "Standard (Hippo-Orange)";
+"Default (Gubu orange)" = "Standard (Gubu-Orange)";
 "Background of the file lists" = "Hintergrund der Dateilisten";
 "Every second row of the file lists" = "Jede zweite Zeile der Dateilisten";
 "Fill of the selected rows" = "Füllung der ausgewählten Zeilen";
@@ -883,9 +883,9 @@
 "%@/s" = "%@/s";
 "about %@ left" = "noch etwa %@";
 "Show the Trash in the sidebar" = "Papierkorb in der Seitenleiste zeigen";
-"Adds the Trash under Locations. macOS only lets Hippo see what is in it with Full Disk Access." = "Zeigt den Papierkorb unter Orte. Was darin liegt, lässt macOS Hippo nur mit Festplattenvollzugriff sehen.";
+"Adds the Trash under Locations. macOS only lets Gubu see what is in it with Full Disk Access." = "Zeigt den Papierkorb unter Orte. Was darin liegt, lässt macOS Gubu nur mit Festplattenvollzugriff sehen.";
 "Full Disk Access…" = "Festplattenvollzugriff…";
-"Opens System Settings ▸ Privacy & Security ▸ Full Disk Access, where you can switch it on for Hippo" = "Öffnet Systemeinstellungen ▸ Datenschutz & Sicherheit ▸ Festplattenvollzugriff, wo du ihn für Hippo einschalten kannst";
+"Opens System Settings ▸ Privacy & Security ▸ Full Disk Access, where you can switch it on for Gubu" = "Öffnet Systemeinstellungen ▸ Datenschutz & Sicherheit ▸ Festplattenvollzugriff, wo du ihn für Gubu einschalten kannst";
 "Needs Full Disk Access." = "Braucht Festplattenvollzugriff.";
 "Trash" = "Papierkorb";
 "Preview:" = "Vorschau:";
@@ -893,14 +893,14 @@
 "Default (translucent)" = "Standard (durchscheinend)";
 "Background of the preview area under each pane" = "Hintergrund der Vorschau unter jedem Pane";
 "Background of the sidebar with favorites, locations and tags" = "Hintergrund der Seitenleiste mit Favoriten, Orten und Tags";
-"Themes set the colors of the file lists, the selection, the accent, the preview and the sidebar. Hippo, System, Crazy and the others are built in; New… makes your own." = "Themes legen die Farben der Dateilisten, der Auswahl, des Akzents, der Vorschau und der Seitenleiste fest. Hippo, System, Crazy und die anderen sind eingebaut; mit Neu… legst du eigene an.";
+"Themes set the colors of the file lists, the selection, the accent, the preview and the sidebar. Gubu, System, Crazy and the others are built in; New… makes your own." = "Themes legen die Farben der Dateilisten, der Auswahl, des Akzents, der Vorschau und der Seitenleiste fest. Gubu, System, Crazy und die anderen sind eingebaut; mit Neu… legst du eigene an.";
 "Window:" = "Fenster:";
 "Tabs:" = "Tabs:";
 "Default (none)" = "Standard (keine)";
 "Background of the window: tab bars, path bars and status lines" = "Hintergrund des Fensters: Tab-Leisten, Pfadleisten und Statuszeilen";
 "Fill of the tabs; the selected tab mixes in the accent" = "Füllung der Tabs; der ausgewählte Tab mischt den Akzent dazu";
 "© 2026 Clemens Schmiegel. Free to use under the PolyForm Shield License 1.0.0, except in competing products. Based on OpenLift (MIT License); the licenses of OpenLift and the other third-party code are in Third-Party Notices." = "© 2026 Clemens Schmiegel. Frei nutzbar unter der PolyForm Shield License 1.0.0, außer in Konkurrenzprodukten. Basiert auf OpenLift (MIT-Lizenz); die Lizenzen von OpenLift und dem übrigen Fremdcode stehen in den Drittanbieter-Hinweisen.";
-"Hippo is licensed under the PolyForm Shield License 1.0.0: free to use, change and share for any purpose except providing a competing product. OpenLift's MIT License and the other third-party licenses are in THIRD_PARTY_NOTICES.md inside the app" = "Hippo steht unter der PolyForm Shield License 1.0.0: frei nutzbar, änderbar und weitergebbar für jeden Zweck außer für ein Konkurrenzprodukt. Die MIT-Lizenz von OpenLift und die übrigen Drittanbieter-Lizenzen stehen in THIRD_PARTY_NOTICES.md in der App";
+"Gubu is licensed under the PolyForm Shield License 1.0.0: free to use, change and share for any purpose except providing a competing product. OpenLift's MIT License and the other third-party licenses are in THIRD_PARTY_NOTICES.md inside the app" = "Gubu steht unter der PolyForm Shield License 1.0.0: frei nutzbar, änderbar und weitergebbar für jeden Zweck außer für ein Konkurrenzprodukt. Die MIT-Lizenz von OpenLift und die übrigen Drittanbieter-Lizenzen stehen in THIRD_PARTY_NOTICES.md in der App";
 "Date Added" = "Hinzugefügt am";
 "Reset Columns" = "Spalten zurücksetzen";
 "Shows Name, Size, Kind and Date Modified again, in their original order and widths" = "Zeigt wieder Name, Größe, Art und Änderungsdatum, in der ursprünglichen Reihenfolge und Breite";

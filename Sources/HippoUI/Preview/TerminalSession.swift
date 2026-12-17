@@ -36,7 +36,7 @@ public final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
         for key in ["PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "SSH_AUTH_SOCK", "TMPDIR"] {
             if let value = inherited[key] { environment.append("\(key)=\(value)") }
         }
-        environment.append("TERM_PROGRAM=Hippo")
+        environment.append("TERM_PROGRAM=Gubu")
         // A leading "-" in the name makes it a login shell, as in Terminal.
         let name = "-" + (shell as NSString).lastPathComponent
         view.startProcess(

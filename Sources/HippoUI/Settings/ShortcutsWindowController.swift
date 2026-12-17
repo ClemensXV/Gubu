@@ -232,7 +232,7 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
 
         let layoutLabel = NSTextField(labelWithString: NSLocalizedString("Layout:", comment: "Shortcuts window label before the layout menu"))
         layoutLabel.textColor = .secondaryLabelColor
-        layoutLabel.toolTip = NSLocalizedString("A layout is a complete set of keys. Ready-made ones come with Hippo; your own are saved under a name.", comment: "Shortcuts window tooltip")
+        layoutLabel.toolTip = NSLocalizedString("A layout is a complete set of keys. Ready-made ones come with Gubu; your own are saved under a name.", comment: "Shortcuts window tooltip")
 
         layoutPopup.target = self
         layoutPopup.action = #selector(layoutChanged(_:))

@@ -147,7 +147,7 @@ public final class InfoWindowController: NSWindowController {
         checksumButton.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         checksumButton.target = self
         checksumButton.action = #selector(calculateChecksum(_:))
-        checksumButton.toolTip = NSLocalizedString("Read the whole file and calculate its checksum. If the clipboard holds a checksum, Hippo says whether it matches.", comment: "Get Info checksum button tooltip")
+        checksumButton.toolTip = NSLocalizedString("Read the whole file and calculate its checksum. If the clipboard holds a checksum, Gubu says whether it matches.", comment: "Get Info checksum button tooltip")
 
         checksumSpinner.style = .spinning
         checksumSpinner.controlSize = .small

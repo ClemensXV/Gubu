@@ -1,14 +1,14 @@
-Hippo
+Gubu
 Copyright (c) 2026 Clemens Schmiegel
 
 Required Notice: Copyright (c) 2026 Clemens Schmiegel (https://github.com/ClemensXV/Hippo)
 
-Licensor Line of Business: Hippo, a file manager for macOS (https://github.com/ClemensXV/Hippo)
+Licensor Line of Business: Gubu, a file manager for macOS (https://github.com/ClemensXV/Hippo)
 
-Hippo is licensed under the PolyForm Shield License 1.0.0, below, except for
+Gubu is licensed under the PolyForm Shield License 1.0.0, below, except for
 the parts named at the end of this file. Anyone may use, change and share
-Hippo for any purpose, at home or at work, except to provide a product that
-competes with Hippo, such as selling Hippo or a file manager built from it.
+Gubu for any purpose, at home or at work, except to provide a product that
+competes with Gubu, such as selling Gubu or a file manager built from it.
 That needs a separate license from the copyright holder.
 
 -------------------------------------------------------------------------------
@@ -107,7 +107,7 @@ A **product** can be a good or service, or a combination of them.
 Parts under other licenses
 -------------------------------------------------------------------------------
 
-Hippo is based on OpenLift. The code taken from OpenLift remains under the MIT
+Gubu is based on OpenLift. The code taken from OpenLift remains under the MIT
 License below; that license, and the copyright notice with it, continue to
 apply to those parts, and the PolyForm terms above do not restrict them. Other third-party code (Highlightr, highlight.js) keeps
 its own license, reproduced in THIRD_PARTY_NOTICES.md.

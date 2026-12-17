@@ -1,11 +1,14 @@
-# 🦛 Hippo
+# 🦛 Gubu
 
 **A dual-pane file manager for the Mac that moves files around without getting in the way.**
 
 Two panes, tabs on both sides, a preview under each one, and drag and drop
-that behaves like Finder's. Hippo is a native AppKit app written in Swift,
+that behaves like Finder's. Gubu is a native AppKit app written in Swift,
 built on macOS's own frameworks, so it starts fast, stays fast with 100,000
 files in a folder, and feels at home on macOS.
+
+The name comes from *ngubu*, the hippo in Lingala, spoken in Kinshasa. Gubu
+was called Hippo before; you will still find that name inside the code.
 
 ```
 ┌ Sidebar ─┬ Left pane ─────────────────┬ Right pane ────────────────┐
@@ -20,7 +23,7 @@ files in a folder, and feels at home on macOS.
 └──────────┴────────────────────────────┴────────────────────────────┘
 ```
 
-## Why Hippo
+## Why Gubu
 
 - **Two panes, done right.** Copy, move and compare between the sides with
   one keystroke. Tabs can be dragged to the other side or reordered.
@@ -85,7 +88,7 @@ files in a folder, and feels at home on macOS.
   pane, and a gray selection in the inactive one.
 - Bigger and smaller list text with ⌘+ / ⌘− / ⌘0.
 - The Trash can show under Locations (Settings, off by default: macOS only
-  lets Hippo see into it with Full Disk Access).
+  lets Gubu see into it with Full Disk Access).
 - Sidebar sections: Favorites (import them from Finder in Settings),
   Locations, Cloud Drives, Network and Tags.
 - iCloud Drive and OneDrive: files that are only in the cloud have a small
@@ -116,12 +119,12 @@ files in a folder, and feels at home on macOS.
   safe.
 - **Finder tags**: tag and untag from the File menu or the context menu, add
   your own tags, and list every file with a tag from the sidebar (Spotlight).
-  Hippo uses the same tag storage as Finder, so tags show up in both.
+  Gubu uses the same tag storage as Finder, so tags show up in both.
 - Undo and redo for copy, move, rename, trash and new folder.
 
 ### Drag and drop
 
-Hippo follows Finder's rules:
+Gubu follows Finder's rules:
 
 | While dragging | Result |
 |---|---|
@@ -253,16 +256,16 @@ into the pane's current folder. A folder can't be dropped into itself.
 
 ### Make it yours
 
-- Themes set the list background, alternating rows, selection, Hippo's
+- Themes set the list background, alternating rows, selection, Gubu's
   accent, the tabs, and the backgrounds of the window, the preview and the
-  sidebar. Built in: Hippo (system lists, the logo's orange), System (only
+  sidebar. Built in: Gubu (system lists, the logo's orange), System (only
   macOS colors), Crazy, Graphite, Nord, Solarized light and dark. **Make your
   own** in Settings (New…, Edit…): each color is the default, a macOS color
   that follows your accent and light or dark mode, or your own from the
   palette or as a hex code. Changes show live while you edit.
 - Keyboard shortcuts: every command in the menu bar can get any key
   (Settings ▸ Keyboard Shortcuts, with search by name or key). Start from
-  **Hippo Default** (close to Finder) or **Classic Commander** (F3 view,
+  **Gubu Default** (close to Finder) or **Classic Commander** (F3 view,
   F5 copy, F6 move, F7 new folder, F8 delete, …) and save your own layouts
   under a name; changes go straight into the layout in use. Taking a key
   that is already used offers to move it.
@@ -273,28 +276,28 @@ into the pane's current folder. A folder can't be dropped into itself.
 
 ### Download
 
-Hippo runs on **macOS 14 Sonoma or newer**, on Apple silicon and Intel Macs
-(one universal app). Download `Hippo.zip` from the
-[Releases](../../releases) page, unzip it and move Hippo to Applications.
+Gubu runs on **macOS 14 Sonoma or newer**, on Apple silicon and Intel Macs
+(one universal app). Download `Gubu.zip` from the
+[Releases](../../releases) page, unzip it and move Gubu to Applications.
 
-Hippo is not notarized by Apple (that needs a paid developer account), so
+Gubu is not notarized by Apple (that needs a paid developer account), so
 macOS blocks the first start. Clicking the warning away is not enough. Do
 this once:
 
-1. Open Hippo. macOS says it can't check it; click **Done** (not Move to Trash).
+1. Open Gubu. macOS says it can't check it; click **Done** (not Move to Trash).
 2. Open System Settings › Privacy & Security and scroll down to Security.
-   There is a line about Hippo: click **Open Anyway**.
+   There is a line about Gubu: click **Open Anyway**.
 3. Confirm with your password or Touch ID, then click **Open Anyway** once more.
 
-After that Hippo starts normally, also after updates installed the same way.
-On macOS 14 Sonoma a right-click on Hippo › Open does the same; from macOS 15
+After that Gubu starts normally, also after updates installed the same way.
+On macOS 14 Sonoma a right-click on Gubu › Open does the same; from macOS 15
 Sequoia on that no longer works.
 
 If you are at home in Terminal, this does the same in one step (it removes
 the "downloaded from the internet" mark from the app):
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/Hippo.app
+xattr -dr com.apple.quarantine /Applications/Gubu.app
 ```
 
 Only do this for an app you trust and got from this repository's Releases
@@ -306,13 +309,13 @@ Requirements: a Swift 6.3 toolchain. The Command Line Tools are enough; Xcode
 is not needed.
 
 ```sh
-./Scripts/make-app.sh release      # builds build/Hippo.app for this Mac
+./Scripts/make-app.sh release      # builds build/Gubu.app for this Mac
 ./Scripts/make-app.sh release --universal   # one app for Apple silicon and Intel
-ditto build/Hippo.app /Applications/Hippo.app
-open /Applications/Hippo.app
+ditto build/Gubu.app /Applications/Gubu.app
+open /Applications/Gubu.app
 ```
 
-For a quick debug run: `./Scripts/make-app.sh debug && open build/Hippo.app`,
+For a quick debug run: `./Scripts/make-app.sh debug && open build/Gubu.app`,
 or `swift run Hippo`.
 
 ### Signing (keeps macOS permissions across builds)
@@ -409,23 +412,23 @@ to the Trash or can be undone. The roadmap and open ideas are in
 
 ## Thanks to OpenLift ❤️
 
-Hippo is built on **OpenLift**, an MIT-licensed dual-pane file manager for
+Gubu is built on **OpenLift**, an MIT-licensed dual-pane file manager for
 macOS by the OpenLift contributors. The two panes, the transfer engine with
 undo, the remote connections, Git, search, batch rename and much more come
-from their work, and Hippo would not exist without it. Thank you!
+from their work, and Gubu would not exist without it. Thank you!
 
-Like OpenLift, Hippo is an independent, clean-room implementation. It
+Like OpenLift, Gubu is an independent, clean-room implementation. It
 contains no decompiled code, resources, icons, localizations or branding
 from any commercial product.
 
 ## Ideas and feature requests
 
-Missing something? Hippo is under active development, and ideas and feature
+Missing something? Gubu is under active development, and ideas and feature
 requests are welcome: open an issue and describe what you would like to do.
 
 ## Use at your own risk
 
-Hippo moves, copies, syncs and deletes files. It is careful (staging names,
+Gubu moves, copies, syncs and deletes files. It is careful (staging names,
 the Trash, undo), but it is provided as is, without any warranty, and the
 authors are not liable for lost or damaged data. Keep backups, for example
 with Time Machine, and try new features such as folder sync on copies first.
@@ -433,17 +436,17 @@ The full terms are in the license.
 
 ## Built with AI
 
-Much of Hippo's code and documentation was written with the help of AI,
+Much of Gubu's code and documentation was written with the help of AI,
 using Claude Code by Anthropic, and reviewed and tested by people. Please
 report anything that looks wrong.
 
 ## License
 
-Hippo is © 2026 Clemens Schmiegel and licensed under the
+Gubu is © 2026 Clemens Schmiegel and licensed under the
 [PolyForm Shield License 1.0.0](https://polyformproject.org/licenses/shield/1.0.0),
 see [`LICENSE`](LICENSE): you may use, change and share it for any purpose,
-at home or at work, except to provide a product that competes with Hippo,
-such as selling Hippo or a file manager built from it. For that, open an
+at home or at work, except to provide a product that competes with Gubu,
+such as selling Gubu or a file manager built from it. For that, open an
 issue to ask. The code that comes from OpenLift stays under its MIT
 License, whose text and copyright notice are kept in `LICENSE` and in the
 app. Other third-party code keeps its own license too: Highlightr (MIT) and

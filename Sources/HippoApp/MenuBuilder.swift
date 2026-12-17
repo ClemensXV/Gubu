@@ -28,9 +28,9 @@ public enum MenuBuilder {
 
     private static func applicationMenuItem(target: AnyObject) -> NSMenuItem {
         let item = NSMenuItem()
-        let menu = NSMenu(title: "Hippo")
+        let menu = NSMenu(title: "Gubu")
 
-        menu.addItem(withTitle: NSLocalizedString("About Hippo", comment: "App menu item"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: NSLocalizedString("About Gubu", comment: "App menu item"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("Settings…", comment: "App menu item"), #selector(MainWindowController.showSettings(_:)), ",", [.command], target))
         menu.addItem(.separator())
@@ -42,12 +42,12 @@ public enum MenuBuilder {
         NSApp.servicesMenu = services
 
         menu.addItem(.separator())
-        menu.addItem(withTitle: NSLocalizedString("Hide Hippo", comment: "App menu item"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        menu.addItem(withTitle: NSLocalizedString("Hide Gubu", comment: "App menu item"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = menu.addItem(withTitle: NSLocalizedString("Hide Others", comment: "App menu item"), action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         menu.addItem(withTitle: NSLocalizedString("Show All", comment: "App menu item"), action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         menu.addItem(.separator())
-        menu.addItem(withTitle: NSLocalizedString("Quit Hippo", comment: "App menu item"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: NSLocalizedString("Quit Gubu", comment: "App menu item"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         item.submenu = menu
         return item
@@ -311,7 +311,7 @@ public enum MenuBuilder {
     private static func helpMenuItem() -> NSMenuItem {
         let item = NSMenuItem()
         let menu = NSMenu(title: NSLocalizedString("Help", comment: "Menu bar title"))
-        menu.addItem(withTitle: NSLocalizedString("Hippo Help", comment: "Help menu item"), action: nil, keyEquivalent: "?")
+        menu.addItem(withTitle: NSLocalizedString("Gubu Help", comment: "Help menu item"), action: nil, keyEquivalent: "?")
         item.submenu = menu
         NSApp.helpMenu = menu
         return item

@@ -80,7 +80,7 @@ public final class MainWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "Hippo"
+        window.title = "Gubu"
         window.minSize = NSSize(width: 720, height: 420)
         window.tabbingMode = .disallowed
 
@@ -579,7 +579,7 @@ public final class MainWindowController: NSWindowController {
             urls = try FinderFavorites.load()
         } catch FinderFavorites.ImportError.permissionDenied {
             let alert = NSAlert()
-            alert.messageText = NSLocalizedString("Hippo needs Full Disk Access", comment: "Finder favorites import alert title")
+            alert.messageText = NSLocalizedString("Gubu needs Full Disk Access", comment: "Finder favorites import alert title")
             alert.informativeText = NSLocalizedString(
                 "macOS keeps the Finder favorites in a protected folder. Turn on Hippo under System Settings → Privacy & Security → Full Disk Access, restart Hippo, then try again.",
                 comment: "Finder favorites import alert message"
@@ -611,7 +611,7 @@ public final class MainWindowController: NSWindowController {
         let alert = NSAlert()
         if result.added == 0 {
             alert.messageText = NSLocalizedString("Nothing to import", comment: "Finder favorites import result title")
-            alert.informativeText = NSLocalizedString("All folders from the Finder favorites are already in Hippo's sidebar.", comment: "Finder favorites import result")
+            alert.informativeText = NSLocalizedString("All folders from the Finder favorites are already in Gubu's sidebar.", comment: "Finder favorites import result")
         } else {
             alert.messageText = NSLocalizedString("Finder favorites imported", comment: "Finder favorites import result title")
             alert.informativeText = result.added == 1

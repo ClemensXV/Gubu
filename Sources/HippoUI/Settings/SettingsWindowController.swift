@@ -238,7 +238,7 @@ public final class SettingsWindowController: NSWindowController {
         )
         languageNote.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         languageNote.textColor = .secondaryLabelColor
-        languageNote.stringValue = NSLocalizedString("Takes effect after restarting Hippo.", comment: "Settings note next to the language popup")
+        languageNote.stringValue = NSLocalizedString("Takes effect after restarting Gubu.", comment: "Settings note next to the language popup")
         languageNote.isHidden = true
 
         let languageRow = NSStackView(views: [
@@ -314,7 +314,7 @@ public final class SettingsWindowController: NSWindowController {
         terminalTabsButton.target = self
         terminalTabsButton.action = #selector(terminalTabsChanged(_:))
         terminalTabsButton.state = TerminalSettings.shared.opensTabs ? .on : .off
-        terminalTabsButton.toolTip = NSLocalizedString("Open folders and scripts in a new tab of iTerm's front window instead of a new window. macOS asks once whether Hippo may control iTerm.", comment: "Settings tooltip")
+        terminalTabsButton.toolTip = NSLocalizedString("Open folders and scripts in a new tab of iTerm's front window instead of a new window. macOS asks once whether Gubu may control iTerm.", comment: "Settings tooltip")
         terminalTabsButton.isHidden = !TerminalOpener.current.supportsTabs
         terminalConfirmButton.target = self
         terminalConfirmButton.action = #selector(terminalConfirmChanged(_:))
@@ -409,12 +409,12 @@ public final class SettingsWindowController: NSWindowController {
         root.alignment = .leading
         root.spacing = 10
         root.translatesAutoresizingMaskIntoConstraints = false
-        appearanceHeader.toolTip = NSLocalizedString("How Hippo looks: colors, language and text", comment: "Settings tooltip")
-        generalHeader.toolTip = NSLocalizedString("How Hippo behaves with files, viewers and comparisons", comment: "Settings tooltip")
+        appearanceHeader.toolTip = NSLocalizedString("How Gubu looks: colors, language and text", comment: "Settings tooltip")
+        generalHeader.toolTip = NSLocalizedString("How Gubu behaves with files, viewers and comparisons", comment: "Settings tooltip")
         activityHeader.toolTip = NSLocalizedString("The log of copies, moves and other operations, and how much of it Undo remembers", comment: "Settings tooltip")
         aboutHeader.toolTip = NSLocalizedString("Version and license", comment: "Settings tooltip")
-        versionLabel.toolTip = NSLocalizedString("The installed version of Hippo", comment: "Settings tooltip")
-        license.toolTip = NSLocalizedString("Hippo is licensed under the PolyForm Shield License 1.0.0: free to use, change and share for any purpose except providing a competing product. OpenLift's MIT License and the other third-party licenses are in THIRD_PARTY_NOTICES.md inside the app", comment: "Settings tooltip")
+        versionLabel.toolTip = NSLocalizedString("The installed version of Gubu", comment: "Settings tooltip")
+        license.toolTip = NSLocalizedString("Gubu is licensed under the PolyForm Shield License 1.0.0: free to use, change and share for any purpose except providing a competing product. OpenLift's MIT License and the other third-party licenses are in THIRD_PARTY_NOTICES.md inside the app", comment: "Settings tooltip")
         Self.shareTooltips(in: root)
         content.addSubview(root)
 

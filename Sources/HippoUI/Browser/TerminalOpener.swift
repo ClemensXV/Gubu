@@ -142,7 +142,7 @@ public enum TerminalOpener {
         if let errorInfo {
             let number = errorInfo[NSAppleScript.errorNumber] as? Int ?? 0
             let message = number == -1743
-                ? NSLocalizedString("Hippo may not control iTerm. Allow it in System Settings › Privacy & Security › Automation.", comment: "Terminal error")
+                ? NSLocalizedString("Gubu may not control iTerm. Allow it in System Settings › Privacy & Security › Automation.", comment: "Terminal error")
                 : (errorInfo[NSAppleScript.errorMessage] as? String ?? NSLocalizedString("iTerm did not respond.", comment: "Terminal error"))
             report(NSError(domain: "dev.hippo.terminal", code: number, userInfo: [NSLocalizedDescriptionKey: message]))
         }
