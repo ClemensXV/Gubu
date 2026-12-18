@@ -400,6 +400,7 @@ public final class BrowserPaneViewController: NSViewController {
         collectionView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: false)
         collectionView.menu = makeContextMenu()
         collectionView.onActivate = { [weak self] in self?.activate() }
+        collectionView.onRenameClick = { [weak self] in self?.renameAction() }
         collectionView.onQuickLook = { [weak self] in self?.performQuickLook() }
         collectionView.onContextMenu = { [weak self] in self?.updateContextMenuItems() }
         collectionView.onOpen = { [weak self] in self?.openSelection() }
@@ -434,6 +435,7 @@ public final class BrowserPaneViewController: NSViewController {
         tableView.dataSource = self
         tableView.delegate = self
         tableView.onActivate = { [weak self] in self?.activate() }
+        tableView.onRenameClick = { [weak self] in self?.renameAction() }
         tableView.onQuickLook = { [weak self] in self?.performQuickLook() }
         tableView.onContextMenu = { [weak self] in self?.updateContextMenuItems() }
         tableView.onOpen = { [weak self] in self?.openSelection() }
@@ -1896,6 +1898,15 @@ public final class BrowserPaneViewController: NSViewController {
     @objc func renameAction() {
         guard !model.isArchive else { NSSound.beep(); return }
         guard let item = focusedItem else { return }
+        // In place, as in Finder; the dialog only when the name can't be
+        // shown for editing.
+        if let field = nameField(for: item) {
+            let list: NSResponder = model.settings.mode == .icon ? collectionView : tableView
+            inlineRename.begin(on: field, name: item.name, isFolder: item.isDirectory, returnFocus: list) { [weak self] name in
+                self?.rename(item, to: name)
+            }
+            return
+        }
         let operation = RenameOperation(
             item: item,
             provider: model.isRemote ? model.fileProvider : LocalFileProvider(),
@@ -1905,8 +1916,45 @@ public final class BrowserPaneViewController: NSViewController {
         guard operation.prepare() else { return }
         operation.onRecord = { self.onOperation?($0) }
         Task {
-            if await operation.run() { model.reload() }
+            guard await operation.run() else { return }
+            if let destination = operation.destination { selectedURLCache = [destination] }
+            model.reload()
         }
+    }
+
+    let inlineRename = InlineRenameEditor()
+
+    /// Renames after the name was typed in place.
+    private func rename(_ item: FileItem, to name: String) {
+        let operation = RenameOperation(
+            item: item,
+            provider: model.isRemote ? model.fileProvider : LocalFileProvider(),
+            isRemote: model.isRemote,
+            questions: dialogs
+        )
+        guard operation.prepare(newName: name) else { return }
+        operation.onRecord = { [weak self] in self?.onOperation?($0) }
+        Task { [weak self] in
+            guard await operation.run(), let self else { return }
+            // The renamed item stays selected, as in Finder.
+            if let destination = operation.destination { self.selectedURLCache = [destination] }
+            self.model.reload()
+        }
+    }
+
+    /// The text field showing the selected item's name, scrolled into view,
+    /// for renaming in place.
+    private func nameField(for item: FileItem) -> NSTextField? {
+        if model.settings.mode == .icon {
+            guard let path = collectionView.selectionIndexPaths.first else { return nil }
+            collectionView.scrollToItems(at: [path], scrollPosition: .nearestHorizontalEdge)
+            return (collectionView.item(at: path) as? IconItemView)?.nameField
+        }
+        let row = tableView.selectedRow
+        let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier("name"))
+        guard row >= 0, column >= 0 else { return nil }
+        tableView.scrollRowToVisible(row)
+        return (tableView.view(atColumn: column, row: row, makeIfNecessary: true) as? NSTableCellView)?.textField
     }
 
     /// Opens the batch rename sheet for the current selection.
@@ -2614,15 +2662,30 @@ final class ActivatingTableView: NSTableView {
     var onContextMenu: (() -> Void)?
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
+    /// A second, slow click on the name of the only selected item: rename it.
+    var onRenameClick: (() -> Void)?
+    private let renameClick = SlowClickRename()
 
     override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let clickedRow = row(at: point)
+        // As in Finder: clicking the name of the item that was already the
+        // only one selected, in the active list, renames it after a moment
+        // (unless it turns into a double-click or a drag).
+        let wasOnlySelected = clickedRow >= 0 && selectedRowIndexes == [clickedRow] && window?.firstResponder === self
+        renameClick.cancel()
         onActivate?()
         // As in Finder's list: dragging from a file's name or icon moves the
         // files; dragging from anywhere else draws a selection frame.
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        let point = convert(event.locationInWindow, from: nil)
         guard event.clickCount == 1, flags.isSubset(of: [.command, .shift]), !isOnItem(point) else {
+            let start = NSEvent.mouseLocation
             super.mouseDown(with: event)
+            if event.clickCount == 1, flags.isEmpty, wasOnlySelected, isOnName(point),
+               hypot(NSEvent.mouseLocation.x - start.x, NSEvent.mouseLocation.y - start.y) < 4,
+               selectedRowIndexes == [clickedRow] {
+                renameClick.schedule { [weak self] in self?.onRenameClick?() }
+            }
             return
         }
         trackSelectionFrame(from: point, mouseDown: event, flags: flags)
@@ -2641,6 +2704,21 @@ final class ActivatingTableView: NSTableView {
         }
         onContextMenu?()
         return super.menu(for: event)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        renameClick.cancel()
+        super.scrollWheel(with: event)
+    }
+
+    /// The point is on the text of a file's name.
+    private func isOnName(_ point: NSPoint) -> Bool {
+        let row = row(at: point), column = column(at: point)
+        guard row >= 0, column >= 0, tableColumns[column].identifier.rawValue == "name",
+              let field = (view(atColumn: column, row: row, makeIfNecessary: false) as? NSTableCellView)?.textField else { return false }
+        var text = field.convert(field.bounds, to: self)
+        text.size.width = min(text.width, field.attributedStringValue.size().width + 4)
+        return text.insetBy(dx: -2, dy: -2).contains(point)
     }
 
     /// The point is on a file's icon or the text of its name (or on a
@@ -2727,6 +2805,7 @@ final class ActivatingTableView: NSTableView {
     var onOpen: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {
+        renameClick.cancel()
         // A key the user gave a menu command (⌥J, ⌃R, F5 …) must reach the
         // menu before type-select turns it into a letter.
         if MenuKeyRouting.performMenuKey(event) { return }
@@ -2798,10 +2877,35 @@ private final class BrowserCollectionView: NSCollectionView {
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
     var onOpen: (() -> Void)?
+    var onRenameClick: (() -> Void)?
+    private let renameClick = SlowClickRename()
 
     override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let path = indexPathForItem(at: point)
+        let wasOnlySelected = path != nil && selectionIndexPaths == [path!] && window?.firstResponder === self
+        renameClick.cancel()
         onActivate?()
         super.mouseDown(with: event)
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if event.clickCount == 1, flags.isEmpty, wasOnlySelected, let path,
+           let field = (item(at: path) as? IconItemView)?.nameField,
+           field.convert(field.bounds, to: self).insetBy(dx: -2, dy: -2).contains(point) {
+            renameClick.schedule { [weak self] in
+                guard let self, self.selectionIndexPaths == [path] else { return }
+                self.onRenameClick?()
+            }
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        renameClick.cancel()
+        super.mouseDragged(with: event)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        renameClick.cancel()
+        super.scrollWheel(with: event)
     }
 
     /// As in the list: a right-click on a tile outside the selection selects
@@ -2822,6 +2926,7 @@ private final class BrowserCollectionView: NSCollectionView {
     }
 
     override func keyDown(with event: NSEvent) {
+        renameClick.cancel()
         if MenuKeyRouting.performMenuKey(event) { return }
         if event.keyCode == 125, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function]) == .command,
            let onOpen {
@@ -2887,6 +2992,9 @@ private final class IconItemView: NSCollectionViewItem {
         ])
         view = container
     }
+
+    /// The name under the icon, for renaming in place.
+    var nameField: NSTextField { nameLabel }
 
     func configure(name: String, image: NSImage, badgeColor: NSColor? = nil, badgeTip: String? = nil) {
         nameLabel.stringValue = name
@@ -3347,5 +3455,25 @@ private final class ColumnMenuDelegate: NSObject, NSMenuDelegate {
         var hidden = BrowserPaneViewController.hiddenColumns
         if hidden.contains(id) { hidden.remove(id) } else { hidden.insert(id) }
         BrowserPaneViewController.hiddenColumns = hidden
+    }
+}
+
+
+/// Waits a moment after a click on a selected item's name before renaming,
+/// so a double-click or a drag can still take over (Finder's slow click).
+@MainActor
+private final class SlowClickRename {
+    private var work: DispatchWorkItem?
+
+    func schedule(_ action: @escaping () -> Void) {
+        cancel()
+        let work = DispatchWorkItem(block: action)
+        self.work = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(NSEvent.doubleClickInterval, 0.5), execute: work)
+    }
+
+    func cancel() {
+        work?.cancel()
+        work = nil
     }
 }

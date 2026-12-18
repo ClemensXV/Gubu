@@ -188,6 +188,11 @@ public final class RenameOperation {
     /// Asks for the new name. False when cancelled or nothing changes.
     public func prepare() -> Bool {
         guard let answer = questions.newName(for: item) else { return false }
+        return prepare(newName: answer)
+    }
+
+    /// Uses a name typed in place instead of asking. False when nothing changes.
+    public func prepare(newName answer: String) -> Bool {
         let newName = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !newName.isEmpty, newName != item.name else { return false }
         let destination = item.url.deletingLastPathComponent().appendingPathComponent(newName)

@@ -367,7 +367,7 @@ can be changed in Settings ▸ Keyboard Shortcuts.
 | Copy / Move to Other Pane | ⌃⌘C / ⌃⌘M |
 | New Folder / with Selection | ⇧⌘N / ⌃⌘N |
 | Make Alias | ⌃⌘A |
-| Rename / Batch Rename | ↩ / ⌥⌘R |
+| Rename in place (or click a selected name again) / Batch Rename | ↩ / ⌥⌘R |
 | Duplicate | ⌘D |
 | Open / Edit | ⌘O or ⌘↓ / ⌘E |
 | Move to Trash / Empty Trash | ⌘⌫ / ⇧⌘⌫ |
