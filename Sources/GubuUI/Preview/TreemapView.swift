@@ -26,7 +26,7 @@ final class TreemapView: NSView {
     /// The kinds shown, largest share first; nil stands for the merged
     /// "smaller items" entries.
     private var legend: [(kind: TreemapKind?, bytes: Int64)] = []
-    /// The drawn map (tiles, cushions, labels, legend), redrawn only when
+    /// The drawn map (tiles, bevels, labels, legend), redrawn only when
     /// the layout, the appearance or the screen changes. Hover and click
     /// outlines go on top of it.
     private var rendered: NSImage?
@@ -187,9 +187,7 @@ final class TreemapView: NSView {
     }
 
     private func path(for tile: Tile, inset: CGFloat = 0) -> NSBezierPath {
-        let rect = tile.rect.insetBy(dx: inset, dy: inset)
-        let radius = max(TreemapGeometry.cornerRadius(for: tile.rect, folder: tile.node.isDirectory) - inset, 0)
-        return radius > 0 ? NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius) : NSBezierPath(rect: rect)
+        NSBezierPath(rect: tile.rect.insetBy(dx: inset, dy: inset))
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -200,13 +198,6 @@ final class TreemapView: NSView {
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        rendered = nil
-        needsDisplay = true
-    }
-
-    override func viewDidEndLiveResize() {
-        super.viewDidEndLiveResize()
-        // Cushions are left out while resizing; draw them again.
         rendered = nil
         needsDisplay = true
     }
@@ -246,9 +237,8 @@ final class TreemapView: NSView {
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let dark = isDark
-            let cushions = !inLiveResize
             for tile in tiles {
-                drawTile(tile, in: context, dark: dark, cushion: cushions)
+                drawTile(tile, dark: dark)
             }
             drawLegend(dark: dark)
         }
@@ -257,50 +247,23 @@ final class TreemapView: NSView {
         return NSImage(cgImage: image, size: bounds.size)
     }
 
-    /// A soft light from the top left and a darker rim: each file looks
-    /// like a little cushion (as in SequoiaView and GrandPerspective).
-    private static let cushion: CGGradient? = CGGradient(
-        colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-        colorComponents: [1, 1, 1, TreemapPalette.highlight,
-                          1, 1, 1, 0,
-                          0, 0, 0, TreemapPalette.shadow * 0.35,
-                          0, 0, 0, TreemapPalette.shadow],
-        locations: [0, 0.45, 0.75, 1], count: 4)
-    /// Folders: a gentle light from above, so their frames read as raised.
-    private static let folderShade: CGGradient? = CGGradient(
-        colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-        colorComponents: [1, 1, 1, 0.10, 1, 1, 1, 0, 0, 0, 0, 0.10],
-        locations: [0, 0.5, 1], count: 3)
-
-    private func drawTile(_ tile: Tile, in context: CGContext, dark: Bool, cushion: Bool) {
+    /// A flat tile with a thin bevel: light on the top and left edges,
+    /// dark on the bottom and right, so it reads as raised.
+    private func drawTile(_ tile: Tile, dark: Bool) {
         let rect = tile.rect
         let base = fill(for: tile, dark: dark)
-        let shape = path(for: tile)
         NSColor(srgbRed: base.red, green: base.green, blue: base.blue, alpha: 1).setFill()
-        shape.fill()
-        if cushion, rect.width >= 5, rect.height >= 5 {
-            context.saveGState()
-            shape.addClip()
-            if tile.node.isDirectory {
-                if let gradient = Self.folderShade {
-                    context.drawLinearGradient(gradient, start: CGPoint(x: rect.minX, y: rect.minY),
-                                               end: CGPoint(x: rect.minX, y: rect.maxY), options: [])
-                }
-            } else if let gradient = Self.cushion {
-                // In the tile's own unit square, so the light is an ellipse that fits it.
-                context.translateBy(x: rect.minX, y: rect.minY)
-                context.scaleBy(x: rect.width, y: rect.height)
-                context.drawRadialGradient(gradient, startCenter: CGPoint(x: 0.36, y: 0.3), startRadius: 0,
-                                           endCenter: CGPoint(x: 0.5, y: 0.5), endRadius: 0.75,
-                                           options: [.drawsAfterEndLocation])
-            }
-            context.restoreGState()
-        }
-        if tile.node.isDirectory, rect.width >= 4, rect.height >= 4 {
-            NSColor.black.withAlphaComponent(dark ? 0.45 : 0.16).setStroke()
-            let outline = path(for: tile, inset: 0.25)
-            outline.lineWidth = 0.5
-            outline.stroke()
+        rect.fill()
+        let edge = TreemapGeometry.bevelWidth(for: rect)
+        if edge > 0 {
+            // Folders are frames: a quieter bevel than the files on them.
+            let strength: CGFloat = tile.node.isDirectory ? 0.6 : 1
+            NSColor.white.withAlphaComponent(TreemapPalette.bevelLight(dark: dark) * strength).setFill()
+            CGRect(x: rect.minX, y: rect.minY, width: rect.width - edge, height: edge).fill(using: .sourceOver)
+            CGRect(x: rect.minX, y: rect.minY + edge, width: edge, height: rect.height - edge * 2).fill(using: .sourceOver)
+            NSColor.black.withAlphaComponent(TreemapPalette.bevelShadow(dark: dark) * strength).setFill()
+            CGRect(x: rect.minX, y: rect.maxY - edge, width: rect.width, height: edge).fill(using: .sourceOver)
+            CGRect(x: rect.maxX - edge, y: rect.minY, width: edge, height: rect.height - edge).fill(using: .sourceOver)
         }
         drawLabel(for: tile, on: base)
     }
@@ -353,8 +316,9 @@ final class TreemapView: NSView {
         }
     }
 
+    /// Names in the system font; sizes (regular weight) with even digits.
     private static func font(_ weight: NSFont.Weight) -> NSFont {
-        .systemFont(ofSize: 10, weight: weight)
+        weight == .regular ? .monospacedDigitSystemFont(ofSize: 10, weight: .regular) : .systemFont(ofSize: 10, weight: weight)
     }
 
     /// Draws text already shortened to fit `rect`.
@@ -384,9 +348,9 @@ final class TreemapView: NSView {
             guard x + 13 + textWidth <= bounds.maxX - 2 else { break }
             let swatch = CGRect(x: x, y: y + (height - 9) / 2 + 1, width: 9, height: 9)
             NSColor(srgbRed: base.red, green: base.green, blue: base.blue, alpha: 1).setFill()
-            NSBezierPath(roundedRect: swatch, xRadius: 2, yRadius: 2).fill()
+            swatch.fill()
             NSColor.black.withAlphaComponent(dark ? 0.4 : 0.15).setStroke()
-            let ring = NSBezierPath(roundedRect: swatch.insetBy(dx: 0.25, dy: 0.25), xRadius: 2, yRadius: 2)
+            let ring = NSBezierPath(rect: swatch.insetBy(dx: 0.25, dy: 0.25))
             ring.lineWidth = 0.5
             ring.stroke()
             (name as NSString).draw(at: CGPoint(x: x + 13, y: y + (height - font.boundingRectForFont.height) / 2 + 1), withAttributes: attributes)

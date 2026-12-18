@@ -17,6 +17,8 @@ public enum TreemapKind: Int, CaseIterable, Sendable {
         let ext = `extension`.lowercased()
         guard !ext.isEmpty else { return .other }
         if model3DExtensions.contains(ext) { return .model3D }
+        // Raw data: macOS calls .bin a MacBinary archive, which it rarely is.
+        if ext == "bin" || ext == "dat" { return .other }
         guard let type = UTType(filenameExtension: ext), !type.identifier.hasPrefix("dyn.") else {
             return codeExtensions.contains(ext) ? .code : .other
         }
@@ -114,64 +116,58 @@ public struct TreemapRGB: Equatable, Sendable {
     }
 }
 
-/// The colours of the treemap, for light and dark appearance.
+/// The colours of the treemap, for light and dark appearance: clear hues in
+/// the spirit of the system colours, one per kind.
 public enum TreemapPalette {
-    /// How strongly the cushion lightens its brightest spot and darkens its
-    /// rim; label colours are chosen to stay readable across both.
-    public static let highlight: CGFloat = 0.22
-    public static let shadow: CGFloat = 0.24
+    /// The bevel that makes each tile look raised: a light edge on the top
+    /// and left, a dark one on the bottom and right (white or black at this
+    /// strength over the fill).
+    public static func bevelLight(dark: Bool) -> CGFloat { dark ? 0.30 : 0.55 }
+    public static func bevelShadow(dark: Bool) -> CGFloat { dark ? 0.50 : 0.28 }
 
     public static func color(for kind: TreemapKind, dark: Bool) -> TreemapRGB {
         switch (kind, dark) {
-        case (.image, false): return TreemapRGB(hex: 0x6CC48A)
-        case (.video, false): return TreemapRGB(hex: 0xB792E3)
-        case (.audio, false): return TreemapRGB(hex: 0xF2A65A)
-        case (.code, false): return TreemapRGB(hex: 0x74AAE8)
-        case (.document, false): return TreemapRGB(hex: 0xEC8F8A)
-        case (.archive, false): return TreemapRGB(hex: 0xDCC46A)
-        case (.model3D, false): return TreemapRGB(hex: 0x5FCBC6)
-        case (.other, false): return TreemapRGB(hex: 0xBDB5A8)
-        case (.image, true): return TreemapRGB(hex: 0x2A7547)
-        case (.video, true): return TreemapRGB(hex: 0x7148A8)
-        case (.audio, true): return TreemapRGB(hex: 0xA1541A)
-        case (.code, true): return TreemapRGB(hex: 0x2C64A8)
-        case (.document, true): return TreemapRGB(hex: 0xA83C3A)
-        case (.archive, true): return TreemapRGB(hex: 0x76641A)
-        case (.model3D, true): return TreemapRGB(hex: 0x1C7470)
-        case (.other, true): return TreemapRGB(hex: 0x645F57)
+        case (.image, false): return TreemapRGB(hex: 0x34C759)
+        case (.video, false): return TreemapRGB(hex: 0xBF5AF2)
+        case (.audio, false): return TreemapRGB(hex: 0xFF9F0A)
+        case (.code, false): return TreemapRGB(hex: 0x4A9DFF)
+        case (.document, false): return TreemapRGB(hex: 0xFF5A6E)
+        case (.archive, false): return TreemapRGB(hex: 0xFFCC00)
+        case (.model3D, false): return TreemapRGB(hex: 0x00C7BE)
+        case (.other, false): return TreemapRGB(hex: 0xA1A1A6)
+        case (.image, true): return TreemapRGB(hex: 0x26B04C)
+        case (.video, true): return TreemapRGB(hex: 0x8A3FD1)
+        case (.audio, true): return TreemapRGB(hex: 0xF08C00)
+        case (.code, true): return TreemapRGB(hex: 0x2F7FE0)
+        case (.document, true): return TreemapRGB(hex: 0xE5404F)
+        case (.archive, true): return TreemapRGB(hex: 0xE0B800)
+        case (.model3D, true): return TreemapRGB(hex: 0x1FB8B0)
+        case (.other, true): return TreemapRGB(hex: 0x6A6A70)
         }
     }
 
     /// The "N smaller items" entry: plain gray, it is a mix of everything.
     public static func mergedColor(dark: Bool) -> TreemapRGB {
-        dark ? TreemapRGB(hex: 0x505052) : TreemapRGB(hex: 0xC4C4C6)
+        dark ? TreemapRGB(hex: 0x48484C) : TreemapRGB(hex: 0xD1D1D6)
     }
 
-    /// A folder's frame: neutral, a step darker (light) or lighter (dark)
-    /// with every level, so nesting shows without competing with the kinds.
+    /// A folder's frame: a cool neutral, a step darker (light) or lighter
+    /// (dark) with every level, so nesting shows without competing with the kinds.
     public static func folderColor(depth: Int, dark: Bool) -> TreemapRGB {
         let step = CGFloat(min(max(depth, 0), 5))
         return dark
-            ? TreemapRGB(0.17 + step * 0.025, 0.17 + step * 0.025, 0.185 + step * 0.025)
-            : TreemapRGB(0.90 - step * 0.045, 0.90 - step * 0.045, 0.915 - step * 0.045)
+            ? TreemapRGB(0.13 + step * 0.03, 0.135 + step * 0.03, 0.15 + step * 0.03)
+            : TreemapRGB(0.94 - step * 0.035, 0.945 - step * 0.035, 0.96 - step * 0.035)
     }
 
-    /// Black or white, whichever reads better on `background`, counting the
-    /// cushion's light and dark parts too.
+    /// Black or white, whichever reads better on `background`.
     public static func labelIsDark(on background: TreemapRGB) -> Bool {
-        worstContrast(of: .black, on: background) >= worstContrast(of: .white, on: background)
+        TreemapRGB.black.contrast(with: background) >= TreemapRGB.white.contrast(with: background)
     }
 
     /// The label colour for a background.
     public static func label(on background: TreemapRGB) -> TreemapRGB {
         labelIsDark(on: background) ? .black : .white
-    }
-
-    /// The lowest contrast of `text` anywhere on a cushion of `background`.
-    public static func worstContrast(of text: TreemapRGB, on background: TreemapRGB) -> CGFloat {
-        let lit = background.mixed(with: .white, highlight)
-        let shaded = background.mixed(with: .black, shadow)
-        return min(text.contrast(with: background), text.contrast(with: lit), text.contrast(with: shaded))
     }
 }
 
@@ -268,10 +264,8 @@ public enum TreemapGeometry {
         return label(low)
     }
 
-    /// Corner radius for a tile: a few points, less on small ones, none on tiny ones.
-    public static func cornerRadius(for tile: CGRect, folder: Bool) -> CGFloat {
-        let side = min(tile.width, tile.height)
-        guard side >= 6 else { return 0 }
-        return min(folder ? 4 : 3, side / 4)
+    /// Width of a tile's bevel: one point, none on tiles too small to show it.
+    public static func bevelWidth(for tile: CGRect) -> CGFloat {
+        min(tile.width, tile.height) >= 4 ? 1 : 0
     }
 }

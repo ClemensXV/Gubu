@@ -49,11 +49,12 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   right-click › Show Treemap): every file and folder becomes a rectangle sized
   by the space it takes. Files are coloured by kind (images, video, audio,
   code and text, documents, archives, 3D models, other), with a legend below
-  the map listing the kinds it shows, largest first. Each file is shaded like
-  a small cushion, folders are framed and set apart by a little space, with
-  their name and size on top, so the nesting reads at a glance. Large enough
-  rectangles show name and size, shortened with the extension kept; small
-  ones stay unlabelled. The colours follow light and dark mode and keep
+  the map listing the kinds it shows, largest first. The tiles are crisp,
+  flat and slightly raised (a thin light edge at the top and left, a dark one
+  at the bottom and right); folders are framed and set apart by a little
+  space, with their name and size on top, so the nesting reads at a glance.
+  Large enough rectangles show name and size, shortened with the extension
+  kept; small ones stay unlabelled. The colours follow light and dark mode and keep
   their labels readable. Hover for name, size and share; click an item to
   open its folder in the other pane with it selected. Each map has a tab of
   its own there, reused by its later clicks; once you navigate in that tab
