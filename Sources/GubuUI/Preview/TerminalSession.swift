@@ -66,12 +66,40 @@ public final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
 
     /// The view has the keyboard, or a view inside it does.
     public static func ownsFocus(_ responder: NSResponder?) -> Bool {
+        focusedTerminal(responder) != nil
+    }
+
+    /// The terminal that has the keyboard, if any.
+    private static func focusedTerminal(_ responder: NSResponder?) -> TerminalView? {
         var view = responder as? NSView
         while let current = view {
-            if current is TerminalView { return true }
+            if let terminal = current as? TerminalView { return terminal }
             view = current.superview
         }
-        return false
+        return nil
+    }
+
+    /// Copies the terminal's selected text, as ⌘C does in Terminal.
+    /// False when no terminal has the keyboard.
+    @discardableResult
+    public static func copy(from responder: NSResponder?, sender: Any?) -> Bool {
+        guard let terminal = focusedTerminal(responder) else { return false }
+        terminal.copy(sender as Any)
+        return true
+    }
+
+    /// Types the clipboard's text into the terminal, as ⌘V does in Terminal.
+    /// False when no terminal has the keyboard.
+    @discardableResult
+    public static func paste(into responder: NSResponder?, sender: Any?) -> Bool {
+        guard let terminal = focusedTerminal(responder) else { return false }
+        terminal.paste(sender as Any)
+        return true
+    }
+
+    /// The pasteboard holds text the terminal can paste.
+    public static var canPaste: Bool {
+        NSPasteboard.general.string(forType: .string) != nil
     }
 
     private static func folderTitle(_ url: URL) -> String {

@@ -56,6 +56,10 @@ extension MainWindowController: NSMenuItemValidation {
             return !isEditingText && activePane.canRemoveCloudDownload
         case #selector(goUp(_:)):
             return !isEditingText && !activePane.model.isSearchResults && activePane.model.canGoUp
+        // The shell has no undo, and file operations are not undone from it.
+        case #selector(undo(_:)) where terminalHasFocus,
+             #selector(redo(_:)) where terminalHasFocus:
+            return false
         case #selector(undo(_:)):
             if let text = editingTextView, text.isEditable {
                 menuItem.title = NSLocalizedString("Undo", comment: "Edit menu item")
@@ -76,6 +80,15 @@ extension MainWindowController: NSMenuItemValidation {
              #selector(copy(_:)) where editingTextView != nil,
              #selector(paste(_:)) where editingTextView != nil:
             return editingTextView?.validateUserInterfaceItem(menuItem) ?? false
+        // A terminal with the keyboard gets the clipboard, not the files.
+        case #selector(copy(_:)) where terminalHasFocus:
+            return true
+        case #selector(paste(_:)) where terminalHasFocus:
+            return TerminalSession.canPaste
+        case #selector(cut(_:)) where terminalHasFocus,
+             #selector(renameSelection(_:)) where terminalHasFocus,
+             #selector(moveToTrash(_:)) where terminalHasFocus:
+            return false
         case #selector(copy(_:)):
             // Copying out of an archive unpacks the items for the clipboard.
             return !activePane.model.isRemote && !activePane.selectedItems.isEmpty

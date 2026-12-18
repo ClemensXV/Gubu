@@ -1555,11 +1555,13 @@ public final class MainWindowController: NSWindowController {
     // to the text, not to the last file operation.
     @objc func undo(_ sender: Any?) {
         if let text = editingTextView, text.isEditable { text.undoManager?.undo(); return }
+        if terminalHasFocus { return }
         history.undo()
     }
 
     @objc func redo(_ sender: Any?) {
         if let text = editingTextView, text.isEditable { text.undoManager?.redo(); return }
+        if terminalHasFocus { return }
         history.redo()
     }
 
@@ -2134,6 +2136,8 @@ public final class MainWindowController: NSWindowController {
     }
 
     @objc public func moveToTrash(_ sender: Any?) {
+        // ⌘⌫ in a terminal deletes the line there, never files.
+        if terminalHasFocus { return }
         activePane.performMoveToTrash()
     }
 
@@ -2159,18 +2163,27 @@ public final class MainWindowController: NSWindowController {
         return text
     }
 
+    /// A terminal has the keyboard: the clipboard and the file commands
+    /// on the keyboard (⌘Z, ⌘⌫) belong to it, not to the files.
+    var terminalHasFocus: Bool {
+        TerminalSession.ownsFocus(window?.firstResponder)
+    }
+
     @objc public func cut(_ sender: Any?) {
         if let text = editingTextView { text.cut(sender); return }
+        if terminalHasFocus { NSSound.beep(); return }
         activePane.cut(sender)
     }
 
     @objc public func copy(_ sender: Any?) {
         if let text = editingTextView { text.copy(sender); return }
+        if TerminalSession.copy(from: window?.firstResponder, sender: sender) { return }
         activePane.copy(sender)
     }
 
     @objc public func paste(_ sender: Any?) {
         if let text = editingTextView { text.paste(sender); return }
+        if TerminalSession.paste(into: window?.firstResponder, sender: sender) { return }
         activePane.paste(sender)
     }
 
