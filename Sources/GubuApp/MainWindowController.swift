@@ -285,9 +285,24 @@ public final class MainWindowController: NSWindowController {
         sidebarViewController.onSelectTag = { [weak self] tag in
             self?.showItems(taggedWith: tag)
         }
+        // Files dropped on a sidebar folder go in by the panes' own drop
+        // rules; the pane that takes them shows the progress.
+        sidebarViewController.onFileDragOperation = { [weak self] urls, folder, modifiers in
+            self?.sidebarDropPane?.dropOperation(for: urls, into: folder, modifiers: modifiers) ?? []
+        }
+        sidebarViewController.onFileDrop = { [weak self] urls, folder, modifiers in
+            self?.sidebarDropPane?.drop(urls, into: folder, modifiers: modifiers) ?? false
+        }
         sidebarViewController.onSelect = { [weak self] url in
             self?.showFolder(url)
         }
+    }
+
+    /// The pane that carries out a drop on a sidebar folder: the active
+    /// one, or the other one while the active one shows a server or an
+    /// archive, which cannot copy local files.
+    private var sidebarDropPane: BrowserPaneViewController? {
+        [activePane, otherPane].first { $0.acceptsFileDrops }
     }
 
     /// Shows a local folder in the active pane, or in a new tab when that
@@ -1656,6 +1671,11 @@ public final class MainWindowController: NSWindowController {
         _ = activePane.selectItems(matching: SelectionPattern("*"), adding: false, includeFolders: true)
         let count = activePane.selectItems(matching: SelectionPattern(pattern), adding: true, includeFolders: true)
         ScriptedDialogAnswers.log("[bridge] pane \(activePaneIndex) in \(activePane.model.directory.lastPathComponent): \(count) selected, \(activePane.selectedItems.map(\.name))")
+    }
+
+    /// Drops files on the sidebar row of a folder, the way a drag does.
+    func testSidebarDrop(_ urls: [URL], onFolder folder: URL, modifiers: NSEvent.ModifierFlags) -> Bool {
+        sidebarViewController.testDropFiles(urls, onFolder: folder, modifiers: modifiers)
     }
 
     func testActivatePane(_ index: Int) {

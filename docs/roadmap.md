@@ -122,7 +122,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 
 Decided on 2026-12-18; not started.
 
-- [ ] Sidebar: drop files on a folder in the sidebar to move or copy them
+- [x] Sidebar: drop files on a folder in the sidebar to move or copy them
       there, with Finder's rules (⌥ copies, ⌘ moves, move on one disk,
       copy across disks). Today the sidebar only takes folders, as new
       favorites, and files on a tag.

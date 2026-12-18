@@ -158,8 +158,9 @@ extension BrowserPaneViewController {
 
     /// Finder's rules: ⌥⌘ alias, ⌥ copy, ⌘ move; without a key, move on the
     /// same volume and copy to another. The cursor badge shows which.
-    private func dropAction(for urls: [URL], destination: URL) -> DropAction {
-        let flags = NSEvent.modifierFlags
+    /// `modifiers` are the keys held, read from the event by default.
+    private func dropAction(for urls: [URL], destination: URL, modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) -> DropAction {
+        let flags = modifiers
         return DropRules.action(
             sources: urls,
             destination: destination,
@@ -200,9 +201,13 @@ extension BrowserPaneViewController {
         let urls = draggedURLs(info)
         // Items dragged out of an archive arrive as promises: always a copy.
         if urls.isEmpty { return Self.hasPromises(info) ? .copy : [] }
+        return dragOperation(for: urls, destination: destination, modifiers: NSEvent.modifierFlags)
+    }
+
+    fileprivate func dragOperation(for urls: [URL], destination: URL, modifiers: NSEvent.ModifierFlags) -> NSDragOperation {
         // Dropping items back into the folder they come from does nothing,
         // unless they are copied or aliased.
-        let action = dropAction(for: urls, destination: destination)
+        let action = dropAction(for: urls, destination: destination, modifiers: modifiers)
         if action == .move, DropRules.allAlreadyIn(urls, destination) {
             return []
         }
@@ -268,8 +273,8 @@ extension BrowserPaneViewController {
         return true
     }
 
-    fileprivate func performDrop(_ urls: [URL], destination: URL) {
-        switch dropAction(for: urls, destination: destination) {
+    fileprivate func performDrop(_ urls: [URL], destination: URL, modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) {
+        switch dropAction(for: urls, destination: destination, modifiers: modifiers) {
         case .copy:
             transfer(sources: urls, to: destination, kind: .copy)
         case .move:
@@ -283,6 +288,65 @@ extension BrowserPaneViewController {
                 NSAlert(error: error).runModal()
             }
             model.reload()
+        }
+    }
+}
+
+// MARK: - A folder in the sidebar
+
+extension BrowserPaneViewController {
+    /// Drag feedback for files dragged onto a folder outside the panes (a
+    /// sidebar row). `modifiers` are the keys held during the drag.
+    public func dropOperation(for urls: [URL], into destination: URL, modifiers: NSEvent.ModifierFlags) -> NSDragOperation {
+        guard acceptsFileDrops, !urls.isEmpty, destination.isFileURL,
+              DropRules.canDrop(urls, intoFolder: destination) else { return [] }
+        if Self.isUserTrash(destination) {
+            // Into the Trash nothing is copied: it is Move to Trash.
+            return DropRules.allAlreadyIn(urls, destination) ? [] : .move
+        }
+        return dragOperation(for: urls, destination: destination, modifiers: modifiers)
+    }
+
+    /// Copies or moves files dropped on a folder outside the panes, by the
+    /// same rules and with the same questions, progress and undo as a drop
+    /// into a pane; the Trash takes them as Move to Trash does. Progress
+    /// shows in this pane.
+    @discardableResult
+    public func drop(_ urls: [URL], into destination: URL, modifiers: NSEvent.ModifierFlags) -> Bool {
+        guard !dropOperation(for: urls, into: destination, modifiers: modifiers).isEmpty else { return false }
+        if Self.isUserTrash(destination) {
+            trashDropped(DropRules.notAlreadyIn(urls, destination))
+        } else {
+            performDrop(urls, destination: destination, modifiers: modifiers)
+        }
+        return true
+    }
+
+    /// The Trash of the startup disk, which the sidebar can show.
+    static func isUserTrash(_ url: URL) -> Bool {
+        guard let trash = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else { return false }
+        return trash.standardizedFileURL.path == url.standardizedFileURL.path
+    }
+
+    /// Moves dropped files to the Trash after the usual question, so the
+    /// drop can be undone like Move to Trash.
+    private func trashDropped(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        // Reading the items touches the disk: not on the main thread.
+        Task { [weak self] in
+            let items = await Task.detached { urls.compactMap { LocalFileProvider().item(at: $0) } }.value
+            guard let self, !items.isEmpty else { return }
+            let dialogs = PaneDialogs(
+                presentMessage: { [weak self] title, message in self?.presentMessage(title: title, message: message) },
+                presentError: { [weak self] error in
+                    self?.presentMessage(title: NSLocalizedString("The operation failed", comment: "Alert title"), message: error.localizedDescription)
+                }
+            )
+            let operation = TrashOperation(items: items, questions: dialogs)
+            guard operation.prepare() else { return }
+            operation.onRecord = { [weak self] in self?.onOperation?($0) }
+            await operation.run()
+            self.model.reload()
         }
     }
 }

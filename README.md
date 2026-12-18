@@ -107,6 +107,11 @@ was called Hippo before.
   lets Gubu see into it with Full Disk Access).
 - Sidebar sections: Favorites (import them from Finder in Settings),
   Locations, Cloud Drives, Network and Tags.
+- Drop files on a folder in the sidebar (a favorite, a disk, a cloud
+  drive) to move or copy them there by Finder's rules: they move on the
+  same disk and are copied to another one, ⌥ copies, ⌘ moves. Dropped on
+  the Trash they go to the Trash. Dropped between favorites, a folder is
+  added as a favorite.
 - iCloud Drive and OneDrive: files that are only in the cloud have a small
   cloud mark; Download Now and Remove Download (File menu or right-click)
   fetch them or free the space, as in Finder.

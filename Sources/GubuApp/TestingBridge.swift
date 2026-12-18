@@ -192,6 +192,17 @@ final class TestingBridge: NSObject {
             guard let pattern = payload.value("pattern") else { return }
             controller.testSelect(pattern)
 
+        case "sidebarDrop":
+            // Drops `paths` (one per line) on the sidebar row of `folder`,
+            // with ⌥ when `option` and ⌘ when `commandKey` is given.
+            guard let folder = payload.value("folder"), let paths = payload.value("paths") else { return }
+            var modifiers: NSEvent.ModifierFlags = []
+            if payload.value("option") != nil { modifiers.insert(.option) }
+            if payload.value("commandKey") != nil { modifiers.insert(.command) }
+            let urls = paths.split(separator: "\n").map { URL(fileURLWithPath: String($0)) }
+            let dropped = controller.testSidebarDrop(urls, onFolder: URL(fileURLWithPath: folder, isDirectory: true), modifiers: modifiers)
+            ScriptedDialogAnswers.log("[sidebarDrop] \(dropped)")
+
         case "activatePane":
             guard let raw = payload.value("index"), let index = Int(raw), index == 0 || index == 1 else { return }
             controller.testActivatePane(index)

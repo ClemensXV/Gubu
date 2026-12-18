@@ -307,4 +307,24 @@ func runInterfaceTests(_ driver: AppDriver) {
     let reset = iconSize([:])
     check(reset?.hasPrefix("[iconSize] size=60 tile=104x104") == true, "⌘0 brings the standard icon size back (\(reset ?? "no answer"))")
     _ = iconSize(["mode": "list"])
+
+    // MARK: Dropping on a sidebar folder
+
+    let sidebarTarget = root.appendingPathComponent("sidebar target", isDirectory: true)
+    try? fm.createDirectory(at: sidebarTarget, withIntermediateDirectories: true)
+    write(left.appendingPathComponent("dropped.txt"), "dropped")
+    func dropOnSidebar(_ name: String, _ extra: [String: String] = [:]) -> String? {
+        let before = driver.mark
+        driver.send("sidebarDrop", ["folder": sidebarTarget.path, "paths": left.appendingPathComponent(name).path].merging(extra) { $1 })
+        return driver.waitForLine(after: before) { $0.hasPrefix("[sidebarDrop]") }
+    }
+    check(dropOnSidebar("dropped.txt") == "[sidebarDrop] true", "a sidebar folder takes dropped files")
+    check(waitUntil { fm.fileExists(atPath: sidebarTarget.appendingPathComponent("dropped.txt").path) && !fm.fileExists(atPath: left.appendingPathComponent("dropped.txt").path) },
+          "on the same disk a file dropped on a sidebar folder moves there (\(names(in: left).filter { $0.hasPrefix("dropped") }) | \(names(in: sidebarTarget)))")
+    invoke("undo:")
+    check(waitUntil { fm.fileExists(atPath: left.appendingPathComponent("dropped.txt").path) && !fm.fileExists(atPath: sidebarTarget.appendingPathComponent("dropped.txt").path) },
+          "Undo brings the file dropped on the sidebar back")
+    check(dropOnSidebar("dropped.txt", ["option": "1"]) == "[sidebarDrop] true", "a sidebar folder takes a drop with ⌥")
+    check(waitUntil { fm.fileExists(atPath: sidebarTarget.appendingPathComponent("dropped.txt").path) } && fm.fileExists(atPath: left.appendingPathComponent("dropped.txt").path),
+          "with ⌥ the dropped file is copied and stays where it was (\(names(in: left).filter { $0.hasPrefix("dropped") }) | \(names(in: sidebarTarget)))")
 }

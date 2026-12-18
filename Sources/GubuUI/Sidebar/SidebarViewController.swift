@@ -20,6 +20,13 @@ public final class SidebarViewController: NSViewController {
     public var onSelectTag: ((FileTag) -> Void)?
     /// Files were dropped on a tag and tagged; panes should reload.
     public var onTagged: (() -> Void)?
+    /// How files dragged onto a folder row would arrive there (copy, move or
+    /// nothing), with the keys held. The window answers by the panes' drop
+    /// rules, so the cursor badge is the one a pane shows.
+    public var onFileDragOperation: ((_ urls: [URL], _ folder: URL, _ modifiers: NSEvent.ModifierFlags) -> NSDragOperation)?
+    /// Files dropped on a folder row: the window copies or moves them there
+    /// as a drop into a pane does, with its questions, progress and undo.
+    public var onFileDrop: ((_ urls: [URL], _ folder: URL, _ modifiers: NSEvent.ModifierFlags) -> Bool)?
     /// Asked to eject a disk image, removable drive or network share.
     public var onEject: ((URL) -> Void)?
     /// Tags section rows by favorite id.
@@ -552,6 +559,12 @@ extension SidebarViewController: NSMenuDelegate {
             outlineView.setDropItem(node, dropChildIndex: NSOutlineViewDropOnItemIndex)
             return .copy
         case nil:
+            // On a folder row (not between rows): the files go into it.
+            if let node, index == NSOutlineViewDropOnItemIndex, let folder = dropFolder(of: node) {
+                let operation = fileDropOperation(droppedFiles(info), into: folder, modifiers: NSEvent.modifierFlags)
+                if !operation.isEmpty { return operation }
+            }
+            // Between favorites, folders are added as favorites.
             guard let group = favoritesGroup, !droppedFolders(info).isEmpty,
                   let node, section(of: node) === group else { return [] }
             if node !== group, let row = group.children.firstIndex(where: { $0 === node }) {
@@ -595,12 +608,57 @@ extension SidebarViewController: NSMenuDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.reloadOwnTags() }
             return true
         case nil:
+            if let node = item as? FavoriteNode, index == NSOutlineViewDropOnItemIndex, let folder = dropFolder(of: node) {
+                return dropFiles(droppedFiles(info), into: folder, modifiers: NSEvent.modifierFlags)
+            }
             let folders = droppedFolders(info)
             guard !folders.isEmpty else { return false }
             apply(FavoritesEditing.add(folders, at: index < 0 ? nil : index, in: store.load()))
             return true
         }
     }
+
+    /// The folder a row stands for, when files can be dropped into it:
+    /// favorites, volumes, the Trash and cloud drives. Section titles, tags,
+    /// workspaces and servers have no folder of their own.
+    private func dropFolder(of node: FavoriteNode) -> URL? {
+        guard !roots.contains(where: { $0 === node }), let url = node.url, url.isFileURL,
+              tagRows[node.favorite.id] == nil, workspaceRows[node.favorite.id] == nil,
+              networkServers[node.favorite.id] == nil, bookmarkRows[node.favorite.id] == nil else { return nil }
+        return url
+    }
+
+    private func fileDropOperation(_ urls: [URL], into folder: URL, modifiers: NSEvent.ModifierFlags) -> NSDragOperation {
+        guard !urls.isEmpty else { return [] }
+        return onFileDragOperation?(urls, folder, modifiers) ?? []
+    }
+
+    /// Hands files dropped on a folder row to the window; the one way both
+    /// a real drop and the test bridge take.
+    private func dropFiles(_ urls: [URL], into folder: URL, modifiers: NSEvent.ModifierFlags) -> Bool {
+        guard !fileDropOperation(urls, into: folder, modifiers: modifiers).isEmpty else { return false }
+        return onFileDrop?(urls, folder, modifiers) ?? false
+    }
+
+    #if DEBUG
+    /// Drops `urls` on the sidebar row of `folder` as a drag would, adding
+    /// the folder to Favorites for the drop when no row shows it yet.
+    public func testDropFiles(_ urls: [URL], onFolder folder: URL, modifiers: NSEvent.ModifierFlags) -> Bool {
+        func row() -> FavoriteNode? {
+            roots.flatMap(\.children).first { $0.url?.standardizedFileURL.path == folder.standardizedFileURL.path }
+        }
+        var added: [Favorite]?
+        if row() == nil {
+            let before = store.load()
+            added = before
+            apply(FavoritesEditing.add([folder], at: nil, in: before))
+        }
+        guard let node = row(), let target = dropFolder(of: node) else { return false }
+        let dropped = dropFiles(urls, into: target, modifiers: modifiers)
+        if let added { apply(added) }
+        return dropped
+    }
+    #endif
 
     private func droppedFiles(_ info: NSDraggingInfo) -> [URL] {
         (info.draggingPasteboard.readObjects(
