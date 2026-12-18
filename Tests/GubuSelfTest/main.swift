@@ -1733,6 +1733,127 @@ do {
     try? FileManager.default.removeItem(at: root)
 }
 
+// MARK: - Merging compared files
+
+do {
+    func merge(_ left: String, _ right: String) -> FileMerge {
+        FileMerge(left: TextFile(text: left), right: TextFile(text: right))
+    }
+
+    let file = TextFile(text: "a\r\nb\nc")
+    check(file.lines == ["a", "b", "c"] && file.endings == ["\r\n", "\n", ""], "a text file keeps each line's ending")
+    check(file.text == "a\r\nb\nc", "a text file is written back byte for byte")
+    check(TextFile(text: "").lines.isEmpty && TextFile(text: "").text.isEmpty, "an empty file has no lines")
+    check(TextFile(text: "\n").lines == [""], "a lone line break is one empty line")
+    check(TextFile(text: "x\ry").lines == ["x", "y"], "a lone carriage return ends a line")
+
+    var changed = merge("one\ntwo\nthree\n", "one\nTWO\nthree\n")
+    check(changed.hunks.count == 1 && changed.hunks[0].left == 1..<2 && changed.hunks[0].right == 1..<2, "a changed line is one block")
+    changed.copyHunk(at: 0, to: .right)
+    check(changed.right.text == "one\ntwo\nthree\n" && changed.summary.isIdentical, "a block copies from left to right")
+    check(changed.isModified(.right) && !changed.isModified(.left), "only the side that got the block is modified")
+    check(changed.hunks.isEmpty, "the comparison is recomputed after copying")
+
+    var back = merge("one\ntwo\nthree\n", "one\nTWO\nthree\n")
+    back.copyHunk(at: 0, to: .left)
+    check(back.left.text == "one\nTWO\nthree\n" && !back.isModified(.right), "a block copies from right to left")
+
+    var several = merge("a\nb\nc\nd\ne\n", "a\nB\nc\nD\ne\n")
+    check(several.hunks.count == 2, "separate changes are separate blocks")
+    several.copyHunk(at: 1, to: .right)
+    check(several.right.text == "a\nB\nc\nd\ne\n" && several.hunks.count == 1, "copying one block leaves the others")
+    several.copyHunk(at: 0, to: .left)
+    check(several.left.text == "a\nB\nc\nd\ne\n" && several.summary.isIdentical, "blocks go either way in one comparison")
+
+    var insert = merge("a\nnew 1\nnew 2\nb\n", "a\nb\n")
+    check(insert.hunks.first?.right == 1..<1, "a block only on the left has an empty place on the right")
+    insert.copyHunk(at: 0, to: .right)
+    check(insert.right.text == "a\nnew 1\nnew 2\nb\n", "lines only on the left are inserted on the right")
+
+    var delete = merge("a\nb\n", "a\ngone\nb\n")
+    delete.copyHunk(at: 0, to: .right)
+    check(delete.right.text == "a\nb\n", "copying an empty side deletes the lines")
+
+    var undo = merge("a\nb\nc\n", "a\nX\nc\nY\n")
+    undo.copyHunk(at: 0, to: .right)
+    undo.copyHunk(at: 0, to: .right)
+    check(undo.right.text == "a\nb\nc\n", "two blocks are copied one after the other")
+    check(undo.undo() == .right && undo.right.text == "a\nb\nc\nY\n", "undo takes back the last block")
+    check(undo.undo() == .right && undo.right.text == "a\nX\nc\nY\n" && !undo.isModified(.right), "undo back to the start leaves the side unmodified")
+    check(!undo.canUndo && undo.canRedo, "redo is offered after undo")
+    undo.redo()
+    check(undo.right.text == "a\nb\nc\nY\n" && undo.canUndo, "redo applies the block again")
+    undo.markSaved(.right)
+    check(!undo.isModified(.right), "a saved side is no longer modified")
+    undo.copyHunk(at: 0, to: .left)
+    check(!undo.canRedo, "a new copy clears redo")
+
+    var intoEmpty = merge("x\ny\n", "")
+    intoEmpty.copyHunk(at: 0, to: .right)
+    check(intoEmpty.right.text == "x\ny\n", "an empty file takes the lines with their final line break")
+    var toEmpty = merge("", "x\n")
+    toEmpty.copyHunk(at: 0, to: .right)
+    check(toEmpty.right.text.isEmpty, "copying an empty file empties the other")
+
+    var noFinalBreak = merge("a\nb\nc", "a\nB\n")
+    noFinalBreak.copyHunk(at: 0, to: .right)
+    check(noFinalBreak.right.text == "a\nb\nc\n", "the target keeps its final line break")
+    var keepsMissingBreak = merge("a\nb\nc\n", "a\nB")
+    keepsMissingBreak.copyHunk(at: 0, to: .right)
+    check(keepsMissingBreak.right.text == "a\nb\nc", "the target keeps a missing final line break")
+    var windows = merge("a\nb\nnew\n", "a\r\nb\r\n")
+    windows.copyHunk(at: 0, to: .right)
+    check(windows.right.text == "a\r\nb\r\nnew\r\n", "copied lines take the target's line endings")
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-file-merge-\(UUID().uuidString)", isDirectory: true)
+    try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let script = root.appendingPathComponent("run.sh")
+    let latin = root.appendingPathComponent("latin.txt")
+    let marked = root.appendingPathComponent("marked.txt")
+    try? Data("echo old\n".utf8).write(to: script)
+    try? FileManager.default.setAttributes([.posixPermissions: 0o750], ofItemAtPath: script.path)
+    try? Data([0x63, 0x61, 0x66, 0xE9, 0x0A]).write(to: latin)
+    try? Data([0xEF, 0xBB, 0xBF] + Array("bom\n".utf8)).write(to: marked)
+    if let loaded = try? FileComparison.loadText(script) {
+        var scriptMerge = FileMerge(left: TextFile(text: "echo new\n"), right: loaded)
+        scriptMerge.copyHunk(at: 0, to: .right)
+        let date = FileComparison.modificationDate(of: script)
+        do {
+            try FileComparison.save(scriptMerge.right, to: script, expectedModificationDate: date)
+            let mode = (try? FileManager.default.attributesOfItem(atPath: script.path)[.posixPermissions] as? Int) ?? 0
+            check((try? String(contentsOf: script, encoding: .utf8)) == "echo new\n", "a merged file is saved")
+            check(mode == 0o750, "saving keeps the file's permissions")
+        } catch {
+            check(false, "a merged file is saved (\(error))")
+        }
+        check((try? FileComparison.save(scriptMerge.right, to: script, expectedModificationDate: Date.distantPast)) == nil,
+              "a file changed by another app is not overwritten")
+    } else {
+        check(false, "a text file loads for merging")
+    }
+    if let loaded = try? FileComparison.loadText(latin) {
+        check(loaded.encoding == .isoLatin1 && loaded.lines == ["café"], "a Latin-1 file is read as Latin-1")
+        check((try? loaded.data()) == Data([0x63, 0x61, 0x66, 0xE9, 0x0A]), "a Latin-1 file is written back as Latin-1")
+        var latinMerge = FileMerge(left: TextFile(text: "日本\n"), right: loaded)
+        latinMerge.copyHunk(at: 0, to: .right)
+        check((try? latinMerge.right.data()) == nil, "text Latin-1 can't hold is not saved")
+    } else {
+        check(false, "a Latin-1 file loads for merging")
+    }
+    if let loaded = try? FileComparison.loadText(marked) {
+        check(loaded.lines == ["bom"] && (try? loaded.data()) == Data([0xEF, 0xBB, 0xBF] + Array("bom\n".utf8)), "a byte order mark is kept")
+    } else {
+        check(false, "a file with a byte order mark loads")
+    }
+    let blob = root.appendingPathComponent("blob.bin")
+    try? Data([0, 1, 2]).write(to: blob)
+    check((try? FileComparison.loadText(blob)) == .some(nil), "binary files are not merged")
+    check(FileComparison.isWritable(script), "a file in a writable folder can be merged into")
+    try? FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: latin.path)
+    check(!FileComparison.isWritable(latin), "a read-only file can't be merged into")
+    try? FileManager.default.removeItem(at: root)
+}
+
 // MARK: - SMB addresses
 
 check(NetworkShares.smbURL(from: "smb://nas.local/Media")?.absoluteString == "smb://nas.local/Media", "a full smb URL is kept")
