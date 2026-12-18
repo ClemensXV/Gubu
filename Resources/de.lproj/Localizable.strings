@@ -949,3 +949,10 @@
 "Remove both keys from the selected command" = "Beide Tasten vom ausgewählten Befehl entfernen";
 "Double-click a key to record a new one." = "Doppelklicken Sie auf eine Taste, um eine neue aufzunehmen.";
 "Second key for “%@”" = "Zweite Taste für „%@“";
+"Command Palette…" = "Befehlspalette …";
+"Command Palette" = "Befehlspalette";
+"Find any menu command by typing part of its name, and run it with Return" = "Jeden Menübefehl finden, indem Sie einen Teil seines Namens tippen, und mit der Eingabetaste ausführen";
+"Search commands" = "Befehle suchen";
+"No matching command" = "Kein passender Befehl";
+"Type part of a command's name. ↑ and ↓ choose, Return runs it, Escape closes." = "Tippen Sie einen Teil des Befehlsnamens. ↑ und ↓ wählen aus, die Eingabetaste führt aus, Esc schließt.";
+"Not available right now" = "Im Moment nicht verfügbar";

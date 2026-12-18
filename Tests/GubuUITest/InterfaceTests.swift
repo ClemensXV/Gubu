@@ -234,4 +234,14 @@ func runInterfaceTests(_ driver: AppDriver) {
     press("c", 1 + 8)
     check(waitUntil { fm.fileExists(atPath: right.appendingPathComponent("key2.txt").path) }, "and the command's first key still copies")
     driver.send("shortcutPreset", ["name": "standard"])
+
+    // MARK: Command palette
+
+    select("key1.txt")
+    _ = expect("a file is selected for the palette") { $0.active.selected == ["key1.txt"] }
+    let beforePalette = driver.mark
+    driver.send("palette", ["query": "duplic", "run": "1"])
+    let listed = driver.waitForLine(after: beforePalette) { $0.hasPrefix("[palette]") }
+    check(listed?.hasPrefix("[palette] Duplicate") == true, "the command palette finds a command by part of its name (\(listed ?? "no answer"))")
+    check(waitUntil { fm.fileExists(atPath: left.appendingPathComponent("key1 copy.txt").path) }, "and Return runs it")
 }

@@ -288,6 +288,9 @@ into the pane's current folder. A folder can't be dropped into itself.
   open, ⌦ delete, F5 refresh) and save your own layouts under a name;
   changes go straight into the layout in use. Taking a key that is already
   used offers to move it.
+- Command palette (⌘P): type part of any menu command's name, or the
+  first letters of its words, and run it with Return. It shows each
+  command's keys and lists the commands you ran last first.
 - Languages: English by default, with German included. Settings ▸ Language
   can follow the system language.
 

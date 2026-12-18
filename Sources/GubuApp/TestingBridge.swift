@@ -122,10 +122,22 @@ final class TestingBridge: NSObject {
             let handled = controller.testPressMenuKey(key, modifiers: ShortcutModifiers(rawValue: Int(payload.value("modifiers") ?? "") ?? 0))
             ScriptedDialogAnswers.log("[menuKey] \(handled)")
 
+        case "palette":
+            // Opens the command palette, types `query` and, with `run`,
+            // presses Return. Answers with what it lists.
+            let palette = controller.testCommandPalette
+            if !palette.isShown { controller.showCommandPalette(nil) }
+            palette.testType(payload.values["query"] ?? "")
+            let names = palette.testShownNames.prefix(5).joined(separator: " | ")
+            if payload.value("run") != nil { palette.testRun() }
+            ScriptedDialogAnswers.log("[palette] \(names)")
+
         case "snapshot":
             // Writes the main window's content as a PNG, to look at a
             // change without bringing the test app forward.
-            guard let path = payload.value("path"), let view = controller.window?.contentView,
+            // `window: palette` takes the command palette instead.
+            let content = payload.value("window") == "palette" ? controller.testCommandPalette.testContentView : controller.window?.contentView
+            guard let path = payload.value("path"), let view = content,
                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
             view.cacheDisplay(in: view.bounds, to: rep)
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))

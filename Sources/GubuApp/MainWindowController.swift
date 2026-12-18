@@ -517,6 +517,61 @@ public final class MainWindowController: NSWindowController {
         return result
     }
 
+    // MARK: - Command palette
+
+    private lazy var commandPalette: CommandPaletteController = {
+        let palette = CommandPaletteController()
+        palette.onRun = { [weak self] id in self?.runCommand(id: id) }
+        return palette
+    }()
+
+    /// Every menu command, as the palette lists it: with the name it has
+    /// right now ("Undo Move") and whether it can run.
+    func commandPaletteItems() -> [CommandPaletteItem] {
+        // Menus only learn what is enabled when they are about to open.
+        func update(_ menu: NSMenu) {
+            menu.update()
+            for item in menu.items {
+                if let submenu = item.submenu, submenu.delegate == nil, submenu != NSApp.servicesMenu { update(submenu) }
+            }
+        }
+        if let mainMenu = NSApp.mainMenu { update(mainMenu) }
+        let entries = shortcutEntries()
+        let resolved = shortcuts.resolvedKeys(for: entries.map { ($0.entry.id, $0.entry.builtIn) })
+        let own = NSStringFromSelector(#selector(showCommandPalette(_:)))
+        return entries.compactMap { entry, item in
+            guard entry.id != own, !item.isHidden else { return nil }
+            let path = entry.title.components(separatedBy: " › ")
+            return CommandPaletteItem(
+                id: entry.id,
+                name: path.last ?? entry.title,
+                menu: path.dropLast().joined(separator: " › "),
+                keys: resolved[entry.id] ?? [],
+                isEnabled: item.isEnabled
+            )
+        }
+    }
+
+    /// The palette, for the test bridge.
+    var testCommandPalette: CommandPaletteController { commandPalette }
+
+    @objc func showCommandPalette(_ sender: Any?) {
+        guard let window else { return }
+        commandPalette.toggle(over: window, items: commandPaletteItems())
+    }
+
+    /// Runs a menu command by its shortcut ID, if it is enabled now.
+    @discardableResult
+    func runCommand(id: String) -> Bool {
+        guard let item = shortcutEntries().first(where: { $0.entry.id == id })?.item, let action = item.action else { return false }
+        item.menu?.update()
+        guard item.isEnabled else {
+            NSSound.beep()
+            return false
+        }
+        return NSApp.sendAction(action, to: item.target, from: item)
+    }
+
     @objc func showShortcuts(_ sender: Any?) {
         if shortcutsWindowController == nil {
             let controller = ShortcutsWindowController(store: shortcuts)

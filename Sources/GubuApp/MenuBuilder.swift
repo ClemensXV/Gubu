@@ -160,6 +160,10 @@ public enum MenuBuilder {
         let item = NSMenuItem()
         let menu = NSMenu(title: NSLocalizedString("View", comment: "Menu bar title"))
 
+        let paletteItem = makeItem(NSLocalizedString("Command Palette…", comment: "View menu item"), #selector(MainWindowController.showCommandPalette(_:)), "p", [.command], target)
+        paletteItem.toolTip = NSLocalizedString("Find any menu command by typing part of its name, and run it with Return", comment: "View menu item tooltip")
+        menu.addItem(paletteItem)
+        menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("as List", comment: "View menu item"), #selector(MainWindowController.setViewMode(_:)), "1", [.command], target, represented: ViewSettings.Mode.list.rawValue))
         menu.addItem(makeItem(NSLocalizedString("as Icons", comment: "View menu item"), #selector(MainWindowController.setViewMode(_:)), "2", [.command], target, represented: ViewSettings.Mode.icon.rawValue))
         menu.addItem(.separator())

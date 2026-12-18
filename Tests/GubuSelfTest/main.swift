@@ -2099,6 +2099,30 @@ do {
     check(resolved["goBack:"]?.count == 1, "its other key stays")
 }
 
+// MARK: - Command palette
+
+do {
+    func score(_ query: String, _ name: String, _ menu: String = "") -> Int? {
+        CommandMatcher.score(query: query, name: name, menu: menu)
+    }
+    check(score("", "New Folder") == 0, "an empty query matches every command")
+    check(score("xyz", "New Folder") == nil, "a command without the letters does not match")
+    check(score("new", "New Folder") != nil && score("NEW", "New Folder") == score("new", "New Folder"), "matching ignores case")
+    check(score("ubergeordnet", "Übergeordneter Ordner") != nil, "matching ignores accents and umlauts")
+    check((score("fold", "New Folder") ?? 0) > (score("fold", "Unfold All") ?? 0), "the start of a word counts more than its middle")
+    check((score("new", "New Folder") ?? 0) > (score("new", "Open in New Tab") ?? 0), "the start of the name counts most")
+    check(score("nf", "New Folder") != nil && score("nefo", "New Folder") != nil, "the first letters of words match")
+    check(score("new", "Also in Network and Cloud Folders") == nil, "letters scattered inside a word do not match")
+    check((score("new f", "New Folder") ?? 0) > (score("nf", "New Folder") ?? 0), "words as typed count more than scattered letters")
+    check(score("folder new", "New Folder") != nil, "words match in any order")
+    check(score("file", "Rename…", "File") != nil, "a word can match the menu")
+    check((score("file", "New File", "File") ?? 0) > (score("file", "Rename…", "File") ?? 0), "the name counts more than the menu")
+    check(score("file xyz", "New File", "File") == nil, "every word has to match")
+    let names = ["Open in New Tab in Other Pane", "New Folder", "New Folder with Selection", "Refresh"]
+    check(CommandMatcher.rank(names, query: "new fo", name: { $0 }, menu: { _ in "" }) == ["New Folder", "New Folder with Selection"],
+          "commands are listed best first, the shorter name before the longer")
+}
+
 // MARK: - Terminal
 
 do {
