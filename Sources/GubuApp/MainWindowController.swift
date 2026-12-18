@@ -678,10 +678,16 @@ public final class MainWindowController: NSWindowController {
 
     // MARK: - Folder comparison
 
+    /// Compares the folders selected on both sides (or two folders selected
+    /// in one pane); with no such selection, the folders the two panes show.
     @objc func compareFolders(_ sender: Any?) {
+        if let folders = foldersToCompare {
+            presentFolderComparison(left: folders.left, right: folders.right)
+            return
+        }
         let left = leftTabs.activePane.model.directory
         let right = rightTabs.activePane.model.directory
-        guard left.isFileURL, right.isFileURL,
+        guard !isSinglePane, left.isFileURL, right.isFileURL,
               !leftTabs.activePane.model.isSearchResults,
               !rightTabs.activePane.model.isSearchResults,
               !leftTabs.activePane.model.isRemote,
@@ -692,8 +698,8 @@ public final class MainWindowController: NSWindowController {
         presentFolderComparison(left: left, right: right)
     }
 
-    /// The two folders Compare Folders (context menu) works on: two folders
-    /// selected in the active pane, or one folder selected in each pane.
+    /// The selected folders Compare Folders works on, when there are such:
+    /// two folders selected in the active pane, or one folder in each pane.
     var foldersToCompare: (left: URL, right: URL)? {
         func localFolders(_ pane: BrowserPaneViewController) -> [URL] {
             guard !pane.model.isRemote, !pane.model.isArchive else { return [] }
@@ -712,15 +718,6 @@ public final class MainWindowController: NSWindowController {
             return (left[0], right[0])
         }
         return nil
-    }
-
-    /// Compares the selected folders (right-click › Compare Folders).
-    @objc func compareSelectedFolders(_ sender: Any?) {
-        guard let folders = foldersToCompare else {
-            NSSound.beep()
-            return
-        }
-        presentFolderComparison(left: folders.left, right: folders.right)
     }
 
     private func presentFolderComparison(left: URL, right: URL) {

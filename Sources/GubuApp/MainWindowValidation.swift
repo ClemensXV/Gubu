@@ -18,8 +18,7 @@ extension MainWindowController: OtherPaneAvailability {
         #selector(uploadToOtherPane(_:)),
         #selector(extractToOtherPane(_:)),
         #selector(extractToOtherPaneAs(_:)),
-        #selector(swapPanes(_:)),
-        #selector(compareFolders(_:))
+        #selector(swapPanes(_:))
     ]
 }
 
@@ -148,10 +147,10 @@ extension MainWindowController: NSMenuItemValidation {
             return true
         case #selector(compareFiles(_:)):
             return filesToCompare != nil
-        case #selector(compareSelectedFolders(_:)):
-            return foldersToCompare != nil
         case #selector(compareFolders(_:)):
-            return !activePane.model.isRemote
+            return foldersToCompare != nil
+                || !isSinglePane
+                && !activePane.model.isRemote
                 && !otherPane.model.isRemote
                 && !activePane.model.isArchive
                 && !otherPane.model.isArchive

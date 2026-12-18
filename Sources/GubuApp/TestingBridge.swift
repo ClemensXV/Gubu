@@ -57,7 +57,6 @@ final class TestingBridge: NSObject {
         "uploadToOtherPane:",
         "renameSelection:",
         "compareFolders:",
-        "compareSelectedFolders:",
         "extractToOtherPane:",
         "refreshGitStatus:",
         "stageGitSelection:",

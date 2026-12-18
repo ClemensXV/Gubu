@@ -645,7 +645,7 @@ public final class BrowserPaneViewController: NSViewController {
         menu.insertItem(compareFiles, at: 6)
         let compareFolders = NSMenuItem(
             title: NSLocalizedString("Compare Folders…", comment: "File menu item"),
-            action: Selector(("compareSelectedFolders:")),
+            action: Selector(("compareFolders:")),
             keyEquivalent: ""
         )
         compareFolders.toolTip = NSLocalizedString("Compare two selected folders and sync them: two folders in one pane, or one folder in each pane", comment: "Context menu tooltip")

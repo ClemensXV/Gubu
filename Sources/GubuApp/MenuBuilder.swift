@@ -92,7 +92,7 @@ public enum MenuBuilder {
         let queueItem = makeItem(NSLocalizedString("Copy and Move One After Another", comment: "File menu item; a checkmark shows it is on"), #selector(MainWindowController.toggleTransferQueue(_:)), "", [], target)
         queueItem.toolTip = NSLocalizedString("Off: every copy or move starts at once. On: they wait in one queue for both panes and run one at a time.", comment: "Settings tooltip")
         menu.addItem(queueItem)
-        menu.addItem(makeItem(NSLocalizedString("Compare Folders…", comment: "File menu item"), #selector(MainWindowController.compareFolders(_:)), "c", [.command, .shift], target))
+        menu.addItem(makeItem(NSLocalizedString("Compare Folders…", comment: "File menu item"), #selector(MainWindowController.compareFolders(_:)), "b", [.command, .shift], target))
         let compareFilesItem = makeItem(NSLocalizedString("Compare Files…", comment: "File menu item"), #selector(MainWindowController.compareFiles(_:)), "c", [.command, .option, .shift], target)
         compareFilesItem.toolTip = NSLocalizedString("Compare two selected files line by line: two files in one pane, or one file in each pane", comment: "File menu item tooltip")
         menu.addItem(compareFilesItem)

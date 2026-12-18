@@ -208,11 +208,12 @@ into the pane's current folder. A folder can't be dropped into itself.
   diff with the changed characters highlighted. It opens in the two preview
   areas, with scrolling kept in sync, or in a window if you prefer that in
   Settings.
-- **Compare Folders** (⇧⌘C) compares both panes recursively and can
-  **sync** them: update right, update left, both ways, or mirror in either
-  direction. Replaced files and extras removed by a mirror go to the Trash, and
-  a confirmation lists what will happen first. Right-click › Compare Folders compares the
-  selected folders instead: two in one pane, or one selected on each side.
+- **Compare Folders** (⇧⌘B) compares the selected folders (one selected on
+  each side, or two in one pane), or else the folders both panes show,
+  recursively. Files with the same size and date are compared byte by byte.
+  It can **sync** them: update right, update left, both ways, or mirror in
+  either direction. Replaced files and extras removed by a mirror go to the
+  Trash, and a confirmation lists what will happen first.
 
 ### Archives
 
@@ -381,7 +382,7 @@ can be changed in Settings ▸ Keyboard Shortcuts.
 | Quick Look / View as Text | Space or ⌘Y / ⌥⌘Y |
 | Get Info | ⌘I |
 | Show Preview Area / Add Terminal | ⇧⌘P / ⇧⌘T |
-| Compare Files / Compare Folders | ⌥⇧⌘C / ⇧⌘C |
+| Compare Files / Compare Folders | ⌥⇧⌘C / ⇧⌘B |
 | Calculate Folder Size | ⇧⌘S |
 | Open Archive / Extract to Other Pane | ⌥⌘O / ⌥⌘E |
 | Find in Folder / Advanced Search | ⌘F / ⇧⌘F |
