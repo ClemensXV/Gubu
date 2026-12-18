@@ -595,6 +595,7 @@ public final class BrowserTabsViewController: NSViewController {
         preview.isHidden = true
         bottomBar.isHidden = true
         bottomBar.alwaysShowsCloseButtons = true
+        bottomBar.usesUnderlinedTabs = true
         bottomBar.firstTabIsPinned = true
         bottomBar.acceptsFileDrops = false
         bottomBar.tabHint = NSLocalizedString("Drag a terminal to the other side's bottom area to move it there", comment: "Bottom area tab tooltip")
@@ -942,7 +943,7 @@ final class BottomAreaView: NSView {
 
     override func layout() {
         super.layout()
-        let barHeight: CGFloat = (bar?.isHidden ?? true) ? 0 : 30
+        let barHeight: CGFloat = (bar?.isHidden ?? true) ? 0 : PaneTabBarView.underlinedHeight
         bar?.frame = NSRect(x: 0, y: 0, width: bounds.width, height: barHeight)
         content?.frame = NSRect(x: 0, y: barHeight, width: bounds.width, height: max(bounds.height - barHeight, 0))
     }

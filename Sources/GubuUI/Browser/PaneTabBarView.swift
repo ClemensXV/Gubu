@@ -20,11 +20,16 @@ final class TabItemView: NSView, NSDraggingSource {
     private let titleLabel = NSTextField(labelWithString: "")
 
     private let highlight = NSView()
+    /// The selected tab's mark in a bar of underlined tabs: a line under
+    /// the title in place of a filled tab.
+    private let underline = NSView()
+    private let isUnderlined: Bool
     private let closeButton = NSButton()
     private let separator = NSView()
 
-    init(index: Int, title: String, showsCloseButton: Bool, showsSeparator: Bool) {
+    init(index: Int, title: String, showsCloseButton: Bool, showsSeparator: Bool, underlined: Bool = false) {
         self.index = index
+        isUnderlined = underlined
         super.init(frame: .zero)
         wantsLayer = true
 
@@ -42,6 +47,12 @@ final class TabItemView: NSView, NSDraggingSource {
         highlight.translatesAutoresizingMaskIntoConstraints = false
         addSubview(highlight)
         addSubview(titleLabel)
+
+        underline.wantsLayer = true
+        underline.layer?.cornerRadius = 1
+        underline.isHidden = true
+        underline.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(underline)
 
         closeButton.isBordered = false
         closeButton.bezelStyle = .inline
@@ -76,6 +87,11 @@ final class TabItemView: NSView, NSDraggingSource {
             highlight.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -3),
             highlight.topAnchor.constraint(equalTo: topAnchor, constant: 3),
             highlight.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
+
+            underline.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            underline.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
+            underline.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1),
+            underline.heightAnchor.constraint(equalToConstant: 2),
 
             separator.leadingAnchor.constraint(equalTo: leadingAnchor),
             separator.widthAnchor.constraint(equalToConstant: 1),
@@ -150,7 +166,12 @@ final class TabItemView: NSView, NSDraggingSource {
     /// tab of the other side only a faint gray, so the two sides differ.
     func setSelected(_ selected: Bool) {
         isSelectedTab = selected
-        if let fill = GubuAccent.tab {
+        underline.isHidden = !(isUnderlined && selected)
+        underline.layer?.backgroundColor = NSColor.gubuAccent.withAlphaComponent(paneIsActive ? 1 : 0.35).cgColor
+        if isUnderlined {
+            // The line marks the tab; a theme's tab fill stays as it is.
+            highlight.layer?.backgroundColor = (GubuAccent.tab ?? .clear).cgColor
+        } else if let fill = GubuAccent.tab {
             // A theme fill for the tabs: the selected one blends in the
             // accent, strongly on the active side and lightly on the other.
             let color = !selected ? fill
@@ -219,6 +240,20 @@ public final class PaneTabBarView: NSView {
     /// Every tab has a close button, also a single one (the bottom area's
     /// tabs: closing the last one closes the area).
     public var alwaysShowsCloseButtons = false
+    /// The quiet look of the bottom area's tabs: a lower bar, and a line in
+    /// the accent color under the selected tab's title in place of a
+    /// filled tab. The line is faint on the side that is not active, so the
+    /// bar needs no accent bar of its own.
+    public var usesUnderlinedTabs = false {
+        didSet {
+            guard usesUnderlinedTabs != oldValue else { return }
+            barHeight.constant = usesUnderlinedTabs ? Self.underlinedHeight : Self.filledHeight
+            accentBar.isHidden = usesUnderlinedTabs || !isActive
+        }
+    }
+    public static let filledHeight: CGFloat = 30
+    public static let underlinedHeight: CGFloat = 24
+    private lazy var barHeight = heightAnchor.constraint(equalToConstant: Self.filledHeight)
     /// The first tab is fixed: no close button (the bottom area's Preview).
     public var firstTabIsPinned = false
     /// Files dropped on tabs or the + are handled (the folder tab bars).
@@ -309,7 +344,7 @@ public final class PaneTabBarView: NSView {
         addSubview(accentBar)
 
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 30),
+            barHeight,
 
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.topAnchor.constraint(equalTo: topAnchor),
@@ -362,7 +397,8 @@ public final class PaneTabBarView: NSView {
                 index: index,
                 title: title,
                 showsCloseButton: showsClose && !(firstTabIsPinned && index == 0),
-                showsSeparator: index > 0
+                showsSeparator: index > 0,
+                underlined: usesUnderlinedTabs
             )
             tab.barIdentifier = barIdentifier
             tab.toolTip = title + "\n" + tabHint
@@ -391,7 +427,7 @@ public final class PaneTabBarView: NSView {
         for tab in stack.arrangedSubviews.compactMap({ $0 as? TabItemView }) {
             tab.paneIsActive = active
         }
-        accentBar.isHidden = !active
+        accentBar.isHidden = usesUnderlinedTabs || !active
     }
 
     @objc private func newTapped() {

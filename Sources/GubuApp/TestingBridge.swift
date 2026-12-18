@@ -63,7 +63,8 @@ final class TestingBridge: NSObject {
         "commitGitChanges:",
         "discardGitChanges:",
         "duplicateSelection:",
-        "extractHere:"
+        "extractHere:",
+        "addTerminal:"
     ]
 
     init(controller: MainWindowController) {
@@ -120,6 +121,15 @@ final class TestingBridge: NSObject {
             guard let key = payload.value("key") else { return }
             let handled = controller.testPressMenuKey(key, modifiers: ShortcutModifiers(rawValue: Int(payload.value("modifiers") ?? "") ?? 0))
             ScriptedDialogAnswers.log("[menuKey] \(handled)")
+
+        case "snapshot":
+            // Writes the main window's content as a PNG, to look at a
+            // change without bringing the test app forward.
+            guard let path = payload.value("path"), let view = controller.window?.contentView,
+                  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            ScriptedDialogAnswers.log("[snapshot] \(path)")
 
         case "navigate":
             guard let path = payload.value("path") else { return }
