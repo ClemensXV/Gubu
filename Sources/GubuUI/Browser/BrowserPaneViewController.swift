@@ -527,7 +527,7 @@ public final class BrowserPaneViewController: NSViewController {
             forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader,
             withIdentifier: IconSectionHeader.identifier
         )
-        collectionView.registerForDraggedTypes([NSPasteboard.PasteboardType.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
+        collectionView.registerForDraggedTypes([NSPasteboard.PasteboardType.fileURL, .gubuRemoteItem] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
         collectionView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: true)
         collectionView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: false)
         collectionView.menu = makeContextMenu()
@@ -574,7 +574,7 @@ public final class BrowserPaneViewController: NSViewController {
         tableView.target = self
         tableView.doubleAction = #selector(tableDoubleClicked(_:))
         tableView.menu = makeContextMenu()
-        tableView.registerForDraggedTypes([.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
+        tableView.registerForDraggedTypes([.fileURL, .gubuRemoteItem] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
         tableView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: true)
         tableView.setDraggingSourceOperationMask([.copy, .move, .link, .generic], forLocal: false)
         tableView.sortDescriptors = [NSSortDescriptor(key: model.settings.sort.key.rawValue, ascending: model.settings.sort.ascending)]
@@ -2196,7 +2196,8 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     /// Uploads local files/folders into `directory` on this remote pane.
-    public func uploadSelection(_ sources: [URL], to directory: URL? = nil) {
+    /// With `move`, the local items that arrived go to the Trash afterwards.
+    public func uploadSelection(_ sources: [URL], to directory: URL? = nil, move: Bool = false, onFinish: (() -> Void)? = nil) {
         guard model.isRemote, let transfer = remoteTransfer else {
             NSSound.beep()
             return
@@ -2209,7 +2210,13 @@ public final class BrowserPaneViewController: NSViewController {
         Task { [weak self] in
             guard let self else { return }
             await upload.run()
+            if move {
+                for url in upload.succeeded {
+                    try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                }
+            }
             self.model.reload()
+            onFinish?()
         }
     }
 
@@ -2280,20 +2287,77 @@ public final class BrowserPaneViewController: NSViewController {
 
     /// Downloads the remote selection into a local folder (normally the other
     /// pane). Directories are walked with the same provider.
-    public func downloadSelection(to destination: URL) {
+    public func downloadSelection(to destination: URL, move: Bool = false, onFinish: (() -> Void)? = nil) {
+        download(selectedItems, to: destination, move: move, onFinish: onFinish)
+    }
+
+    /// Copies server items to a local folder. With `move`, the items that
+    /// arrived are deleted on the server afterwards (only then is it undone
+    /// by nothing, as a delete on a server always is).
+    public func download(_ items: [FileItem], to destination: URL, move: Bool = false, onFinish: (() -> Void)? = nil) {
         guard model.isRemote, let transfer = remoteTransfer else {
             NSSound.beep()
             return
         }
-        let items = selectedItems
         guard !items.isEmpty else { return }
 
         let download = RemoteDownload(items: items, to: destination, provider: model.fileProvider, transfer: transfer, questions: dialogs)
-        download.onRecord = { [weak self] in self?.onOperation?($0) }
+        if !move {
+            download.onRecord = { [weak self] in self?.onOperation?($0) }
+        }
         download.begin()
+        let provider = model.fileProvider
         Task { [weak self] in
-            guard self != nil else { return }
             await download.run()
+            if move {
+                for url in download.succeeded {
+                    try? await provider.delete(url)
+                }
+                self?.model.reload()
+            }
+            onFinish?()
+        }
+    }
+
+    /// Whether ⌘V here would bring down items copied on a server.
+    public var canPasteFromServer: Bool {
+        RemoteClipboard.valid != nil && !model.isRemote && !model.isArchive && !model.isSearchResults
+    }
+
+    /// Copies or moves the selection between a server and this Mac, in
+    /// either direction. False when neither side is a server.
+    public func transferRemote(to other: BrowserPaneViewController, move: Bool) -> Bool {
+        if model.isRemote, !other.model.isRemote, !other.model.isArchive, !other.model.isSearchResults {
+            downloadSelection(to: other.model.directory, move: move) { [weak other] in other?.model.reload() }
+            return true
+        }
+        if !model.isRemote, !model.isArchive, other.model.isRemote {
+            let sources = selectedItems.map(\.url)
+            guard !sources.isEmpty else { return true }
+            other.uploadSelection(sources, move: move) { [weak self] in
+                if move { self?.model.reload() }
+            }
+            return true
+        }
+        return false
+    }
+
+    /// Items copied or cut in a server pane, for pasting into a local one.
+    @MainActor
+    final class RemoteClipboard {
+        static var current: (pane: BrowserPaneViewController, items: [FileItem], cut: Bool, changeCount: Int)?
+
+        /// What was copied on a server, if the clipboard still holds it.
+        static var valid: (pane: BrowserPaneViewController, items: [FileItem], cut: Bool)? {
+            guard let current, current.changeCount == NSPasteboard.general.changeCount else { return nil }
+            return (current.pane, current.items, current.cut)
+        }
+
+        static func write(_ items: [FileItem], from pane: BrowserPaneViewController, cut: Bool) {
+            let board = NSPasteboard.general
+            board.clearContents()
+            board.setString(items.map(\.url.absoluteString).joined(separator: "\n"), forType: .string)
+            current = (pane, items, cut, board.changeCount)
         }
     }
 
@@ -2492,20 +2556,45 @@ public final class BrowserPaneViewController: NSViewController {
             copyArchiveSelectionToClipboard()
             return
         }
-        guard !model.isRemote else { NSSound.beep(); return }
+        if model.isRemote {
+            guard !selectedItems.isEmpty else { return }
+            RemoteClipboard.write(selectedItems, from: self, cut: false)
+            return
+        }
         let urls = selectedItems.map(\.url)
         guard !urls.isEmpty else { return }
         FileClipboard.shared.write(urls, mode: .copy)
     }
 
     @objc public func cut(_ sender: Any?) {
-        guard !model.isRemote, !model.isArchive else { NSSound.beep(); return }
+        if model.isRemote {
+            guard !selectedItems.isEmpty else { return }
+            RemoteClipboard.write(selectedItems, from: self, cut: true)
+            return
+        }
+        guard !model.isArchive else { NSSound.beep(); return }
         let urls = selectedItems.map(\.url)
         guard !urls.isEmpty else { return }
         FileClipboard.shared.write(urls, mode: .cut)
     }
 
     @objc public func paste(_ sender: Any?) {
+        // Files copied on a server come down here; local files go up to a server.
+        if let remote = RemoteClipboard.valid, !model.isRemote, !model.isArchive, !model.isSearchResults {
+            if remote.cut { RemoteClipboard.current = nil }
+            remote.pane.download(remote.items, to: model.directory, move: remote.cut) { [weak self] in
+                self?.model.reload()
+            }
+            return
+        }
+        if model.isRemote, !FileClipboard.shared.urls.isEmpty {
+            let clipboard = FileClipboard.shared
+            let move = clipboard.isCut
+            uploadSelection(clipboard.urls, move: move) {
+                if move { clipboard.consumeCut() }
+            }
+            return
+        }
         guard !model.isSearchResults, !model.isRemote, !model.isArchive else {
             NSSound.beep()
             return

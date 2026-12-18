@@ -252,8 +252,10 @@ into the pane's current folder. A folder can't be dropped into itself.
 ### Remote and cloud
 
 - **SFTP** (password, SSH agent or key file), **FTP/FTPS** and
-  **WebDAV/WebDAVS** (⌘K): browse, download and upload between panes, new
-  folder, rename and delete. Servers can be saved without their passwords.
+  **WebDAV/WebDAVS** (⌘K): browse, new folder, rename and delete. Files go
+  between a server and this Mac as between local folders: drag them (⌘
+  moves), ⌃⌘C / ⌃⌘M to the other pane, or ⌘C / ⌘X and ⌘V. Servers can be
+  saved without their passwords.
 - **SMB** shares, also through Connect to Server (⌘K): macOS mounts the
   share and asks for the password; it then appears under Locations.
 - The sidebar's **Network** section lists saved servers (all protocols) and
@@ -395,7 +397,6 @@ can be changed in Settings ▸ Keyboard Shortcuts.
 | Open Archive / Extract to Other Pane | ⌥⌘O / ⌥⌘E |
 | Find in Folder / Advanced Search | ⌘F / ⇧⌘F |
 | Connect to Server (SFTP, FTP, WebDAV, SMB) | ⌘K |
-| Download / Upload to Other Pane | ⌥⌘D / ⌥⌘U |
 | Git Commit / Stage / Unstage | ⌥⌘K / ⌃⌘S / ⇧⌃⌘S |
 | as List / as Icons | ⌘1 / ⌘2 |
 | Bigger / Smaller / Actual Text Size | ⌘+ / ⌘− / ⌘0 |

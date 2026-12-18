@@ -7,6 +7,8 @@ import Foundation
 public final class RemoteUpload {
     public let sources: [URL]
     public let destination: URL
+    /// The sources that arrived on the server, for a move.
+    public private(set) var succeeded: [URL] = []
 
     private let provider: FileProvider
     private let transfer: RemoteFileTransferring
@@ -45,6 +47,7 @@ public final class RemoteUpload {
             do {
                 let target = try await uniqueRemoteDestination(named: source.lastPathComponent, in: destination)
                 try await uploadLocalItem(source, to: target)
+                succeeded.append(source)
             } catch {
                 failures.append((source.lastPathComponent, error.localizedDescription))
             }
@@ -106,6 +109,8 @@ public final class RemoteUpload {
 public final class RemoteDownload {
     public let items: [FileItem]
     public let destination: URL
+    /// The server items that arrived here, for a move.
+    public private(set) var succeeded: [URL] = []
     /// What was downloaded, for undo.
     public var onRecord: ((FileOperationRecord) -> Void)?
 
@@ -149,6 +154,7 @@ public final class RemoteDownload {
             do {
                 try await downloadRemoteItem(item, to: target)
                 pairs.append(.init(source: item.url, target: target))
+                succeeded.append(item.url)
             } catch {
                 failures.append((item.name, error.localizedDescription))
             }

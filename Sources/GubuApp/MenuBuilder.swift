@@ -87,8 +87,6 @@ public enum MenuBuilder {
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("Copy to Other Pane", comment: "File menu item"), #selector(MainWindowController.copyToOtherPane(_:)), "c", [.command, .control], target))
         menu.addItem(makeItem(NSLocalizedString("Move to Other Pane", comment: "File menu item"), #selector(MainWindowController.moveToOtherPane(_:)), "m", [.command, .control], target))
-        menu.addItem(makeItem(NSLocalizedString("Download to Other Pane", comment: "File menu item"), #selector(MainWindowController.downloadToOtherPane(_:)), "d", [.command, .option], target))
-        menu.addItem(makeItem(NSLocalizedString("Upload to Other Pane", comment: "File menu item"), #selector(MainWindowController.uploadToOtherPane(_:)), "u", [.command, .option], target))
         let queueItem = makeItem(NSLocalizedString("Copy and Move One After Another", comment: "File menu item; a checkmark shows it is on"), #selector(MainWindowController.toggleTransferQueue(_:)), "", [], target)
         queueItem.toolTip = NSLocalizedString("Off: every copy or move starts at once. On: they wait in one queue for both panes and run one at a time.", comment: "Settings tooltip")
         menu.addItem(queueItem)

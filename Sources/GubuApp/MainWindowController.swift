@@ -1465,24 +1465,6 @@ public final class MainWindowController: NSWindowController {
         sidebarViewController.reloadFavorites()
     }
 
-    @objc func downloadToOtherPane(_ sender: Any?) {
-        guard activePane.model.isRemote, !otherPane.model.isRemote else {
-            NSSound.beep()
-            return
-        }
-        activePane.downloadSelection(to: otherPane.model.directory)
-    }
-
-    @objc func uploadToOtherPane(_ sender: Any?) {
-        guard !activePane.model.isRemote, otherPane.model.isRemote else {
-            NSSound.beep()
-            return
-        }
-        let sources = activePane.selectedItems.map(\.url)
-        guard !sources.isEmpty else { return }
-        otherPane.uploadSelection(sources)
-    }
-
     // MARK: - Search
 
     @objc func find(_ sender: Any?) {
@@ -2201,11 +2183,13 @@ public final class MainWindowController: NSWindowController {
 
     @objc public func copyToOtherPane(_ sender: Any?) {
         guard !isSinglePane else { NSSound.beep(); return }
+        if activePane.transferRemote(to: otherPane, move: false) { return }
         activePane.transferSelection(to: otherPane.model.directory, kind: .copy)
     }
 
     @objc public func moveToOtherPane(_ sender: Any?) {
         guard !isSinglePane else { NSSound.beep(); return }
+        if activePane.transferRemote(to: otherPane, move: true) { return }
         activePane.transferSelection(to: otherPane.model.directory, kind: .move)
     }
 

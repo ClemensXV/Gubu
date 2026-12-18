@@ -6,6 +6,82 @@ import UniformTypeIdentifiers
 // icon view, a folder row, and file promises from archives and other apps.
 // Which action a drop takes is decided by DropRules in the core.
 
+extension NSPasteboard.PasteboardType {
+    /// An item dragged out of a server pane; only Gubu's panes take it.
+    static let gubuRemoteItem = NSPasteboard.PasteboardType("dev.gubu.remote-item")
+}
+
+// MARK: - Between a server and this Mac
+
+/// The server pane a drag started in, for the pane it is dropped on.
+@MainActor
+enum RemoteDrag {
+    static weak var source: BrowserPaneViewController?
+}
+
+extension BrowserPaneViewController {
+    /// A server item for the drag: its address, understood by Gubu's panes.
+    fileprivate func remoteDragItem(for item: FileItem) -> NSPasteboardWriting {
+        RemoteDrag.source = self
+        let pasteboardItem = NSPasteboardItem()
+        pasteboardItem.setString(item.url.absoluteString, forType: .gubuRemoteItem)
+        return pasteboardItem
+    }
+
+    /// The server items a drag carries, with the pane they come from.
+    fileprivate func draggedRemoteItems(_ info: NSDraggingInfo) -> (pane: BrowserPaneViewController, items: [FileItem])? {
+        guard let source = RemoteDrag.source, source.model.isRemote else { return nil }
+        let addresses = Set((info.draggingPasteboard.pasteboardItems ?? []).compactMap { $0.string(forType: .gubuRemoteItem) })
+        guard !addresses.isEmpty else { return nil }
+        let items = source.model.displayItems.filter { addresses.contains($0.url.absoluteString) }
+        return items.isEmpty ? nil : (source, items)
+    }
+
+    /// ⌘ moves; without it, items are copied between a server and this Mac.
+    private var remoteDropIsMove: Bool { NSEvent.modifierFlags.contains(.command) }
+
+    /// Feedback for a drop that crosses between a server and this Mac, or
+    /// nil when the drop is an ordinary local one.
+    fileprivate func remoteDropOperation(_ info: NSDraggingInfo) -> NSDragOperation? {
+        if let dragged = draggedRemoteItems(info) {
+            // Server to this Mac; server to server is not supported.
+            guard !model.isRemote, !model.isArchive, !model.isSearchResults, dragged.pane !== self else { return [] }
+            return remoteDropIsMove ? .move : .copy
+        }
+        if model.isRemote {
+            return draggedURLs(info).isEmpty ? [] : (remoteDropIsMove ? .move : .copy)
+        }
+        return nil
+    }
+
+    /// Performs a drop that crosses between a server and this Mac; false
+    /// when the drop is an ordinary local one.
+    fileprivate func acceptRemoteDrop(_ info: NSDraggingInfo, folder: URL?) -> Bool? {
+        let move = remoteDropIsMove
+        if let dragged = draggedRemoteItems(info) {
+            guard !model.isRemote, !model.isArchive, !model.isSearchResults, dragged.pane !== self else { return false }
+            dragged.pane.download(dragged.items, to: folder ?? model.directory, move: move) { [weak self] in
+                self?.model.reload()
+            }
+            return true
+        }
+        if model.isRemote {
+            let urls = draggedURLs(info)
+            guard !urls.isEmpty else { return false }
+            uploadSelection(urls, to: folder ?? model.directory, move: move)
+            return true
+        }
+        return nil
+    }
+
+    /// A folder row of a server pane under the mouse.
+    fileprivate func remoteFolder(atRow row: Int) -> URL? {
+        let rows = self.rows
+        guard model.isRemote, row >= 0, row < rows.count, case .item(let item) = rows[row], item.isDirectory else { return nil }
+        return item.url
+    }
+}
+
 // MARK: - List
 
 extension BrowserPaneViewController {
@@ -23,7 +99,7 @@ extension BrowserPaneViewController {
         let rows = self.rows
         guard row < rows.count, case .item(let item) = rows[row] else { return nil }
         if model.isArchive { return archivePromise(for: item) }
-        guard !model.isRemote else { return nil }
+        if model.isRemote { return remoteDragItem(for: item) }
         return item.url as NSURL
     }
 
@@ -33,6 +109,16 @@ extension BrowserPaneViewController {
         proposedRow row: Int,
         proposedDropOperation dropOperation: NSTableView.DropOperation
     ) -> NSDragOperation {
+        if let operation = remoteDropOperation(info) {
+            let point = tableView.convert(info.draggingLocation, from: nil)
+            let row = tableView.row(at: point)
+            if !operation.isEmpty, remoteFolder(atRow: row) != nil {
+                tableView.setDropRow(row, dropOperation: .on)
+            } else {
+                tableView.setDropRow(-1, dropOperation: .on)
+            }
+            return operation
+        }
         guard !model.isSearchResults, !model.isRemote, !model.isArchive else { return [] }
         // Over a folder row the folder is the target and its row lights up;
         // anywhere else the whole pane (its current folder) is the target.
@@ -50,6 +136,10 @@ extension BrowserPaneViewController {
         row: Int,
         dropOperation: NSTableView.DropOperation
     ) -> Bool {
+        if model.isRemote || draggedRemoteItems(info) != nil {
+            let folder = model.isRemote ? remoteFolder(atRow: row) : folderTarget(at: info)?.1
+            return acceptRemoteDrop(info, folder: folder) ?? false
+        }
         guard !model.isSearchResults, !model.isRemote, !model.isArchive else { return false }
         let destination = folderTarget(at: info)?.1 ?? model.directory
         if receivePromises(info, into: destination) { return true }
@@ -208,7 +298,7 @@ extension BrowserPaneViewController {
               indexPath.item < iconSections[indexPath.section].items.count else { return nil }
         let item = iconSections[indexPath.section].items[indexPath.item]
         if model.isArchive { return archivePromise(for: item) }
-        guard !model.isRemote else { return nil }
+        if model.isRemote { return remoteDragItem(for: item) }
         return item.url as NSURL
     }
 
@@ -218,6 +308,10 @@ extension BrowserPaneViewController {
         proposedIndexPath proposedDropIndexPath: AutoreleasingUnsafeMutablePointer<NSIndexPath>,
         dropOperation proposedDropOperation: UnsafeMutablePointer<NSCollectionView.DropOperation>
     ) -> NSDragOperation {
+        if let operation = remoteDropOperation(draggingInfo) {
+            proposedDropOperation.pointee = .before
+            return operation
+        }
         guard !model.isRemote, !model.isArchive else { return [] }
         let point = collectionView.convert(draggingInfo.draggingLocation, from: nil)
         if let indexPath = collectionView.indexPathForItem(at: point),
@@ -235,6 +329,7 @@ extension BrowserPaneViewController {
         indexPath: IndexPath,
         dropOperation: NSCollectionView.DropOperation
     ) -> Bool {
+        if let accepted = acceptRemoteDrop(draggingInfo, folder: nil) { return accepted }
         guard !model.isRemote, !model.isArchive else { return false }
         let folder = dropOperation == .on ? folderTarget(iconIndexPath: indexPath, info: draggingInfo) : nil
         if receivePromises(draggingInfo, into: folder ?? model.directory) { return true }

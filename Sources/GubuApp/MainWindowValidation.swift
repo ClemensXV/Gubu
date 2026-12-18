@@ -14,8 +14,6 @@ extension MainWindowController: OtherPaneAvailability {
         #selector(openInNewTabInOtherPane(_:)),
         #selector(copyToOtherPane(_:)),
         #selector(moveToOtherPane(_:)),
-        #selector(downloadToOtherPane(_:)),
-        #selector(uploadToOtherPane(_:)),
         #selector(extractToOtherPane(_:)),
         #selector(extractToOtherPaneAs(_:)),
         #selector(swapPanes(_:))
@@ -90,14 +88,13 @@ extension MainWindowController: NSMenuItemValidation {
             return false
         case #selector(copy(_:)):
             // Copying out of an archive unpacks the items for the clipboard.
-            return !activePane.model.isRemote && !activePane.selectedItems.isEmpty
+            return !activePane.selectedItems.isEmpty
         case #selector(cut(_:)):
-            return !activePane.model.isRemote
-                && !activePane.model.isArchive
+            return !activePane.model.isArchive
                 && !activePane.selectedItems.isEmpty
         case #selector(paste(_:)):
+            if activePane.canPasteFromServer { return true }
             return !activePane.model.isSearchResults
-                && !activePane.model.isRemote
                 && !activePane.model.isArchive
                 && !FileClipboard.shared.urls.isEmpty
         case #selector(newFolder(_:)):
@@ -124,10 +121,6 @@ extension MainWindowController: NSMenuItemValidation {
              #selector(duplicateSelection(_:)):
             return !activePane.model.isRemote
                 && !activePane.model.isArchive
-                && !activePane.selectedItems.isEmpty
-        case #selector(downloadToOtherPane(_:)):
-            return activePane.model.isRemote
-                && !otherPane.model.isRemote
                 && !activePane.selectedItems.isEmpty
         case #selector(toggleRemoteFolderSizes(_:)):
             menuItem.state = FolderSizer.isAutomaticForRemote ? .on : .off
@@ -202,10 +195,6 @@ extension MainWindowController: NSMenuItemValidation {
                 && !activePane.model.isRemote
                 && !activePane.model.isArchive
                 && !activePane.model.isSearchResults
-        case #selector(uploadToOtherPane(_:)):
-            return !activePane.model.isRemote
-                && otherPane.model.isRemote
-                && !activePane.selectedItems.isEmpty
         case #selector(goBack(_:)):
             return !activePane.model.isSearchResults && activePane.model.canGoBack
         case #selector(goForward(_:)):

@@ -53,8 +53,6 @@ final class TestingBridge: NSObject {
         "undo:",
         "redo:",
         "connectToServer:",
-        "downloadToOtherPane:",
-        "uploadToOtherPane:",
         "renameSelection:",
         "compareFolders:",
         "extractToOtherPane:",
