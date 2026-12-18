@@ -1565,6 +1565,11 @@ public final class TextPreviewView: NSView {
     }
 
     #if DEBUG
+    /// Test runs: the Save button is on screen (in the window, not hidden).
+    public var testSaveButtonShown: Bool {
+        saveButton.window != nil && !saveButton.isHiddenOrHasHiddenAncestor
+    }
+
     /// Test runs: a click on block `hunk`'s arrow.
     public func testPressArrow(_ hunk: Int) {
         arrowStrip.pressArrow(hunk)

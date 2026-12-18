@@ -918,6 +918,8 @@ public final class BrowserTabsViewController: NSViewController {
     }
 
     #if DEBUG
+    public var testComparisonSaveShown: Bool { preview.testSaveButtonShown }
+
     /// Test runs: a click on the arrow of block `hunk` in this side's preview.
     public func testPressComparisonArrow(_ hunk: Int) {
         preview.testPressArrow(hunk)

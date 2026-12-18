@@ -1024,6 +1024,7 @@ public final class MainWindowController: NSWindowController {
                 if self.fileCompareController == nil {
                     self.fileCompareController = FileCompareWindowController()
                 }
+                self.fileCompareController?.window?.place(onScreenOf: self.window)
                 self.fileCompareController?.present(session: session)
             }
             // The arrows on this side send its block to the other side.
@@ -1867,7 +1868,9 @@ public final class MainWindowController: NSWindowController {
             "modifiedLeft": previewMerge?.isModified(.left) ?? false,
             "modifiedRight": previewMerge?.isModified(.right) ?? false,
             "canUndo": previewMerge?.canUndo ?? false,
-            "canRedo": previewMerge?.canRedo ?? false
+            "canRedo": previewMerge?.canRedo ?? false,
+            "saveShownLeft": leftTabs.testComparisonSaveShown,
+            "saveShownRight": rightTabs.testComparisonSaveShown
         ]
     }
     #endif

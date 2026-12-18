@@ -654,7 +654,15 @@ func runInterfaceTests(_ driver: AppDriver) {
     state = merge("send", ["side": "left", "index": "0"])
     check(state["hunks"] as? Int == 1 && state["modifiedRight"] as? Bool == true && state["modifiedLeft"] as? Bool == false,
           "an arrow on the left copies its block into the right file, in memory (\(state))")
+    check(state["saveShownRight"] as? Bool == true && state["saveShownLeft"] as? Bool == false,
+          "only the modified side shows its Save button (\(state))")
     check((try? String(contentsOf: mergeRight, encoding: .utf8)) == "one\nTWO\nthree\nFOUR\n", "the file is untouched before saving")
+    // A snapshot for a look at the arrows and the Save button, when asked for.
+    if let folder = ProcessInfo.processInfo.environment["GUBU_UITEST_SNAPSHOTS"] {
+        let before = driver.mark
+        driver.send("snapshot", ["path": folder + "/compare-merge.png"])
+        _ = driver.waitForLine(after: before) { $0.hasPrefix("[snapshot]") }
+    }
     state = merge("undo")
     check(state["hunks"] as? Int == 2 && state["modifiedRight"] as? Bool == false && state["canRedo"] as? Bool == true, "undo takes the block back (\(state))")
     state = merge("redo")
@@ -681,12 +689,6 @@ func runInterfaceTests(_ driver: AppDriver) {
     state = merge("compare", ["left": latinFile.path, "right": unicodeFile.path])
     state = merge("send", ["side": "right", "index": "0"])
     check(state["modifiedLeft"] as? Bool == true, "a block goes into the Latin-1 file (\(state))")
-    // A snapshot for a look at the arrows and the Save button, when asked for.
-    if let folder = ProcessInfo.processInfo.environment["GUBU_UITEST_SNAPSHOTS"] {
-        let before = driver.mark
-        driver.send("snapshot", ["path": folder + "/compare-merge.png"])
-        _ = driver.waitForLine(after: before) { $0.hasPrefix("[snapshot]") }
-    }
     answers("cancel")
     state = merge("save", ["side": "left"])
     check(state["modifiedLeft"] as? Bool == true && (try? Data(contentsOf: latinFile)) == Data([0x63, 0x61, 0x66, 0xE9, 0x0A]),
