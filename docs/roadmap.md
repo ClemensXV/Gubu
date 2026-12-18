@@ -53,7 +53,8 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 ## M4 — Stabilization 🚧
 
 - [x] Unit/integration tests (dependency-free runner; XCTest when Xcode is available)
-- [x] 100k-file performance target (list ~1.5 s, cached views)
+- [x] 100k-file performance target: under a second from opening the folder to the drawn list (about 0.65 s, measured in the app by `Scripts/ui-test.sh`)
+- [x] Copy matrix across volumes (`Scripts/volume-test.sh`) and tests of the running app (`Scripts/ui-test.sh`)
 - [x] Permission error dialogs (Full Disk Access shortcut)
 - [x] Release build, icon, versioning (0.1.0)
 - [x] Universal app for Apple silicon and Intel (`make-app.sh --universal`), macOS 14 or newer

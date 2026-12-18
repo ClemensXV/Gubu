@@ -129,7 +129,11 @@ public struct LocalFileProvider: FileProvider {
     /// the volume cannot answer in bulk or the folder cannot be opened; the
     /// caller then lists the slow way, which also reports the error.
     private static func bulkList(_ directory: URL, showHidden: Bool) -> [FileItem]? {
-        guard let listing = try? BulkDirectoryReader.entries(atPath: directory.path) else { return nil }
+        // A folder reached through a link of its own is left to the plain
+        // listing, which has always decided what happens then.
+        var own = stat()
+        guard lstat(directory.path, &own) == 0, own.st_mode & S_IFMT == S_IFDIR,
+              let listing = try? BulkDirectoryReader.entries(atPath: directory.path) else { return nil }
         let entries = listing.entries
         let device = listing.device
         // Items are named by the folder's real path, as the system lists them.

@@ -7,9 +7,22 @@ public enum AppPaths {
     public static var supportDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        let directory = base.appendingPathComponent("Gubu", isDirectory: true)
+        let directory = base.appendingPathComponent(supportFolderName, isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
+    }
+
+    /// "Gubu" for the app. A copy of the app under another identifier (the
+    /// one Scripts/ui-test.sh builds) keeps its files in a folder named
+    /// after that identifier, so a test run never reads or rewrites the
+    /// saved windows, favorites and workspaces of the real app.
+    static var supportFolderName: String {
+        supportFolderName(forBundleIdentifier: Bundle.main.bundleIdentifier)
+    }
+
+    static func supportFolderName(forBundleIdentifier identifier: String?) -> String {
+        guard let identifier, identifier.hasPrefix("dev.gubu."), identifier != bundleIdentifier else { return "Gubu" }
+        return identifier
     }
 
     public static var favoritesFile: URL {

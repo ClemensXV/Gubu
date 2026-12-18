@@ -27,9 +27,11 @@ for lproj in "$ROOT"/Resources/*.lproj; do
     [ -d "$lproj" ] && cp -R "$lproj" "$APP/Contents/Resources/"
 done
 codesign --force --sign - --timestamp=none "$APP" >/dev/null 2>&1
-# Every run starts from the app's defaults.
+# Every run starts from the app's defaults: no settings, no saved windows.
+# (The copy keeps its files under its own identifier, apart from the app's.)
 defaults delete dev.gubu.uitest >/dev/null 2>&1 || true
+rm -rf "$HOME/Library/Application Support/dev.gubu.uitest"
 
-swift build -c release --product GubuUITest 2>&1 | grep -E "error|Compiling|Build" | tail -3
+swift build -c release --product GubuUITest 2>&1 | grep -E "error|Compiling|Build" | tail -12
 # The display stays awake so the window is really drawn.
 caffeinate -d "$(swift build -c release --show-bin-path)/GubuUITest" "$APP/Contents/MacOS/Gubu" "$@"

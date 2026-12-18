@@ -63,7 +63,10 @@ public struct ArchiveCreator: Sendable {
         let parent = commonParent(of: sources)
         let parentComponents = parent.pathComponents
         let arguments = sources.map { url -> String in
-            let components = url.pathComponents
+            // Standardized like the parent: in /tmp or /var the two would
+            // otherwise differ by "/private" and zip would be handed names
+            // that do not exist.
+            let components = url.standardizedFileURL.pathComponents
             guard components.count > parentComponents.count else { return url.lastPathComponent }
             return components.dropFirst(parentComponents.count).joined(separator: "/")
         }

@@ -359,8 +359,33 @@ After changing the logo, run `./Scripts/make-icon.sh`.
 swift run -c release GubuSelfTest
 ```
 
-A dependency-free runner with 495 checks, from sorting and transfers to
-archives, folder sync, Finder tags and the drag-and-drop rules.
+A dependency-free runner with over 950 checks, from sorting and transfers to
+archives, folder sync, Finder tags and the drag-and-drop rules. It also
+checks that the fast listing of large folders says exactly what the plain
+one says, on a test folder and on real folders of the Mac.
+
+```sh
+./Scripts/volume-test.sh
+```
+
+Copy and move across volume borders, as a grid: every source volume against
+every destination (the internal disk and small disk images with APFS,
+case-sensitive APFS, HFS+, exFAT and FAT32, made for the run without
+administrator rights). Each pair is tried with a whole tree, undo, conflicts,
+merging, links, odd names, names that differ only in case, cancelling and a
+destination that is too small. Takes about two minutes.
+
+```sh
+./Scripts/ui-test.sh
+```
+
+Tests of the running app: it is started in a test mode (no Dock icon, no
+focus taken, its own settings and saved windows) and steered from outside,
+with no Accessibility or Automation permission. Checks what the window shows
+after opening, sorting, filtering, selecting, copying and moving to the other
+pane, undo, tabs and changes made by other apps, and measures the promise of
+the spec: a folder of 100 000 files is drawn in under a second
+(`--only performance`, `--only interface`, `--verbose`).
 
 ## Keyboard shortcuts
 

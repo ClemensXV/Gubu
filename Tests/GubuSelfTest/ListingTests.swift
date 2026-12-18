@@ -259,3 +259,27 @@ func runListingTests() async {
         }
     }
 }
+
+/// Found by the interface tests: in /tmp and /var a folder's path and its
+/// standardized form differ by "/private", and Compress handed zip names
+/// that did not exist.
+@MainActor
+func runArchiveInTemporaryFolderTest() async {
+    let fm = FileManager.default
+    // /tmp is a link to /private/tmp; items listed there carry the long form.
+    let root = URL(fileURLWithPath: "/private/tmp/gubu-selftest-zip-\(UUID().uuidString.prefix(8))", isDirectory: true)
+    try? fm.createDirectory(at: root.appendingPathComponent("Folder/deep"), withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    try? Data("x".utf8).write(to: root.appendingPathComponent("Folder/deep/file.txt"))
+    try? Data("y".utf8).write(to: root.appendingPathComponent("loose.txt"))
+    let sources = [root.appendingPathComponent("Folder"), root.appendingPathComponent("loose.txt")]
+    let destination = ArchiveCreator.destination(for: sources, in: URL(fileURLWithPath: "/tmp/\(root.lastPathComponent)", isDirectory: true))
+    do {
+        _ = try await ArchiveCreator().createArchive(containing: sources, to: destination)
+        let listing = (try? zipListing(destination)) ?? ""
+        check(listing.contains("Folder/deep/file.txt") && listing.contains("loose.txt") && !listing.contains("private"),
+              "an archive made in /tmp holds the items under their own names (\(listing.replacingOccurrences(of: "\n", with: " ")))")
+    } catch {
+        check(false, "compressing in /tmp works: \(error.localizedDescription)")
+    }
+}

@@ -34,6 +34,7 @@ guard driver.waitForReport(timeout: 30, { _ in true }) != nil else {
     exit(1)
 }
 
+if only == nil || only == "interface" { runInterfaceTests(driver) }
 if only == nil || only == "performance" { runPerformanceTests(driver) }
 
 driver.quit()

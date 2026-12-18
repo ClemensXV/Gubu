@@ -1,0 +1,209 @@
+import Foundation
+
+// The window from the outside: what a person does (open a folder, sort,
+// filter, select, copy to the other side, undo, new tab) and what they then
+// see, checked in the running app and on disk.
+//
+// Kept away from the real Trash: nothing here replaces or deletes files.
+
+private var fm: FileManager { FileManager.default }
+
+private func write(_ url: URL, _ text: String) {
+    try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? Data(text.utf8).write(to: url)
+}
+
+private func names(in folder: URL) -> [String] {
+    ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0 != ".DS_Store" }.sorted()
+}
+
+/// Waits until `condition` holds on disk.
+private func waitUntil(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        if condition() { return true }
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+    return condition()
+}
+
+@MainActor
+func runInterfaceTests(_ driver: AppDriver) {
+    print("Interface")
+    let root = fm.temporaryDirectory.appendingPathComponent("gubu-uitest-\(UUID().uuidString.prefix(8))", isDirectory: true).resolvingSymlinksInPath()
+    let left = root.appendingPathComponent("left", isDirectory: true)
+    let right = root.appendingPathComponent("right", isDirectory: true)
+    let third = root.appendingPathComponent("third", isDirectory: true)
+    for folder in [left, right, third] { try? fm.createDirectory(at: folder, withIntermediateDirectories: true) }
+    defer { try? fm.removeItem(at: root) }
+
+    write(left.appendingPathComponent("file1.txt"), "1")
+    write(left.appendingPathComponent("file2.txt"), "22")
+    write(left.appendingPathComponent("file10.txt"), "4444")
+    write(left.appendingPathComponent("Zebra.md"), "333")
+    write(left.appendingPathComponent("apple.md"), "55555")
+    write(left.appendingPathComponent(".hidden.txt"), "hidden")
+    write(left.appendingPathComponent("Folder/inside.txt"), "inside")
+    write(left.appendingPathComponent("Archive me/deep/deeper.txt"), "deeper")
+    write(third.appendingPathComponent("only.txt"), "only")
+
+    /// The active pane, once `condition` holds; a failed check otherwise.
+    func expect(_ what: String, timeout: TimeInterval = 10, file: StaticString = #fileID, line: UInt = #line,
+                _ condition: (Report) -> Bool) -> Report? {
+        let report = driver.waitForReport(timeout: timeout, condition)
+        if report == nil {
+            let last = driver.report(timeout: 2)
+            check(false, "\(what) — the window shows \(last?.active.first ?? []) in \(last?.active.directory ?? "?"), selected \(last?.active.selected ?? [])", file: file, line: line)
+        } else {
+            check(true, what)
+        }
+        return report
+    }
+    func activate(_ pane: Int) { driver.send("activatePane", ["index": "\(pane)"]) }
+    func select(_ pattern: String) { driver.send("select", ["pattern": pattern]) }
+    func invoke(_ selector: String) { driver.send("invoke", ["selector": selector]) }
+    func answers(_ list: String) { driver.send("answers", ["list": list]) }
+    func isShowing(_ folder: URL) -> (Report) -> Bool {
+        { !$0.active.loading && $0.active.directory == folder.path }
+    }
+
+    // MARK: Opening a folder
+
+    activate(1)
+    check(driver.navigate(to: right) != nil, "the right pane opens a folder")
+    activate(0)
+    let opened = driver.navigate(to: left)
+    check(opened != nil, "the left pane opens a folder")
+    check(opened?.other.directory == right.path, "the other pane keeps its own folder (\(opened?.other.directory ?? "?"))")
+    _ = expect("folders come first, then files in the Finder's order, hidden files stay out") {
+        $0.active.first == ["Archive me", "Folder", "apple.md", "file1.txt", "file2.txt", "file10.txt", "Zebra.md"]
+    }
+
+    // MARK: Sorting and filtering
+
+    driver.send("sort", ["key": "size", "ascending": "true"])
+    _ = expect("sorting by size puts the smallest file first, folders still on top") {
+        $0.active.sort == "size" && $0.active.first == ["Archive me", "Folder", "file1.txt", "file2.txt", "Zebra.md", "file10.txt", "apple.md"]
+    }
+    driver.send("sort", ["key": "size", "ascending": "false"])
+    _ = expect("sorting by size the other way puts the largest file first") {
+        Array($0.active.first.suffix(5)) == ["apple.md", "file10.txt", "Zebra.md", "file2.txt", "file1.txt"]
+    }
+    driver.send("sort", ["key": "name", "ascending": "true"])
+    _ = expect("sorting by name brings the first order back") {
+        $0.active.sort == "name" && $0.active.first.last == "Zebra.md" && $0.active.first.first == "Archive me"
+    }
+    driver.send("filter", ["query": "FILE"])
+    _ = expect("the filter narrows the list, ignoring case") {
+        $0.active.filter == "FILE" && $0.active.first == ["file1.txt", "file2.txt", "file10.txt"] && $0.active.total == 7
+    }
+    driver.send("filter", ["query": ""])
+    _ = expect("clearing the filter shows everything again") { $0.active.filter.isEmpty && $0.active.count == 7 }
+
+    // MARK: Selecting
+
+    select("*.md")
+    _ = expect("selecting by pattern selects the matching files") { Set($0.active.selected) == ["apple.md", "Zebra.md"] }
+    select("file1.txt; Folder")
+    _ = expect("a pattern list selects files and folders") { Set($0.active.selected) == ["file1.txt", "Folder"] }
+
+    // MARK: Copy to the other pane
+
+    invoke("copyToOtherPane:")
+    check(waitUntil { fm.fileExists(atPath: right.appendingPathComponent("Folder/inside.txt").path) && fm.fileExists(atPath: right.appendingPathComponent("file1.txt").path) },
+          "Copy to Other Pane copies the selection, folders with their contents (\(names(in: right)))")
+    check(names(in: left).contains("file1.txt") && fm.fileExists(atPath: left.appendingPathComponent("Folder/inside.txt").path), "the copied items stay where they were")
+    _ = expect("the other pane shows what arrived, without being asked to reload") {
+        $0.other.first == ["Folder", "file1.txt"]
+    }
+
+    // The same again runs into both names: Keep Both for all.
+    select("file1.txt; Folder")
+    answers("keepBoth!")
+    invoke("copyToOtherPane:")
+    check(waitUntil { names(in: right) == ["Folder", "Folder copy", "file1 copy.txt", "file1.txt"] },
+          "Keep Both, for all, adds copies beside the existing items (\(names(in: right)))")
+    check(fm.fileExists(atPath: right.appendingPathComponent("Folder copy/inside.txt").path), "the kept-both folder has its contents")
+
+    // And once more: Skip for all changes nothing.
+    select("file1.txt; Folder")
+    answers("skip!")
+    invoke("copyToOtherPane:")
+    Thread.sleep(forTimeInterval: 0.6)
+    check(names(in: right) == ["Folder", "Folder copy", "file1 copy.txt", "file1.txt"], "Skip, for all, leaves the destination as it was (\(names(in: right)))")
+
+    // MARK: Move, undo, redo
+
+    select("file2.txt")
+    _ = expect("one file is selected for the move") { $0.active.selected == ["file2.txt"] }
+    invoke("moveToOtherPane:")
+    check(waitUntil { fm.fileExists(atPath: right.appendingPathComponent("file2.txt").path) && !fm.fileExists(atPath: left.appendingPathComponent("file2.txt").path) },
+          "Move to Other Pane moves the file (\(names(in: left)) | \(names(in: right)))")
+    _ = expect("the moved file leaves the list of the pane it came from") { !$0.active.first.contains("file2.txt") && $0.other.first.contains("file2.txt") }
+    invoke("undo:")
+    check(waitUntil { fm.fileExists(atPath: left.appendingPathComponent("file2.txt").path) && !fm.fileExists(atPath: right.appendingPathComponent("file2.txt").path) },
+          "Undo brings the moved file back (\(names(in: left)) | \(names(in: right)))")
+    check((try? String(contentsOf: left.appendingPathComponent("file2.txt"), encoding: .utf8)) == "22", "the file that came back is whole")
+    invoke("redo:")
+    check(waitUntil { fm.fileExists(atPath: right.appendingPathComponent("file2.txt").path) && !fm.fileExists(atPath: left.appendingPathComponent("file2.txt").path) },
+          "Redo moves it again (\(names(in: left)) | \(names(in: right)))")
+    invoke("undo:")
+    check(waitUntil { fm.fileExists(atPath: left.appendingPathComponent("file2.txt").path) }, "a second Undo brings it back again")
+
+    // MARK: Duplicate, new folder, compress
+
+    _ = expect("the list is back to the seven items") { $0.active.count == 7 }
+    select("file10.txt")
+    _ = expect("one file is selected to be duplicated") { $0.active.selected == ["file10.txt"] }
+    invoke("duplicateSelection:")
+    check(waitUntil { (try? String(contentsOf: left.appendingPathComponent("file10 copy.txt"), encoding: .utf8)) == "4444" },
+          "Duplicate makes a copy beside the file (\(names(in: left)))")
+    _ = expect("the duplicate shows up in the list") { $0.active.first.contains("file10 copy.txt") }
+
+    let foldersBefore = Set(names(in: left))
+    invoke("newFolder:")
+    var newFolder: String?
+    check(waitUntil {
+        newFolder = Set(names(in: left)).subtracting(foldersBefore).first
+        return newFolder != nil
+    }, "New Folder makes a folder (\(names(in: left)))")
+    if let newFolder {
+        var isDirectory: ObjCBool = false
+        check(fm.fileExists(atPath: left.appendingPathComponent(newFolder).path, isDirectory: &isDirectory) && isDirectory.boolValue, "what New Folder made is a folder (\(newFolder))")
+        _ = expect("the new folder is in the list") { $0.active.first.contains(newFolder) }
+    }
+    // The name is being edited; a reload ends that.
+    invoke("refresh:")
+
+    select("Archive me")
+    _ = expect("a folder is selected to be compressed") { $0.active.selected == ["Archive me"] }
+    invoke("compressSelection:")
+    let archive = left.appendingPathComponent("Archive me.zip")
+    check(waitUntil(timeout: 15) { ((try? fm.attributesOfItem(atPath: archive.path))?[.size] as? Int ?? 0) > 0 },
+          "Compress makes an archive named after the folder (\(names(in: left)))")
+    _ = expect("the archive shows up in the list") { $0.active.first.contains("Archive me.zip") }
+
+    // MARK: Changes from outside
+
+    write(left.appendingPathComponent("made elsewhere.txt"), "from another app")
+    _ = expect("a file another app makes appears by itself") { $0.active.first.contains("made elsewhere.txt") }
+    try? fm.removeItem(at: left.appendingPathComponent("made elsewhere.txt"))
+    _ = expect("and disappears by itself when it is removed") { !$0.active.first.contains("made elsewhere.txt") }
+
+    // MARK: Tabs
+
+    let tabsBefore = driver.report()?.tabs ?? -1
+    driver.send("newTab", ["path": third.path])
+    _ = expect("a new tab opens with its folder") { $0.tabs == tabsBefore + 1 && isShowing(third)($0) && $0.active.first == ["only.txt"] }
+    driver.send("selectTab", ["index": "0"])
+    _ = expect("going back to the first tab shows its folder again") { isShowing(left)($0) && $0.active.first.contains("apple.md") }
+
+    // MARK: Going into a folder and back
+
+    driver.send("navigate", ["path": left.appendingPathComponent("Folder").path])
+    _ = expect("a folder opens and lists its contents") { isShowing(left.appendingPathComponent("Folder"))($0) && $0.active.first == ["inside.txt"] }
+    driver.send("navigate", ["path": root.appendingPathComponent("does not exist").path])
+    Thread.sleep(forTimeInterval: 0.5)
+    check(driver.report(timeout: 5) != nil, "a folder that does not exist does not stop the app from answering")
+    check(driver.navigate(to: left) != nil, "and the pane opens a real folder again")
+}
