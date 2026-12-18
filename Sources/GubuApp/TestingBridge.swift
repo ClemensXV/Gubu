@@ -274,6 +274,11 @@ final class TestingBridge: NSObject {
                 ScriptedDialogAnswers.log("[report] " + String(decoding: data, as: UTF8.self))
             }
 
+        case "previewColor":
+            // The color of the first character the active side's preview
+            // shows, to see the syntax colors follow the theme.
+            ScriptedDialogAnswers.log("[previewColor] \(controller.activeTabs.testPreviewTextColor())")
+
         case "previewTabButton":
             // What a click on Open in Window in the Preview tab lands on.
             ScriptedDialogAnswers.log("[previewTabButton] \(controller.activeTabs.testPreviewTabButtonHit())")

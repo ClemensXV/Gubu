@@ -918,6 +918,12 @@ public final class BrowserTabsViewController: NSViewController {
     }
 
     #if DEBUG
+    /// Test runs: the preview's first text color (see TextPreviewView).
+    public func testPreviewTextColor() -> String {
+        setPreviewVisible(true)
+        return preview.testFirstTextColor
+    }
+
     /// Test runs: what a click in the middle of Open in Window, which sits
     /// inside the Preview tab, would land on. "button" is right.
     public func testPreviewTabButtonHit() -> String {

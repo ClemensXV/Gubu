@@ -672,4 +672,35 @@ func runInterfaceTests(_ driver: AppDriver) {
     state = merge("exit", ["side": "left"])
     check(state["comparing"] as? Bool == false, "Don’t Save ends the comparison (\(state))")
     check((try? String(contentsOf: mergeLeft, encoding: .utf8)) == "one\ntwo\nthree\nfour\n", "Don’t Save leaves the file as it was")
+
+    // MARK: Syntax colors follow the theme
+
+    let code = root.appendingPathComponent("colors.swift")
+    write(code, "let answer = 42\n")
+    activate(0)
+    driver.send("theme", ["id": "solarized-light"])
+    _ = driver.navigate(to: root)
+    select("colors.swift")
+    _ = expect("a code file is selected") { $0.active.selected == ["colors.swift"] }
+    func previewColor(until condition: (String) -> Bool) -> String {
+        let deadline = Date().addingTimeInterval(10)
+        var last = ""
+        while Date() < deadline {
+            let before = driver.mark
+            driver.send("previewColor")
+            last = driver.waitForLine(after: before) { $0.hasPrefix("[previewColor]") } ?? ""
+            if condition(last) { return last }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return last
+    }
+    func isSyntaxColor(_ line: String) -> Bool {
+        line.contains("colors.swift") && !line.hasSuffix(" none") && !line.hasSuffix(" system")
+    }
+    let lightColor = previewColor(until: isSyntaxColor)
+    driver.send("theme", ["id": "solarized-dark"])
+    let darkColor = previewColor { isSyntaxColor($0) && $0 != lightColor }
+    check(lightColor.contains("colors.swift") && darkColor.contains("colors.swift") && lightColor != darkColor,
+          "the code is colored again for a dark theme, without Reload (\(lightColor) → \(darkColor))")
+    driver.send("theme", ["id": "system"])
 }

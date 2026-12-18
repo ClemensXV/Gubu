@@ -188,7 +188,36 @@ public final class TextPreviewView: NSView {
     override public func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         updateModelBackground()
+        // Syntax colors are fixed colors from a light or a dark highlight.js
+        // theme, unlike the system colors of everything else: after a switch
+        // between light and dark (a Gubu theme or the system's), the code is
+        // colored again for the new background.
+        if let highlightedDark, highlightedDark != isDarkAppearance {
+            applySyntaxColors()
+        }
     }
+
+    private var isDarkAppearance: Bool {
+        effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    /// Whether the shown syntax colors were made for a dark background;
+    /// nil while no code is colored.
+    private var highlightedDark: Bool?
+
+    #if DEBUG
+    /// Test runs: the color of the first character of the plain text, as
+    /// sRGB hex ("system" before syntax colors), and the file it belongs to.
+    public var testFirstTextColor: String {
+        guard let storage = plainText.textStorage, storage.length > 0,
+              let color = storage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor else { return "none" }
+        // A system color (no syntax colors yet) depends on the appearance.
+        if color.type == .catalog { return "\(url?.lastPathComponent ?? "-") system" }
+        guard let rgb = color.usingColorSpace(.sRGB) else { return "none" }
+        let hex = String(format: "%02x%02x%02x", Int(rgb.redComponent * 255), Int(rgb.greenComponent * 255), Int(rgb.blueComponent * 255))
+        return "\(url?.lastPathComponent ?? "-") \(hex)"
+    }
+    #endif
 
     public init(compact: Bool = false) {
         isCompact = compact
@@ -717,6 +746,7 @@ public final class TextPreviewView: NSView {
         hideTreemap()
         languagePopup.isHidden = true
         highlightGeneration += 1
+        highlightedDark = nil
         playerView.player?.pause()
         playerView.player = nil
         playerView.isHidden = true
@@ -882,6 +912,7 @@ public final class TextPreviewView: NSView {
     /// Fills the language menu and colors the plain text in the background.
     private func applySyntaxColors() {
         highlightGeneration += 1
+        highlightedDark = nil
         guard let url, let document = loadedFile, comparison == nil, !document.isMarkdown else {
             languagePopup.isHidden = true
             return
@@ -904,7 +935,8 @@ public final class TextPreviewView: NSView {
         languagePopup.isHidden = mode != .text
         guard let language, document.byteCount <= SyntaxHighlighter.maxBytes else { return }
         let generation = highlightGeneration
-        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let dark = isDarkAppearance
+        highlightedDark = dark
         SyntaxHighlighter.shared.colors(for: document.text, language: language, dark: dark) { [weak self] runs in
             guard let self, let runs, generation == self.highlightGeneration,
                   let storage = self.plainText.textStorage, storage.length == (document.text as NSString).length else { return }
