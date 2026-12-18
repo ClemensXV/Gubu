@@ -10,6 +10,9 @@ public final class HistoryStep {
     /// longer exist (a comparison closed without saving). Nil for steps that
     /// stay.
     public let owner: ObjectIdentifier?
+    /// Called when the history forgets the step (too many steps, a new step
+    /// after an undo, its owner gone), to free what it keeps.
+    public var onDiscard: (@MainActor () -> Void)?
     private let undoAction: @MainActor () throws -> Void
     private let redoAction: @MainActor () throws -> Void
 
@@ -52,6 +55,10 @@ public final class OperationHistory {
             if case .step(let step) = self { return step.owner }
             return nil
         }
+
+        @MainActor func discard() {
+            if case .step(let step) = self { step.onDiscard?() }
+        }
     }
     private var undoStack: [Entry] = []
     private var redoStack: [Entry] = []
@@ -92,21 +99,32 @@ public final class OperationHistory {
 
     /// Drops every step of `owner` from both stacks: what it did is gone.
     public func removeSteps(of owner: ObjectIdentifier) {
-        let before = undoStack.count + redoStack.count
+        let dropped = (undoStack + redoStack).filter { $0.owner == owner }
+        guard !dropped.isEmpty else { return }
         undoStack.removeAll { $0.owner == owner }
         redoStack.removeAll { $0.owner == owner }
-        if undoStack.count + redoStack.count != before { onChange?() }
+        dropped.forEach { $0.discard() }
+        onChange?()
     }
+
+    /// Who made the step Undo would take back next (nil for a file operation).
+    public var undoOwner: ObjectIdentifier? { undoStack.last?.owner }
+    /// Who made the step Redo would bring back next.
+    public var redoOwner: ObjectIdentifier? { redoStack.last?.owner }
 
     /// The titles of the steps, oldest first, for tests.
     public var undoTitles: [String] { undoStack.map(\.title) }
 
     private func push(_ entry: Entry) {
         undoStack.append(entry)
+        var dropped: [Entry] = []
         if undoStack.count > limit {
+            dropped += undoStack.prefix(undoStack.count - limit)
             undoStack.removeFirst(undoStack.count - limit)
         }
+        dropped += redoStack
         redoStack.removeAll()
+        dropped.forEach { $0.discard() }
         onChange?()
     }
 
@@ -115,8 +133,10 @@ public final class OperationHistory {
     public func redo() { step(forward: true) }
 
     public func clear() {
+        let dropped = undoStack + redoStack
         undoStack.removeAll()
         redoStack.removeAll()
+        dropped.forEach { $0.discard() }
         onChange?()
     }
 
