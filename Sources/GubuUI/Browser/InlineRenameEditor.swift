@@ -25,7 +25,7 @@ final class InlineRenameEditor: NSObject, NSTextFieldDelegate {
         self.returnFocus = returnFocus
         self.onCommit = onCommit
         cancelled = false
-        saved = (field.attributedStringValue, field.isEditable, field.isSelectable, field.drawsBackground,
+        saved = (Self.plainAttributedValue(of: field), field.isEditable, field.isSelectable, field.drawsBackground,
                  field.backgroundColor, field.isBezeled, field.isBordered, field.delegate,
                  field.lineBreakMode, field.cell?.isScrollable ?? false)
         field.isEditable = true
@@ -46,6 +46,19 @@ final class InlineRenameEditor: NSObject, NSTextFieldDelegate {
         let ext = (name as NSString).pathExtension
         let base = isFolder || ext.isEmpty ? name : String(name.dropLast(ext.count + 1))
         field.currentEditor()?.selectedRange = NSRange(location: 0, length: (base as NSString).length)
+    }
+
+    /// The field's text as it is drawn on a row that is not selected. On a
+    /// selected row of the active list the cell reports its text in the
+    /// selection's text color (white), and putting that back after the edit
+    /// would leave the name white on a light row once another one is
+    /// clicked.
+    static func plainAttributedValue(of field: NSTextField) -> NSAttributedString {
+        guard let cell = field.cell, cell.backgroundStyle != .normal else { return field.attributedStringValue }
+        let style = cell.backgroundStyle
+        cell.backgroundStyle = .normal
+        defer { cell.backgroundStyle = style }
+        return field.attributedStringValue
     }
 
     /// Stops editing; `commit` renames with what was typed.

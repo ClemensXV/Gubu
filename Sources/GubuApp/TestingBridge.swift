@@ -297,6 +297,29 @@ final class TestingBridge: NSObject {
                                              IconSizeStore.shared.current, layout.tile.width, layout.tile.height,
                                              layout.selectionVisible ? "yes" : "no"))
 
+        case "renameColor":
+            // Renames the active pane's selected item in place, ends it as
+            // `end` says (escape, return, click), and answers whether the
+            // name is then drawn in the color of an unselected row.
+            guard let result = controller.activePane.testRenameColor(end: payload.value("end") ?? "click") else {
+                ScriptedDialogAnswers.log("[renameColor] none")
+                return
+            }
+            // Compared as drawn in the light appearance, where white text on
+            // an unselected row cannot be seen.
+            func light(_ color: NSColor?) -> [CGFloat]? {
+                var components: [CGFloat]?
+                NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance {
+                    guard let rgb = color?.usingColorSpace(.sRGB) else { return }
+                    components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent]
+                        .map { ($0 * 255).rounded() }
+                }
+                return components
+            }
+            let shown = light(result.shown)
+            let verdict = shown != nil && shown == light(result.expected) ? "ok" : "wrong"
+            ScriptedDialogAnswers.log("[renameColor] \(verdict) \(result.shown.map { String(describing: $0) } ?? "none") \(shown ?? [])")
+
         case "quit":
             NSApp.terminate(nil)
 

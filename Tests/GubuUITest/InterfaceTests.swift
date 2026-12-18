@@ -390,4 +390,26 @@ func runInterfaceTests(_ driver: AppDriver) {
     check(clickRecents() == "[recents] hidden", "Recents can be hidden")
     _ = sidebar(["show": "recents"])
     check(clickRecents()?.hasPrefix("[recents] ") == true && clickRecents() != "[recents] hidden", "and shown again")
+
+    // MARK: Renaming in place, then clicking elsewhere
+
+    // The name of an item renamed in place is drawn in the color of an
+    // unselected row afterwards, not in the selection's white, however
+    // the edit ends.
+    let renameFolder = root.appendingPathComponent("rename colors", isDirectory: true)
+    write(renameFolder.appendingPathComponent("first.txt"), "1")
+    write(renameFolder.appendingPathComponent("second.txt"), "2")
+    activate(0)
+    driver.send("newTab", ["path": renameFolder.path])
+    _ = expect("a folder for renaming opens in a new tab") { isShowing(renameFolder)($0) && Set($0.active.first) == ["first.txt", "second.txt"] }
+    for end in ["click", "escape", "return"] {
+        select("second.txt")
+        _ = expect("the item to rename is selected") { $0.active.selected == ["second.txt"] }
+        let before = driver.mark
+        driver.send("renameColor", ["end": end])
+        let answer = driver.waitForLine(after: before) { $0.hasPrefix("[renameColor]") }
+        check(answer?.hasPrefix("[renameColor] ok") == true,
+              "after renaming in place, ended by \(end), the name is drawn in the label color of an unselected row in the light appearance (\(answer ?? "no answer"))")
+    }
+    check(names(in: renameFolder) == ["first.txt", "second.txt"], "ending the edit without typing renames nothing (\(names(in: renameFolder)))")
 }

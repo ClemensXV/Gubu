@@ -1365,6 +1365,36 @@ public final class BrowserPaneViewController: NSViewController {
         }.map { collectionView.visibleRect.intersects($0) } ?? false
         return (tile, visible)
     }
+
+    /// Test runs: renames the selected item in place as a slow click does,
+    /// with its row drawn as selected in the active list (white text), ends
+    /// the edit the way `end` says (`escape`, `return`, or `click`: another
+    /// row is clicked), and answers with the color the name is then drawn
+    /// in on its unselected row and the color it should have.
+    public func testRenameColor(end: String) -> (shown: NSColor?, expected: NSColor)? {
+        guard model.settings.mode == .list, let item = focusedItem,
+              let field = nameField(for: item), let cellView = field.superview as? NSTableCellView else { return nil }
+        let row = tableView.selectedRow
+        // A test window need not be the key window; draw the row as the
+        // active list's selection, as on screen.
+        cellView.backgroundStyle = .emphasized
+        renameAction()
+        guard inlineRename.isEditing else { return nil }
+        switch end {
+        case "escape": inlineRename.end(commit: false)
+        case "return": inlineRename.end(commit: true)
+        default:
+            // A click on another row: the list takes the focus, which ends
+            // the edit, then that row is selected.
+            view.window?.makeFirstResponder(tableView)
+            let other = row == 0 ? 1 : 0
+            tableView.selectRowIndexes([other], byExtendingSelection: false)
+        }
+        cellView.backgroundStyle = .normal
+        let text = field.attributedStringValue
+        let shown = text.length > 0 ? text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor : field.textColor
+        return (shown, item.isHidden ? .secondaryLabelColor : .labelColor)
+    }
     #endif
 
     /// One step bigger (step > 0), smaller (< 0) or back to the standard
