@@ -349,12 +349,22 @@ def make_data():
   </channel>
 </rss>
 """)
-    # Some weight for the folder sizes and the treemap.
-    for name, mb in (("readings-2024.bin", 18), ("readings-2025.bin", 26), ("readings-2026.bin", 9)):
-        path = os.path.join(TARGET, "Data/Raw", name)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "wb") as f:
-            f.write(os.urandom(mb * 1024 * 1024))
+    # Some weight for the folder sizes and the treemap: files of many sizes
+    # in a few folders, so the map shows more than one block.
+    rnd = random.Random(11)
+    folders = {
+        "Raw/2025": [(f"readings-2025-{m:02d}.bin", rnd.uniform(0.6, 3.2)) for m in range(1, 13)],
+        "Raw/2026": [(f"readings-2026-{m:02d}.bin", rnd.uniform(0.6, 3.2)) for m in range(1, 12)],
+        "Backups": [("station-2024.db", 9.5), ("station-2025.db", 14.0), ("dashboard.tar", 4.2)],
+        "Exports": [(f"export-{q}.csv", rnd.uniform(0.3, 1.6)) for q in ("Q1", "Q2", "Q3", "Q4")],
+        "Charts": [(f"chart-{m}.svg", rnd.uniform(0.1, 0.5)) for m in ("temp", "humidity", "pressure", "rain")],
+    }
+    for folder, files in folders.items():
+        for name, mb in files:
+            path = os.path.join(TARGET, "Data", folder, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(os.urandom(int(mb * 1024 * 1024)))
 
 
 def make_compare():
