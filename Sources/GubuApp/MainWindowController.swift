@@ -1673,6 +1673,8 @@ public final class MainWindowController: NSWindowController {
         ScriptedDialogAnswers.log("[bridge] pane \(activePaneIndex) in \(activePane.model.directory.lastPathComponent): \(count) selected, \(activePane.selectedItems.map(\.name))")
     }
 
+    var testSidebar: SidebarViewController { sidebarViewController }
+
     /// Drops files on the sidebar row of a folder, the way a drag does.
     func testSidebarDrop(_ urls: [URL], onFolder folder: URL, modifiers: NSEvent.ModifierFlags) -> Bool {
         sidebarViewController.testDropFiles(urls, onFolder: folder, modifiers: modifiers)

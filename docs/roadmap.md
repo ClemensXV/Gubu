@@ -126,7 +126,7 @@ Decided on 2026-12-18; not started.
       there, with Finder's rules (⌥ copies, ⌘ moves, move on one disk,
       copy across disks). Today the sidebar only takes folders, as new
       favorites, and files on a tag.
-- [ ] Sidebar: collapse and expand a section (Favorites, Locations, …),
+- [x] Sidebar: collapse and expand a section (Favorites, Locations, …),
       remembered across launches. Today every section is always open.
 - [ ] Sidebar: right-click a section title (the top level: Favorites,
       Locations, Cloud Drives, Network, Tags, Workspaces) for a menu with

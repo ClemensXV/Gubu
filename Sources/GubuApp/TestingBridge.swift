@@ -138,8 +138,14 @@ final class TestingBridge: NSObject {
         case "snapshot":
             // Writes the main window's content as a PNG, to look at a
             // change without bringing the test app forward.
-            // `window: palette` takes the command palette instead.
-            let content = payload.value("window") == "palette" ? controller.testCommandPalette.testContentView : controller.window?.contentView
+            // `window: palette` takes the command palette instead,
+            // `window: sidebar` the sidebar alone.
+            let content: NSView?
+            switch payload.value("window") {
+            case "palette": content = controller.testCommandPalette.testContentView
+            case "sidebar": content = controller.testSidebar.view
+            default: content = controller.window?.contentView
+            }
             guard let path = payload.value("path"), let view = content,
                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
             view.cacheDisplay(in: view.bounds, to: rep)
@@ -202,6 +208,12 @@ final class TestingBridge: NSObject {
             let urls = paths.split(separator: "\n").map { URL(fileURLWithPath: String($0)) }
             let dropped = controller.testSidebarDrop(urls, onFolder: URL(fileURLWithPath: folder, isDirectory: true), modifiers: modifiers)
             ScriptedDialogAnswers.log("[sidebarDrop] \(dropped)")
+
+        case "sidebar":
+            // With `toggle`, opens or closes that section as a click on its
+            // title does. Answers with every section's state.
+            if let key = payload.value("toggle") { controller.testSidebar.testToggleSection(key) }
+            ScriptedDialogAnswers.log("[sidebar] " + controller.testSidebar.testSectionStates)
 
         case "activatePane":
             guard let raw = payload.value("index"), let index = Int(raw), index == 0 || index == 1 else { return }

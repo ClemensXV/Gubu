@@ -2195,6 +2195,24 @@ do {
           "commands are listed best first, the shorter name before the longer")
 }
 
+// MARK: - Sidebar sections
+
+do {
+    let suite = "GubuSelfTest.sidebarSections.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let sections = SidebarSections(defaults: defaults)
+    check(sections.collapsed.isEmpty, "every sidebar section starts open")
+    sections.setCollapsed(true, "tags")
+    sections.setCollapsed(true, "locations")
+    check(sections.isCollapsed("tags") && sections.isCollapsed("locations") && !sections.isCollapsed("cloud"), "closed sections are remembered by their key")
+    check(SidebarSections(defaults: defaults).isCollapsed("tags"), "a closed section stays closed for the next launch")
+    sections.setCollapsed(false, "tags")
+    check(!sections.isCollapsed("tags") && sections.isCollapsed("locations"), "opening one section leaves the others as they are")
+    sections.setCollapsed(true, "locations")
+    check(defaults.stringArray(forKey: SidebarSections.collapsedKey) == ["locations"], "a section closed twice is stored once")
+}
+
 // MARK: - Terminal
 
 do {

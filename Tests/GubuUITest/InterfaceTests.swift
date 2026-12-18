@@ -327,4 +327,15 @@ func runInterfaceTests(_ driver: AppDriver) {
     check(dropOnSidebar("dropped.txt", ["option": "1"]) == "[sidebarDrop] true", "a sidebar folder takes a drop with ⌥")
     check(waitUntil { fm.fileExists(atPath: sidebarTarget.appendingPathComponent("dropped.txt").path) } && fm.fileExists(atPath: left.appendingPathComponent("dropped.txt").path),
           "with ⌥ the dropped file is copied and stays where it was (\(names(in: left).filter { $0.hasPrefix("dropped") }) | \(names(in: sidebarTarget)))")
+
+    // MARK: Sidebar sections
+
+    func sidebar(_ arguments: [String: String] = [:]) -> String {
+        let before = driver.mark
+        driver.send("sidebar", arguments)
+        return driver.waitForLine(after: before) { $0.hasPrefix("[sidebar]") } ?? "no answer"
+    }
+    check(sidebar().contains("tags=open"), "every section starts open (\(sidebar()))")
+    check(sidebar(["toggle": "tags"]).contains("tags=closed"), "a click on a section title closes it, and it stays closed when the sidebar is built anew (\(sidebar()))")
+    check(sidebar(["toggle": "tags"]).contains("tags=open"), "a second click opens it again (\(sidebar()))")
 }

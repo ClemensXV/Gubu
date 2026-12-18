@@ -90,6 +90,10 @@ public final class SidebarViewController: NSViewController {
         outlineView.setDraggingSourceOperationMask(.move, forLocal: true)
         outlineView.setDraggingSourceOperationMask([], forLocal: false)
         outlineView.draggingDestinationFeedbackStyle = .sourceList
+        // A click on a section title shows or hides its items, besides the
+        // arrow the title shows under the mouse.
+        outlineView.target = self
+        outlineView.action = #selector(sidebarClicked(_:))
 
         let menu = NSMenu()
         let remove = NSMenuItem(
@@ -155,6 +159,10 @@ public final class SidebarViewController: NSViewController {
     }
 
     private let order = SidebarOrder()
+    private let sectionState = SidebarSections()
+    /// True while a reload opens and closes sections as they were left, so
+    /// that is not taken for the user's own change.
+    private var isRestoringExpansion = false
 
     public func reloadFavorites() {
         // `.smart` groups are generated from the live system on every load.
@@ -182,12 +190,54 @@ public final class SidebarViewController: NSViewController {
             }
             let node = FavoriteNode(favorite)
             node.key = key
+            node.isSection = true
             node.children.forEach { $0.key = self.itemKey($0.favorite, in: key) }
             return node
         }
         outlineView.reloadData()
-        roots.forEach { outlineView.expandItem($0) }
+        // Every section open, except those the user closed.
+        isRestoringExpansion = true
+        let collapsed = sectionState.collapsed
+        for root in roots {
+            if collapsed.contains(root.key) {
+                outlineView.collapseItem(root)
+            } else {
+                outlineView.expandItem(root)
+            }
+        }
+        isRestoringExpansion = false
     }
+
+    /// A click on a section title opens or closes the section.
+    @objc private func sidebarClicked(_ sender: Any?) {
+        let row = outlineView.clickedRow
+        guard row >= 0, let node = outlineView.item(atRow: row) as? FavoriteNode, node.isSection else { return }
+        toggle(node)
+    }
+
+    private func toggle(_ section: FavoriteNode) {
+        guard !section.children.isEmpty else { return }
+        if outlineView.isItemExpanded(section) {
+            outlineView.animator().collapseItem(section)
+        } else {
+            outlineView.animator().expandItem(section)
+        }
+    }
+
+    #if DEBUG
+    /// Opens or closes a section as a click on its title does, then builds
+    /// the sidebar anew, as a mounted disk would.
+    public func testToggleSection(_ key: String) {
+        guard let section = roots.first(where: { $0.key == key }) else { return }
+        toggle(section)
+        reloadFavorites()
+    }
+
+    /// The sections in their order, as "key=open" or "key=closed".
+    public var testSectionStates: String {
+        roots.map { "\($0.key)=\(outlineView.isItemExpanded($0) ? "open" : "closed")" }.joined(separator: " ")
+    }
+    #endif
 
     /// A stable name for a row, so its place survives relaunches even though
     /// built rows get new ids every time.
@@ -684,6 +734,8 @@ final class FavoriteNode: NSObject {
     let children: [FavoriteNode]
     /// Stable key used to save the sidebar order.
     var key = ""
+    /// A section title: the top level of the sidebar.
+    var isSection = false
 
     init(_ favorite: Favorite) {
         self.favorite = favorite
@@ -712,21 +764,39 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         (item as? FavoriteNode)?.children.isEmpty == false
     }
 
+    /// Every section title is a group row: it looks like Finder's and
+    /// shows the arrow that collapses the section under the mouse.
     public func outlineView(_ outlineView: NSOutlineView, isGroupItem item: Any) -> Bool {
-        (item as? FavoriteNode)?.isGroup ?? false
+        (item as? FavoriteNode)?.isSection ?? false
     }
 
     public func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
         guard let node = item as? FavoriteNode else { return false }
-        return !node.isGroup
+        return !node.isSection && !node.isGroup
+    }
+
+    public func outlineViewItemDidExpand(_ notification: Notification) {
+        rememberExpansion(notification, collapsed: false)
+    }
+
+    public func outlineViewItemDidCollapse(_ notification: Notification) {
+        rememberExpansion(notification, collapsed: true)
+    }
+
+    /// Keeps a section closed or open across reloads and launches.
+    private func rememberExpansion(_ notification: Notification, collapsed: Bool) {
+        guard !isRestoringExpansion,
+              let node = notification.userInfo?["NSObject"] as? FavoriteNode, node.isSection else { return }
+        sectionState.setCollapsed(collapsed, node.key)
     }
 
     public func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
         guard let node = item as? FavoriteNode else { return nil }
 
         let connected = isConnected(node)
-        let ejectable = !node.isGroup && (node.url.map(Self.isEjectable) == true || connected)
-        let identifier = NSUserInterfaceItemIdentifier(node.isGroup ? "group" : (ejectable ? "volume" : "row"))
+        let ejectable = !node.isSection && !node.isGroup && (node.url.map(Self.isEjectable) == true || connected)
+        let isHeader = node.isSection
+        let identifier = NSUserInterfaceItemIdentifier(isHeader ? "group" : (ejectable ? "volume" : "row"))
         let cell: NSTableCellView
         if let existing = outlineView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
             cell = existing
@@ -741,7 +811,7 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
 
             let textField = NSTextField(labelWithString: "")
             textField.translatesAutoresizingMaskIntoConstraints = false
-            textField.font = node.isGroup
+            textField.font = isHeader
                 ? .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
                 : .systemFont(ofSize: NSFont.systemFontSize)
             textField.lineBreakMode = .byTruncatingTail
@@ -789,8 +859,10 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         }
 
         cell.textField?.stringValue = node.favorite.localizedName
-        cell.textField?.textColor = node.isGroup ? .secondaryLabelColor : .labelColor
-        cell.toolTip = node.url.map { ($0.path as NSString).abbreviatingWithTildeInPath }
+        cell.textField?.textColor = isHeader ? .secondaryLabelColor : .labelColor
+        cell.toolTip = isHeader
+            ? NSLocalizedString("Click to show or hide the items of this section", comment: "Sidebar section title tooltip")
+            : node.url.map { ($0.path as NSString).abbreviatingWithTildeInPath }
         cell.imageView?.contentTintColor = nil
         if let bookmark = bookmarkRows[node.favorite.id] {
             // Green while connected, as a light on the server.
