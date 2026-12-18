@@ -28,6 +28,30 @@ keychain access; choose “Always Allow”.
 `GUBU_SIGN_IDENTITY` picks another identity, and `GUBU_SIGN_IDENTITY=-`
 forces ad-hoc signing.
 
+## Notarization (release builds)
+
+`Scripts/release.sh` signs the release with a **Developer ID Application**
+certificate, with the hardened runtime and `Resources/Gubu.entitlements`,
+sends it to Apple's notary service and staples the ticket to the app, so
+macOS opens downloads without the Open Anyway detour. Without such a
+certificate in the keychain the release stays ad-hoc signed, as before.
+
+Once, after the paid Apple Developer Program membership is active:
+
+1. Xcode › Settings › Accounts › your team (not “Personal Team”) ›
+   Manage Certificates… › + › **Developer ID Application**.
+2. Create an app-specific password at account.apple.com › Sign-In and
+   Security › App-Specific Passwords, then store it for notarytool:
+
+   ```sh
+   xcrun notarytool store-credentials gubu-notary --apple-id <your Apple ID> --team-id <team ID>
+   ```
+
+   It asks for the app-specific password and keeps it in the keychain.
+
+`GUBU_DEVELOPER_ID` picks a certificate by name, `GUBU_NOTARY_PROFILE` another
+stored profile.
+
 ## Icon
 
 The icon is `Resources/Gubu.icns`, made from `Resources/gubu-logo.png` (the logo in full size, 1024 px): the sticker is cut out and placed on an anthracite body in the macOS icon shape.

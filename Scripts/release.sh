@@ -1,5 +1,6 @@
 #!/bin/bash
-# Builds a Gubu release: universal app, self-tests, build/Gubu.zip.
+# Builds a Gubu release: universal app, self-tests, build/Gubu.zip;
+# signed with Developer ID and notarized when the keychain has the certificate.
 #
 # Usage: Scripts/release.sh <version> [--publish]
 #   <version>   e.g. 0.2.0; written to Info.plist (CFBundleShortVersionString)
@@ -54,10 +55,39 @@ echo "== Universal app"
 GUBU_SIGN_IDENTITY="-" "$ROOT/Scripts/make-app.sh" release --universal
 lipo -archs "$ROOT/build/Gubu.app/Contents/MacOS/Gubu"
 
+APP="$ROOT/build/Gubu.app"
 ZIP="$ROOT/build/Gubu.zip"
 rm -f "$ZIP"
-ditto -c -k --keepParent "$ROOT/build/Gubu.app" "$ZIP"
-echo "Built $ZIP ($(du -h "$ZIP" | cut -f1)), Gubu $VERSION ($BUILD)"
+
+# Developer ID signing and notarization, when the keychain has a
+# "Developer ID Application" certificate (or GUBU_DEVELOPER_ID names one)
+# and notarytool has stored credentials under GUBU_NOTARY_PROFILE
+# (default "gubu-notary"; see docs/building.md › Notarization).
+# Without a certificate the release stays ad-hoc signed, as before.
+DEVELOPER_ID="${GUBU_DEVELOPER_ID:-$(security find-identity -v -p codesigning 2>/dev/null \
+    | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}"
+NOTARY_PROFILE="${GUBU_NOTARY_PROFILE:-gubu-notary}"
+if [ -n "$DEVELOPER_ID" ]; then
+    echo "== Sign with $DEVELOPER_ID"
+    codesign --force --options runtime --timestamp \
+        --entitlements "$ROOT/Resources/Gubu.entitlements" \
+        --sign "$DEVELOPER_ID" "$APP"
+    codesign --verify --strict --verbose=2 "$APP"
+
+    echo "== Notarize (profile $NOTARY_PROFILE)"
+    ditto -c -k --keepParent "$APP" "$ZIP"
+    xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$APP"
+    spctl --assess --type execute --verbose=2 "$APP"
+    rm -f "$ZIP"
+    SIGNED="notarized"
+else
+    echo "== No Developer ID certificate: the app stays ad-hoc signed, not notarized"
+    SIGNED="ad-hoc signed, not notarized"
+fi
+
+ditto -c -k --keepParent "$APP" "$ZIP"
+echo "Built $ZIP ($(du -h "$ZIP" | cut -f1)), Gubu $VERSION ($BUILD), $SIGNED"
 
 if [ "$PUBLISH" != "--publish" ]; then
     echo "Trial run: nothing committed, tagged or uploaded."
