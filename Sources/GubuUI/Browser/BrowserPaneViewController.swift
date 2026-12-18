@@ -1502,6 +1502,13 @@ public final class BrowserPaneViewController: NSViewController {
         for item in collectionView.visibleItems() {
             (item as? IconItemView)?.apply(metrics)
         }
+        // A bigger size step needs sharper thumbnails.
+        for path in collectionView.indexPathsForVisibleItems() {
+            guard let tile = collectionView.item(at: path) as? IconItemView,
+                  path.section < iconSections.count,
+                  path.item < iconSections[path.section].items.count else { continue }
+            loadThumbnail(for: iconSections[path.section].items[path.item], into: tile)
+        }
         guard let anchor else { return }
         collectionView.layoutSubtreeIfNeeded()
         iconScrollView.layoutSubtreeIfNeeded()
@@ -4004,12 +4011,20 @@ private final class IconItemView: NSCollectionViewItem {
     /// The name under the icon, for renaming in place.
     var nameField: NSTextField { nameLabel }
 
+    /// The file the tile shows, so a thumbnail that arrives late goes only
+    /// to a tile that still shows that file.
+    var fileURL: URL?
+
     func configure(name: String, image: NSImage, badgeColor: NSColor? = nil, badgeTip: String? = nil) {
         nameLabel.stringValue = name
         iconView.image = image
         badgeView.layer?.backgroundColor = badgeColor?.cgColor
         badgeView.isHidden = badgeColor == nil
         view.toolTip = badgeTip.map { "\(name) — \($0)" } ?? name
+    }
+
+    func setThumbnail(_ image: NSImage) {
+        iconView.image = image
     }
 
     /// In the inactive pane the selection stays, drawn in quiet gray as in
@@ -4103,7 +4118,26 @@ extension BrowserPaneViewController: NSCollectionViewDataSource {
             badgeColor: status.map(gitBadgeColor(for:)),
             badgeTip: status?.summary
         )
+        tile.fileURL = file.url
+        loadThumbnail(for: file, into: tile)
         return tile
+    }
+
+    /// Puts the file's Quick Look thumbnail into the tile, now when it is
+    /// at hand or once it is made.
+    private func loadThumbnail(for file: FileItem, into tile: IconItemView) {
+        guard IconThumbnails.wantsThumbnail(url: file.url, isDirectory: file.isDirectory) else { return }
+        let url = file.url
+        let thumbnail = IconThumbnails.shared.thumbnail(
+            for: url,
+            modified: file.modified,
+            points: CGFloat(iconMetrics.icon),
+            scale: view.window?.backingScaleFactor ?? 2
+        ) { [weak tile] image in
+            guard let tile, tile.fileURL == url else { return }
+            tile.setThumbnail(image)
+        }
+        if let thumbnail { tile.setThumbnail(thumbnail) }
     }
 
     public func collectionView(

@@ -112,6 +112,9 @@ was called Hippo before.
 - Live refresh through FSEvents, rounded rows, an orange accent on the active
   pane, and a gray selection in the inactive one.
 - Bigger and smaller list text with ⌘+ / ⌘− / ⌘0.
+- The icon view shows thumbnails of pictures, PDFs, videos and other
+  documents, made by Quick Look as in Finder; files on servers keep their
+  type icon.
 - Zoom the icon view with ⌥ and the scroll wheel (or a two-finger scroll),
   or by pinching on the trackpad. The size is the same in every pane and
   tab and is kept across launches; while the active pane shows icons,
@@ -230,7 +233,8 @@ into the pane's current folder. A folder can't be dropped into itself.
 - Images (JPEG, PNG, HEIC, GIF, TIFF, WebP, RAW, …) scaled to fit, with
   pixel size and type; GIFs animate.
 - 3D models (STL, OBJ, PLY, USDZ) you can turn with the mouse, with their
-  size in millimetres and the triangle count, handy for 3D printing.
+  size in millimetres and the triangle count, handy for 3D printing. In
+  light mode they sit on a mid gray, so a light model stays visible.
 - SVG drawings, sharp at any size.
 - Audio and video in every format macOS plays, with duration and size.
 - PDFs as scrollable pages, with the page count.
