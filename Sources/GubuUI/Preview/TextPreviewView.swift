@@ -119,13 +119,25 @@ public final class TextPreviewView: NSView {
         public let leftURL: URL
         public let rightURL: URL
         public let summary: FileComparison.Summary
+        /// The first row of each block of differences, in order: each gets
+        /// an arrow that copies the block to the other file.
+        public let hunkRows: [Int]
+        /// Why the other file can't take blocks (read-only); the arrows are
+        /// then off. Nil when it can.
+        public let blockedReason: String?
+        /// This side has copied blocks that are not saved yet.
+        public let isModified: Bool
 
-        public init(rows: [FileComparison.Row], isLeft: Bool, leftURL: URL, rightURL: URL, summary: FileComparison.Summary) {
+        public init(rows: [FileComparison.Row], isLeft: Bool, leftURL: URL, rightURL: URL, summary: FileComparison.Summary,
+                    hunkRows: [Int] = [], blockedReason: String? = nil, isModified: Bool = false) {
             self.rows = rows
             self.isLeft = isLeft
             self.leftURL = leftURL
             self.rightURL = rightURL
             self.summary = summary
+            self.hunkRows = hunkRows
+            self.blockedReason = blockedReason
+            self.isModified = isModified
         }
     }
     public private(set) var comparison: ComparisonSide?
@@ -135,8 +147,13 @@ public final class TextPreviewView: NSView {
     /// Scroll offset from the start of the text, so both sides line up
     /// even when their line-number columns differ in width.
     public var onComparisonScroll: ((NSPoint) -> Void)?
+    /// An arrow was clicked: copy block number n to the other file.
+    public var onSendHunk: ((Int) -> Void)?
+    /// Save pressed while comparing: write this side's copied blocks.
+    public var onSaveComparison: (() -> Void)?
     private var isSyncingScroll = false
     private let backButton = NSButton()
+    private let saveButton = NSButton()
     private var loadedFile: TextPreview.Document?
     private var mode: Mode = .text
 
@@ -272,6 +289,19 @@ public final class TextPreviewView: NSView {
         backButton.action = #selector(backPressed(_:))
         backButton.isHidden = true
 
+        configureIconButton(saveButton, symbol: "square.and.arrow.down",
+                            label: NSLocalizedString("Save", comment: "Compare preview button"),
+                            tip: NSLocalizedString("Save the blocks copied into this file (⌘S)", comment: "Compare preview tooltip"))
+        saveButton.target = self
+        saveButton.action = #selector(savePressed(_:))
+        saveButton.isHidden = true
+        lineNumbers.onArrowClick = { [weak self] hunk in
+            guard let self else { return }
+            // The text takes the keyboard, so ⌘Z and ⌘S go to this comparison.
+            self.window?.makeFirstResponder(self.plainText)
+            self.onSendHunk?(hunk)
+        }
+
         languagePopup.controlSize = .small
         languagePopup.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         languagePopup.target = self
@@ -289,7 +319,7 @@ public final class TextPreviewView: NSView {
         // Preview tab (`tabButtons`), and the header takes no room.
         let headerViews: [NSView] = isCompact
             ? [NSView()]
-            : [pathLabel, NSView(), languagePopup, wrapButton, modeControl, backButton, treemapUpButton, editButton, reloadButton, extraButtons]
+            : [pathLabel, NSView(), languagePopup, wrapButton, modeControl, saveButton, backButton, treemapUpButton, editButton, reloadButton, extraButtons]
         let header = NSStackView(views: headerViews)
         header.orientation = .horizontal
         header.spacing = 10
@@ -298,7 +328,7 @@ public final class TextPreviewView: NSView {
         if isCompact {
             tabButtons.orientation = .horizontal
             tabButtons.spacing = 8
-            for control in [reloadButton, extraButtons, editButton, backButton, treemapUpButton, modeControl, languagePopup, wrapButton] as [NSView] {
+            for control in [reloadButton, extraButtons, editButton, saveButton, backButton, treemapUpButton, modeControl, languagePopup, wrapButton] as [NSView] {
                 tabButtons.addArrangedSubview(control)
             }
             pathLabel.alignment = .right
@@ -1353,19 +1383,32 @@ public final class TextPreviewView: NSView {
         onExitComparison?()
     }
 
+    @objc private func savePressed(_ sender: Any?) {
+        onSaveComparison?()
+    }
+
+    /// The comparison's text has the keyboard, so ⌘S and ⌘Z belong to it.
+    public var comparisonHasFocus: Bool {
+        comparison != nil && window?.firstResponder === plainText
+    }
+
     // MARK: - Comparison
 
     /// Shows one side of a comparison: this side's lines aligned with the
     /// other file, gaps where a line exists only there, and the changes
     /// tinted red (left, old) or green (right, new).
-    public func showComparison(_ side: ComparisonSide) {
+    /// With `keepScroll` the view stays where it is (after a block was
+    /// copied); otherwise it starts at the top.
+    public func showComparison(_ side: ComparisonSide, keepScroll: Bool = false) {
+        let clip = plainScroll.contentView
+        let keptOrigin = clip.bounds.origin
         comparison = side
         reloadButton.isHidden = false
         hideImage()
         let url = side.isLeft ? side.leftURL : side.rightURL
         let other = side.isLeft ? side.rightURL : side.leftURL
         self.url = url
-        pathLabel.stringValue = url.lastPathComponent + (side.isLeft ? "  →  " : "  ←  ") + other.lastPathComponent
+        pathLabel.stringValue = (side.isModified ? "● " : "") + url.lastPathComponent + (side.isLeft ? "  →  " : "  ←  ") + other.lastPathComponent
         pathLabel.toolTip = url.path
 
         let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -1407,22 +1450,40 @@ public final class TextPreviewView: NSView {
         modeControl.isHidden = true
         wrapButton.isHidden = true
         backButton.isHidden = false
+        saveButton.isHidden = !side.isModified
         richScroll.isHidden = true
         plainScroll.isHidden = false
         applyWrap()
         plainText.lineTints = tints
+        lineNumbers.arrows = LineNumberRulerView.Arrows(
+            rows: Dictionary(uniqueKeysWithValues: side.hunkRows.enumerated().map { ($1, $0) }),
+            pointsRight: side.isLeft,
+            isEnabled: side.blockedReason == nil
+        )
+        lineNumbers.toolTip = side.hunkRows.isEmpty ? nil : side.blockedReason ?? (side.isLeft
+            ? NSLocalizedString("Click an arrow to copy that block to the right file", comment: "Compare preview tooltip")
+            : NSLocalizedString("Click an arrow to copy that block to the left file", comment: "Compare preview tooltip"))
         lineNumbers.customNumbers = numbers
+        // Redrawn after a copied block: neither side follows the jump to the
+        // top that setting the text makes.
+        if keepScroll { isSyncingScroll = true }
         set(plainText, text)
+        if keepScroll {
+            clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: keptOrigin, size: clip.bounds.size)).origin)
+            plainScroll.reflectScrolledClipView(clip)
+            isSyncingScroll = false
+        }
         lineNumbers.needsDisplay = true; needsLayout = true
         plainText.needsDisplay = true
 
         let summary = side.summary
-        statusLabel.stringValue = summary.isIdentical
-            ? NSLocalizedString("The files are identical.", comment: "Compare preview status")
-            : String(
-                format: NSLocalizedString("%1$d changed · %2$d only left · %3$d only right", comment: "Compare preview status: changed, removed, added line counts"),
-                summary.changed, summary.removed, summary.added
-            )
+        statusLabel.stringValue = (side.isModified ? NSLocalizedString("Edited · ", comment: "Compare preview status prefix for a file with unsaved copied blocks") : "")
+            + (summary.isIdentical
+                ? NSLocalizedString("The files are identical.", comment: "Compare preview status")
+                : String(
+                    format: NSLocalizedString("%1$d changed · %2$d only left · %3$d only right", comment: "Compare preview status: changed, removed, added line counts"),
+                    summary.changed, summary.removed, summary.added
+                ))
     }
 
     /// Follows the other side's scroll position.
@@ -1440,7 +1501,10 @@ public final class TextPreviewView: NSView {
     private func endComparisonDisplay() {
         comparison = nil
         backButton.isHidden = true
+        saveButton.isHidden = true
         plainText.lineTints = []
+        lineNumbers.arrows = nil
+        lineNumbers.toolTip = nil
         lineNumbers.customNumbers = nil
         applyWrap()
     }

@@ -390,6 +390,14 @@ final class TestingBridge: NSObject {
             let rules = OpenKeyRulesStore.shared.current
             ScriptedDialogAnswers.log("[openKeyRule] command=\(rules.command.rawValue) option=\(rules.option.rawValue) both=\(rules.both.rawValue)")
 
+        case "merge":
+            let side: FileComparison.Side = payload.value("side") == "right" ? .right : .left
+            let state = controller.testMerge(payload.value("action") ?? "", left: payload.value("left"), right: payload.value("right"),
+                                             index: Int(payload.value("index") ?? "") ?? 0, side: side)
+            if let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) {
+                ScriptedDialogAnswers.log("[merge] " + String(decoding: data, as: UTF8.self))
+            }
+
         case "quit":
             NSApp.terminate(nil)
 

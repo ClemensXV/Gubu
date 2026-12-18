@@ -634,4 +634,42 @@ func runInterfaceTests(_ driver: AppDriver) {
     let fileMenu = contextMenu()
     check(fileMenu.contains("Always Open With") && fileMenu.contains("Delete Immediately…"),
           "a file has Always Open With as well (\(fileMenu))")
+
+    // MARK: Copying blocks between compared files
+
+    let mergeLeft = root.appendingPathComponent("merge-left.txt")
+    let mergeRight = root.appendingPathComponent("merge-right.txt")
+    write(mergeLeft, "one\ntwo\nthree\nfour\n")
+    write(mergeRight, "one\nTWO\nthree\nFOUR\n")
+    func merge(_ action: String, _ arguments: [String: String] = [:]) -> [String: Any] {
+        let before = driver.mark
+        var info = arguments
+        info["action"] = action
+        driver.send("merge", info)
+        let line = driver.waitForLine(after: before) { $0.hasPrefix("[merge] ") } ?? ""
+        return (try? JSONSerialization.jsonObject(with: Data(line.dropFirst("[merge] ".count).utf8)) as? [String: Any]) ?? [:]
+    }
+    var state = merge("compare", ["left": mergeLeft.path, "right": mergeRight.path])
+    check(state["comparing"] as? Bool == true && state["hunks"] as? Int == 2, "two files are compared in the preview areas (\(state))")
+    state = merge("send", ["side": "left", "index": "0"])
+    check(state["hunks"] as? Int == 1 && state["modifiedRight"] as? Bool == true && state["modifiedLeft"] as? Bool == false,
+          "an arrow on the left copies its block into the right file, in memory (\(state))")
+    check((try? String(contentsOf: mergeRight, encoding: .utf8)) == "one\nTWO\nthree\nFOUR\n", "the file is untouched before saving")
+    state = merge("undo")
+    check(state["hunks"] as? Int == 2 && state["modifiedRight"] as? Bool == false && state["canRedo"] as? Bool == true, "undo takes the block back (\(state))")
+    state = merge("redo")
+    check(state["hunks"] as? Int == 1 && state["modifiedRight"] as? Bool == true, "redo copies it again (\(state))")
+    state = merge("send", ["side": "right", "index": "0"])
+    check(state["hunks"] as? Int == 0 && state["modifiedLeft"] as? Bool == true, "an arrow on the right copies into the left file (\(state))")
+    state = merge("save", ["side": "right"])
+    check(state["modifiedRight"] as? Bool == false && state["modifiedLeft"] as? Bool == true, "Save writes only its side (\(state))")
+    check((try? String(contentsOf: mergeRight, encoding: .utf8)) == "one\ntwo\nthree\nFOUR\n", "the saved file has the copied block")
+    check((try? String(contentsOf: mergeLeft, encoding: .utf8)) == "one\ntwo\nthree\nfour\n", "the other file is not written before its Save")
+    answers("cancel")
+    state = merge("exit", ["side": "left"])
+    check(state["comparing"] as? Bool == true, "Cancel in the unsaved-changes question keeps the comparison (\(state))")
+    answers("dontSave")
+    state = merge("exit", ["side": "left"])
+    check(state["comparing"] as? Bool == false, "Don’t Save ends the comparison (\(state))")
+    check((try? String(contentsOf: mergeLeft, encoding: .utf8)) == "one\ntwo\nthree\nfour\n", "Don’t Save leaves the file as it was")
 }

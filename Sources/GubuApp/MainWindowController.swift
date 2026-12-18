@@ -950,41 +950,136 @@ public final class MainWindowController: NSWindowController {
         openComparisonWindow(left: files.left, right: files.right)
     }
 
-    /// Files shown in the preview-area comparison, for Reload and Open in Window.
-    private var previewComparison: (left: URL, right: URL)?
+    /// The files shown in the preview-area comparison, with the blocks
+    /// copied between them; also for Reload and Open in Window.
+    private var previewMerge: FileMergeSession?
 
     /// Shows the two files side by side in the preview areas. False when they
-    /// can't be shown there (not text, too large, unreadable).
+    /// can't be shown there (not text, too large, unreadable), or when the
+    /// user kept a comparison with unsaved changes.
     @discardableResult
     private func showComparisonInPreviews(left: URL, right: URL) -> Bool {
-        guard case .text(let rows, let summary)? = try? FileComparison.compare(left: left, right: right) else {
+        if let previewMerge, !previewMerge.confirmDiscard(window: window) { return true }
+        guard let session = (try? FileMergeSession.load(left: left, right: right)) ?? nil else {
             return false
         }
-        previewComparison = (left, right)
+        session.onChange = { [weak self, weak session] in
+            guard let self, let session, session === self.previewMerge else { return }
+            self.showPreviewComparison(session, keepScroll: true)
+        }
+        previewMerge = session
         if isSinglePane { toggleSinglePane(nil) }
-        leftTabs.showComparison(.init(rows: rows, isLeft: true, leftURL: left, rightURL: right, summary: summary))
-        rightTabs.showComparison(.init(rows: rows, isLeft: false, leftURL: left, rightURL: right, summary: summary))
+        showPreviewComparison(session, keepScroll: false)
+        return true
+    }
+
+    private func showPreviewComparison(_ session: FileMergeSession, keepScroll: Bool) {
+        let merge = session.merge
+        let hunkRows = merge.hunks.map(\.rows.lowerBound)
+        for (tabs, side) in [(leftTabs, FileComparison.Side.left), (rightTabs, .right)] {
+            tabs.showComparison(.init(
+                rows: merge.rows, isLeft: side == .left, leftURL: session.leftURL, rightURL: session.rightURL,
+                summary: merge.summary, hunkRows: hunkRows,
+                blockedReason: session.blockedReason(into: side.other),
+                isModified: session.isModified(side)
+            ), keepScroll: keepScroll)
+        }
+        window?.isDocumentEdited = session.hasChanges
+    }
+
+    /// Ends the preview-area comparison, asking first about unsaved
+    /// changes. False when the user keeps it.
+    @discardableResult
+    private func endPreviewComparison() -> Bool {
+        if let previewMerge, !previewMerge.confirmDiscard(window: window) { return false }
+        previewMerge = nil
+        window?.isDocumentEdited = false
+        leftTabs.endComparison()
+        rightTabs.endComparison()
         return true
     }
 
     private func setUpPreviewComparison() {
-        for tabs in [leftTabs, rightTabs] {
+        for (tabs, side) in [(leftTabs, FileComparison.Side.left), (rightTabs, .right)] {
             tabs.onExitComparison = { [weak self] in
-                self?.previewComparison = nil
-                self?.leftTabs.endComparison()
-                self?.rightTabs.endComparison()
+                self?.endPreviewComparison()
             }
             tabs.onReloadComparison = { [weak self] in
-                guard let files = self?.previewComparison else { return }
-                self?.showComparisonInPreviews(left: files.left, right: files.right)
+                guard let self, let session = self.previewMerge else { return }
+                guard session.confirmDiscard(window: self.window) else { return }
+                session.onChange = nil
+                self.previewMerge = nil
+                self.showComparisonInPreviews(left: session.leftURL, right: session.rightURL)
             }
+            // The comparison moves to the window, copied blocks and undo included.
             tabs.onOpenComparisonInWindow = { [weak self] in
-                guard let files = self?.previewComparison else { return }
-                self?.openComparisonWindow(left: files.left, right: files.right)
+                guard let self, let session = self.previewMerge else { return }
+                if let shown = self.fileCompareController?.session,
+                   !shown.confirmDiscard(window: self.fileCompareController?.window) { return }
+                session.onChange = nil
+                self.previewMerge = nil
+                self.window?.isDocumentEdited = false
+                self.leftTabs.endComparison()
+                self.rightTabs.endComparison()
+                if self.fileCompareController == nil {
+                    self.fileCompareController = FileCompareWindowController()
+                }
+                self.fileCompareController?.present(session: session)
+            }
+            // The arrows on this side send its block to the other side.
+            tabs.onSendHunk = { [weak self] hunk in
+                self?.previewMerge?.copyHunk(at: hunk, to: side.other)
+            }
+            tabs.onSaveComparison = { [weak self] in
+                guard let self else { return }
+                self.previewMerge?.save(side, window: self.window)
             }
         }
         leftTabs.onComparisonScroll = { [weak self] offset in self?.rightTabs.syncComparisonScroll(to: offset) }
         rightTabs.onComparisonScroll = { [weak self] offset in self?.leftTabs.syncComparisonScroll(to: offset) }
+    }
+
+    /// The comparison ⌘S, ⌘Z and ⇧⌘Z work on: the Compare Files window when
+    /// it is in front, or the preview-area comparison when one of its sides
+    /// has the keyboard.
+    private var focusedMerge: (session: FileMergeSession, side: FileComparison.Side?)? {
+        if let controller = fileCompareController, let compareWindow = controller.window,
+           NSApp.keyWindow === compareWindow, let session = controller.session {
+            return (session, controller.focusedSide)
+        }
+        guard let session = previewMerge, NSApp.keyWindow === window else { return nil }
+        if leftTabs.comparisonHasFocus { return (session, .left) }
+        if rightTabs.comparisonHasFocus { return (session, .right) }
+        return nil
+    }
+
+    /// The side ⌘S saves: the focused one when it has changes, otherwise
+    /// the only side with changes.
+    private var sideToSave: (session: FileMergeSession, side: FileComparison.Side)? {
+        guard let focused = focusedMerge ?? previewMerge.map({ ($0, nil) }) else { return nil }
+        let session = focused.session
+        if let side = focused.side, session.isModified(side) { return (session, side) }
+        let modified = [FileComparison.Side.left, .right].filter { session.isModified($0) }
+        return modified.count == 1 ? (session, modified[0]) : nil
+    }
+
+    @objc func saveComparison(_ sender: Any?) {
+        guard let target = sideToSave else {
+            NSSound.beep()
+            return
+        }
+        target.session.save(target.side, window: NSApp.keyWindow)
+    }
+
+    var canSaveComparison: Bool { sideToSave != nil }
+    var mergeForUndo: FileMergeSession? { focusedMerge?.session }
+
+    /// Before the window closes or Gubu quits: unsaved copied blocks in a
+    /// comparison are saved or dropped first. False when the user stays.
+    func confirmUnsavedComparisons() -> Bool {
+        if let previewMerge, !previewMerge.confirmDiscard(window: window) { return false }
+        if let session = fileCompareController?.session, !session.confirmDiscard(window: fileCompareController?.window) { return false }
+        return true
     }
 
     private func openComparisonWindow(left: URL, right: URL) {
@@ -1748,6 +1843,33 @@ public final class MainWindowController: NSWindowController {
         activatePane(index)
         activePane.activate()
     }
+
+    /// Steers the comparison in the preview areas the way its buttons do:
+    /// `compare` (two paths), `send` a block from a side, `undo`, `redo`,
+    /// `save` a side, `exit`. Answers with its state.
+    func testMerge(_ action: String, left: String?, right: String?, index: Int, side: FileComparison.Side) -> [String: Any] {
+        let tabs = side == .left ? leftTabs : rightTabs
+        switch action {
+        case "compare":
+            if let left, let right {
+                showComparisonInPreviews(left: URL(fileURLWithPath: left), right: URL(fileURLWithPath: right))
+            }
+        case "send": tabs.onSendHunk?(index)
+        case "undo": previewMerge?.undo()
+        case "redo": previewMerge?.redo()
+        case "save": tabs.onSaveComparison?()
+        case "exit": tabs.onExitComparison?()
+        default: break
+        }
+        return [
+            "comparing": leftTabs.isComparing && rightTabs.isComparing,
+            "hunks": previewMerge?.merge.hunks.count ?? -1,
+            "modifiedLeft": previewMerge?.isModified(.left) ?? false,
+            "modifiedRight": previewMerge?.isModified(.right) ?? false,
+            "canUndo": previewMerge?.canUndo ?? false,
+            "canRedo": previewMerge?.canRedo ?? false
+        ]
+    }
     #endif
 
     /// Chooses a ready-made shortcut layout, as the shortcuts window does.
@@ -1865,12 +1987,14 @@ public final class MainWindowController: NSWindowController {
     @objc func undo(_ sender: Any?) {
         if let text = editingTextView, text.isEditable { text.undoManager?.undo(); return }
         if terminalHasFocus { return }
+        if let merge = mergeForUndo { merge.undo(); return }
         history.undo()
     }
 
     @objc func redo(_ sender: Any?) {
         if let text = editingTextView, text.isEditable { text.undoManager?.redo(); return }
         if terminalHasFocus { return }
+        if let merge = mergeForUndo { merge.redo(); return }
         history.redo()
     }
 
@@ -2770,6 +2894,6 @@ extension MainWindowController: NSWindowDelegate {
     /// Closing the window quits Gubu, so it gets the same question as ⌘Q
     /// while copies or moves are running.
     public func windowShouldClose(_ sender: NSWindow) -> Bool {
-        QuitGuard.mayQuitNow()
+        confirmUnsavedComparisons() && QuitGuard.mayQuitNow()
     }
 }

@@ -52,6 +52,26 @@ final class LineNumberRulerView: NSRulerView {
         didSet { needsDisplay = true }
     }
 
+    /// While comparing: an arrow beside the first row of each block of
+    /// differences, to copy the block to the other file.
+    struct Arrows {
+        /// Shown row → block number.
+        var rows: [Int: Int]
+        var pointsRight: Bool
+        var isEnabled: Bool
+    }
+    var arrows: Arrows? {
+        didSet {
+            updateThickness()
+            needsDisplay = true
+        }
+    }
+    /// An arrow was clicked; gets the block number.
+    var onArrowClick: ((Int) -> Void)?
+    /// Where the arrows were drawn last, for clicks.
+    private var arrowRects: [(rect: NSRect, hunk: Int)] = []
+    private static let arrowWidth: CGFloat = 16
+
     init(textView: NSTextView) {
         self.textView = textView
         super.init(scrollView: nil, orientation: .verticalRuler)
@@ -76,7 +96,7 @@ final class LineNumberRulerView: NSRulerView {
     private func updateThickness() {
         guard let text = textView?.string else { return }
         let digits = String(TextPreview.lineCount(of: text)).count
-        let width = CGFloat(max(digits, 2)) * 7 + 16
+        let width = CGFloat(max(digits, 2)) * 7 + 16 + (arrows == nil ? 0 : Self.arrowWidth)
         if abs(width - ruleThickness) > 0.5 { ruleThickness = width }
     }
 
@@ -96,6 +116,7 @@ final class LineNumberRulerView: NSRulerView {
         let characterRange = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
         let inset = textView.textContainerOrigin.y
         let offset = convert(NSPoint.zero, from: textView).y
+        arrowRects = []
 
         // Line number of the first visible character.
         var lineNumber = 1
@@ -125,6 +146,11 @@ final class LineNumberRulerView: NSRulerView {
                 if row < customNumbers.count, let number = customNumbers[row] {
                     drawNumber(number, atCharacter: index)
                 }
+                if let arrows, let hunk = arrows.rows[row] {
+                    let glyph = layoutManager.glyphIndexForCharacter(at: index)
+                    let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                    drawArrow(arrows, hunk: hunk, lineY: lineRect.minY + inset + offset, lineHeight: lineRect.height)
+                }
             } else {
                 drawNumber(lineNumber, atCharacter: index)
             }
@@ -140,6 +166,33 @@ final class LineNumberRulerView: NSRulerView {
             let label = "\(lineNumber)" as NSString
             let size = label.size(withAttributes: attributes)
             label.draw(at: NSPoint(x: ruleThickness - size.width - 8, y: rect.minY + inset + offset + (rect.height - size.height) / 2), withAttributes: attributes)
+        }
+    }
+
+    private func drawArrow(_ arrows: Arrows, hunk: Int, lineY: CGFloat, lineHeight: CGFloat) {
+        let size: CGFloat = 13
+        let rect = NSRect(x: 3, y: lineY + (lineHeight - size) / 2, width: size, height: size)
+        let symbol = arrows.pointsRight ? "arrow.right.circle.fill" : "arrow.left.circle.fill"
+        let label = arrows.pointsRight
+            ? NSLocalizedString("Copy Block to the Right", comment: "Compare arrow accessibility label")
+            : NSLocalizedString("Copy Block to the Left", comment: "Compare arrow accessibility label")
+        guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label) else { return }
+        let tint: NSColor = arrows.isEnabled ? .controlAccentColor : .tertiaryLabelColor
+        let configured = image.withSymbolConfiguration(.init(paletteColors: [.white, tint])) ?? image
+        configured.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        arrowRects.append((rect.insetBy(dx: -2, dy: -2), hunk))
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let arrows, let hit = arrowRects.first(where: { $0.rect.contains(point) }) else {
+            super.mouseDown(with: event)
+            return
+        }
+        if arrows.isEnabled {
+            onArrowClick?(hit.hunk)
+        } else {
+            NSSound.beep()
         }
     }
 }

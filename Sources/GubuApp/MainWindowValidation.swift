@@ -101,12 +101,20 @@ extension MainWindowController: NSMenuItemValidation {
                 menuItem.title = NSLocalizedString("Undo", comment: "Edit menu item")
                 return text.undoManager?.canUndo ?? false
             }
+            if let merge = mergeForUndo {
+                menuItem.title = NSLocalizedString("Undo Copy Block", comment: "Edit menu item while comparing files")
+                return merge.canUndo
+            }
             menuItem.title = history.undoTitle
             return history.canUndo
         case #selector(redo(_:)):
             if let text = editingTextView, text.isEditable {
                 menuItem.title = NSLocalizedString("Redo", comment: "Edit menu item")
                 return text.undoManager?.canRedo ?? false
+            }
+            if let merge = mergeForUndo {
+                menuItem.title = NSLocalizedString("Redo Copy Block", comment: "Edit menu item while comparing files")
+                return merge.canRedo
             }
             menuItem.title = history.redoTitle
             return history.canRedo
@@ -187,6 +195,8 @@ extension MainWindowController: NSMenuItemValidation {
                 ? NSLocalizedString("Hide Preview Area", comment: "View menu item")
                 : NSLocalizedString("Show Preview Area", comment: "View menu item")
             return true
+        case #selector(saveComparison(_:)):
+            return canSaveComparison
         case #selector(compareFiles(_:)):
             return filesToCompare != nil
         case #selector(compareFolders(_:)):

@@ -52,7 +52,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        QuitGuard.mayQuitNow() ? .terminateNow : .terminateCancel
+        guard mainWindowController?.confirmUnsavedComparisons() ?? true else { return .terminateCancel }
+        return QuitGuard.mayQuitNow() ? .terminateNow : .terminateCancel
     }
 
     public func applicationWillTerminate(_ notification: Notification) {

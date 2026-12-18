@@ -1014,3 +1014,30 @@
 "Save these tabs as a workspace" = "Diese Tabs als Arbeitsbereich sichern";
 "Not saved: the tabs open before the last workspace (%@). Click to open them again; the save button keeps them." = "Nicht gesichert: die Tabs vor dem letzten Arbeitsbereich (%@). Klicken öffnet sie wieder, der Sichern-Knopf behält sie.";
 "New Workspace…" = "Neuer Arbeitsbereich …";
+
+/* Compare Files: copying blocks between the files */
+"Blocks were copied in this comparison. Your changes are lost if you don’t save them." = "In diesem Vergleich wurden Blöcke kopiert. Deine Änderungen gehen verloren, wenn du sie nicht sicherst.";
+"Click an arrow to copy that block to the left file" = "Auf einen Pfeil klicken, um den Block in die linke Datei zu kopieren";
+"Click an arrow to copy that block to the right file" = "Auf einen Pfeil klicken, um den Block in die rechte Datei zu kopieren";
+"Copy Block to the Left" = "Block nach links kopieren";
+"Copy Block to the Right" = "Block nach rechts kopieren";
+"Copy this block into the left file, replacing what is there" = "Diesen Block in die linke Datei kopieren und das dort Stehende ersetzen";
+"Copy this block into the right file, replacing what is there" = "Diesen Block in die rechte Datei kopieren und das dort Stehende ersetzen";
+"Don’t Save" = "Nicht sichern";
+"Edited · " = "Geändert · ";
+"Undo Copy Block" = "Block kopieren widerrufen";
+"Redo Copy Block" = "Block kopieren wiederholen";
+"Save Anyway" = "Trotzdem sichern";
+"Save Compared File" = "Verglichene Datei sichern";
+"Save the blocks copied into the compared file that has the keyboard" = "Die in die verglichene Datei mit dem Tastaturfokus kopierten Blöcke sichern";
+"Save the blocks copied into the left file" = "Die in die linke Datei kopierten Blöcke sichern";
+"Save the blocks copied into the right file" = "Die in die rechte Datei kopierten Blöcke sichern";
+"Save the blocks copied into this file (⌘S)" = "Die in diese Datei kopierten Blöcke sichern (⌘S)";
+"Save the changes to both compared files?" = "Änderungen an beiden verglichenen Dateien sichern?";
+"Save the changes to “%@”?" = "Änderungen an „%@“ sichern?";
+"Saving replaces those changes with the merged text." = "Beim Sichern werden diese Änderungen durch den zusammengeführten Text ersetzt.";
+"The file was changed by another app after it was compared." = "Die Datei wurde nach dem Vergleich von einer anderen App geändert.";
+"The text contains characters that the file’s encoding can’t store." = "Der Text enthält Zeichen, die die Kodierung der Datei nicht speichern kann.";
+"“%@” could not be saved" = "„%@“ konnte nicht gesichert werden";
+"“%@” is read-only, so no blocks can be copied into it." = "„%@“ ist schreibgeschützt, daher können keine Blöcke hineinkopiert werden.";
+"“%@” was changed by another app" = "„%@“ wurde von einer anderen App geändert";

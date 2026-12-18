@@ -48,6 +48,9 @@ public final class BrowserTabsViewController: NSViewController {
     public var onExitComparison: (() -> Void)?
     public var onComparisonScroll: ((NSPoint) -> Void)?
     public var onReloadComparison: (() -> Void)?
+    /// While comparing: copy block n to the other side; save this side.
+    public var onSendHunk: ((Int) -> Void)?
+    public var onSaveComparison: (() -> Void)?
     public private(set) var isPreviewVisible = false
     /// Called when the preview divider moves or the preview opens or closes.
     public var onPreviewLayoutChanged: (() -> Void)?
@@ -120,6 +123,8 @@ public final class BrowserTabsViewController: NSViewController {
             MainActor.assumeIsolated {
                 guard let self, let url, self.panes.contains(where: { ObjectIdentifier($0) == sender }) else { return }
                 if self.preview.comparison != nil { self.preview.onExitComparison?() }
+                // Unsaved copied blocks, and the user kept the comparison.
+                guard self.preview.comparison == nil else { return }
                 if !self.isPreviewVisible { self.setPreviewVisible(true) }
                 if self.preview.url != url { self.preview.show(url) }
                 self.preview.startTreemap()
@@ -179,6 +184,8 @@ public final class BrowserTabsViewController: NSViewController {
         }
         preview.onComparisonScroll = { [weak self] offset in self?.onComparisonScroll?(offset) }
         preview.onReloadComparison = { [weak self] in self?.onReloadComparison?() }
+        preview.onSendHunk = { [weak self] hunk in self?.onSendHunk?(hunk) }
+        preview.onSaveComparison = { [weak self] in self?.onSaveComparison?() }
         let windowButton = preview.makeHeaderButton(
             symbol: "macwindow",
             label: NSLocalizedString("Open in Window", comment: "Preview area button"),
@@ -868,11 +875,14 @@ public final class BrowserTabsViewController: NSViewController {
 
     public var isComparing: Bool { preview.comparison != nil }
 
-    public func showComparison(_ side: TextPreviewView.ComparisonSide) {
-        showPreviewTab()
-        preview.showComparison(side)
+    public func showComparison(_ side: TextPreviewView.ComparisonSide, keepScroll: Bool = false) {
+        if !keepScroll { showPreviewTab() }
+        preview.showComparison(side, keepScroll: keepScroll)
         updateOpenInWindowButton()
     }
+
+    /// The comparison's text in this side's preview has the keyboard.
+    public var comparisonHasFocus: Bool { preview.comparisonHasFocus }
 
     public func endComparison() {
         guard preview.comparison != nil else { return }
