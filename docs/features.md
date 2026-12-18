@@ -197,7 +197,7 @@ into the pane's current folder. A folder can't be dropped into itself.
   terminals keep running while it is closed. Close a terminal with its X,
   drag it to the other side's bottom area, or drop files and folders on it
   to type in their paths.
-- Safety Net: switch it on for a folder tab (right-click the tab, or View ›
+- Safety Net (**experimental**, only on the test branch `feature/ai`): switch it on for a folder tab (right-click the tab, or View ›
   Safety Net for This Tab) and every command typed into a Gubu terminal
   can be taken back with ⌘Z, also while Claude Code or a script runs in
   it. Before each Return, Gubu keeps the folder (subfolders included) as an
@@ -210,6 +210,9 @@ into the pane's current folder. A folder can't be dropped into itself.
   note in the status bar. Only for folders on this Mac on APFS with up to
   20 000 items; network, cloud and other file systems are refused with the
   reason.
+  **Careful:** Undo puts the *whole* folder back to the moment of that
+  Return. Changes made there in the meantime from anywhere else (Gubu
+  itself, another terminal, Finder, another app) are lost with it.
 - The preview header offers Reload and Open in Window only while it shows a
   file or a treemap.
 - Text files with line numbers, wrap on/off, and a word/line/character count.
@@ -320,6 +323,8 @@ into the pane's current folder. A folder can't be dropped into itself.
   their desktop sync folders.
 
 ## Share with AI (MCP)
+
+**Experimental**, only on the test branch `feature/ai`; not in a release.
 
 Gubu is an MCP server, so an AI tool such as Claude Code (for example in one
 of Gubu's own terminal tabs) can see what the window shows and steer it.
