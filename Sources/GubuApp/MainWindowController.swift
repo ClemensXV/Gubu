@@ -1310,6 +1310,25 @@ public final class MainWindowController: NSWindowController {
                         self.sidebarViewController.reloadFavorites()
                     }
                     let provider = RemoteProviderFactory.make(connection)
+                    // As in Finder: a tab opens only once the server answers;
+                    // otherwise a message says why, and nothing stays open.
+                    do {
+                        _ = try await provider.list(connection.rootURL, options: ListOptions())
+                    } catch {
+                        let alert = NSAlert()
+                        alert.alertStyle = .warning
+                        alert.messageText = String(
+                            format: NSLocalizedString("Could not connect to “%@”", comment: "Alert title; %@ is the server name"),
+                            connection.host
+                        )
+                        alert.informativeText = error.localizedDescription
+                        if let window = self.window {
+                            alert.beginSheetModal(for: window) { _ in }
+                        } else {
+                            alert.runModal()
+                        }
+                        return
+                    }
                     self.activeTabs.newRemoteTab(
                         provider: provider,
                         directory: connection.rootURL
