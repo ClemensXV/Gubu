@@ -118,6 +118,15 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 - [x] Drag tabs to the other side and reorder them
 - [x] Fixed local signing certificate so macOS keeps granted permissions
 
+## To build next 🔨
+
+Decided on 2026-12-18; not started.
+
+- [ ] Sidebar: drop files on a folder in the sidebar to move or copy them
+      there, with Finder's rules (⌥ copies, ⌘ moves, move on one disk,
+      copy across disks). Today the sidebar only takes folders, as new
+      favorites, and files on a tag.
+
 ## Ideas 💡
 
 Not planned yet; to be designed before any work starts.
