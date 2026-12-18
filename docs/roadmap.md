@@ -69,7 +69,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
       Download). TestFlight and the App Store require the App Sandbox, which
       limits a file manager with a built-in terminal; a notarized download
       outside the store does not need it.
-- [ ] (later) Developer ID signing + notarization
+- [ ] Developer ID signing + notarization
 
 ## Post-MVP — Remote and advanced ⬜
 
