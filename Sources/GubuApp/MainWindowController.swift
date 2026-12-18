@@ -1853,6 +1853,11 @@ public final class MainWindowController: NSWindowController {
             window?.subtitle = provider.displayName
             return
         }
+        if activePane.model.isRecents {
+            window?.title = BrowserModel.recentsName
+            window?.subtitle = NSLocalizedString("The files used last", comment: "Window subtitle for Recents")
+            return
+        }
         if activePane.model.isSearchResults {
             window?.title = NSLocalizedString("Search Results", comment: "Window title for search results")
             window?.subtitle = NSLocalizedString("Recursive search results", comment: "Window subtitle for search results")

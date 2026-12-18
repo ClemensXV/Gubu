@@ -141,8 +141,18 @@ public final class BrowserModel {
     public var fileProvider: FileProvider { provider }
 
     /// User-facing name of the current location.
+    /// The name of the list of the files used last, which is a results
+    /// tab under this name.
+    public static var recentsName: String {
+        NSLocalizedString("Recents", comment: "Sidebar item: the files used last")
+    }
+
+    /// The pane lists the files used last.
+    public var isRecents: Bool { isSearchResults && directory.lastPathComponent == Self.recentsName }
+
     public var displayName: String {
         if isRemote || isArchive { return provider.displayName }
+        if isRecents { return Self.recentsName }
         if isSearchResults { return NSLocalizedString("Search Results", comment: "Title of a search results tab") }
         if directory.path.hasSuffix("/com~apple~CloudDocs") { return "iCloud Drive" }
         let name = directory.lastPathComponent

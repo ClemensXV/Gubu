@@ -306,7 +306,7 @@ public final class BrowserTabsViewController: NSViewController {
 
     /// Where a Recents tab points; its last part is the tab's title.
     public static var recentsLocation: URL {
-        let title = NSLocalizedString("Recents", comment: "Sidebar item: the files used last")
+        let title = BrowserModel.recentsName
         // The literal always parses; the fallback only keeps this free of `!`.
         return URL(string: "gubu-search:///").map { $0.appendingPathComponent(title) } ?? URL(fileURLWithPath: "/" + title)
     }
