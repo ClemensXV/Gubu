@@ -1132,7 +1132,9 @@ public final class BrowserPaneViewController: NSViewController {
                 if firstPath == nil { firstPath = path }
             }
         }
-        collectionView.selectItems(at: paths, scrollPosition: [])
+        // selectItems(at:) only adds to the selection; the tiles that are
+        // no longer selected have to go too, as in the list.
+        collectionView.selectionIndexPaths = paths
         if scroll, let firstPath {
             collectionView.scrollToItems(at: [firstPath], scrollPosition: .nearestHorizontalEdge)
         }
