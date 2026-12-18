@@ -28,7 +28,11 @@ public final class QuickLookController: NSObject, QLPreviewPanelDataSource, QLPr
         panel.delegate = self
         panel.reloadData()
         if !panel.isVisible {
+            let anchor = WindowPlacement.anchorWindow(besides: panel)
             panel.makeKeyAndOrderFront(nil)
+            // The panel brings back its own last place, which can be on the
+            // other display.
+            panel.place(onScreenOf: anchor, evenIfVisible: true)
         }
     }
 

@@ -2817,6 +2817,43 @@ do {
     print("FAIL ssh host keys: \(error)")
 }
 
+// MARK: - Window placement across displays
+
+do {
+    // The built-in display on the left, a larger one to its right.
+    let builtIn = CGRect(x: 0, y: 0, width: 1440, height: 875)
+    let external = CGRect(x: 1440, y: 0, width: 2560, height: 1416)
+    let screens = [builtIn, external]
+    check(WindowScreenFit.screenIndex(for: CGRect(x: 100, y: 100, width: 800, height: 600), among: screens) == 0, "a frame on the built-in display is found there")
+    check(WindowScreenFit.screenIndex(for: CGRect(x: 1300, y: 100, width: 800, height: 600), among: screens) == 1, "a frame across two displays belongs to the one with the larger part")
+    check(WindowScreenFit.screenIndex(for: CGRect(x: -5000, y: 0, width: 800, height: 600), among: screens) == nil, "a frame off all displays lies on none")
+
+    let inside = CGRect(x: 200, y: 100, width: 960, height: 680)
+    check(WindowScreenFit.frame(inside, from: builtIn, onto: builtIn) == inside, "a frame inside the target display is left alone")
+
+    // Centered on the external display, it lands centered on the built-in one.
+    let centered = CGRect(x: 1440 + 800, y: 368, width: 960, height: 680)
+    let moved = WindowScreenFit.frame(centered, from: external, onto: builtIn)
+    check(builtIn.contains(moved), "a frame on another display is moved onto the target")
+    check(moved.size == centered.size, "a frame that fits keeps its size")
+    check(moved.origin == CGPoint(x: 240, y: 98), "a centered frame stays centered on the target")
+
+    // In the upper left corner there, it lands in the upper left corner here.
+    let corner = CGRect(x: 1440, y: 1416 - 680, width: 960, height: 680)
+    check(WindowScreenFit.frame(corner, from: external, onto: builtIn).origin == CGPoint(x: 0, y: 875 - 680), "the relative place on the display is kept")
+
+    let big = CGRect(x: 1500, y: 50, width: 2000, height: 1200)
+    let shrunk = WindowScreenFit.frame(big, from: external, onto: builtIn)
+    check(shrunk.size == CGSize(width: 1440, height: 875), "a frame larger than the target is shrunk to its visible area")
+    check(builtIn.contains(shrunk), "a shrunk frame lies wholly on the target")
+
+    let lost = CGRect(x: -5000, y: 3000, width: 960, height: 680)
+    check(WindowScreenFit.frame(lost, from: nil, onto: builtIn) == CGRect(x: 240, y: 98, width: 960, height: 680), "a frame off screen is centered on the target")
+
+    let overhanging = CGRect(x: 1000, y: 100, width: 960, height: 680)
+    check(WindowScreenFit.frame(overhanging, from: builtIn, onto: builtIn) == CGRect(x: 480, y: 100, width: 960, height: 680), "on the same display a frame only moves as far as needed")
+}
+
 // MARK: - File operations (copy, move, trash, rename, …)
 
 await runListingTests()
