@@ -1,4 +1,5 @@
 import AppKit
+import GubuUI
 
 /// Application lifecycle.
 public final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -12,6 +13,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        ModalAlertPlacement.install()
         #if DEBUG
         let isTesting = ProcessInfo.processInfo.environment["GUBU_TESTING"] == "1"
         // Test runs use an accessory app on a virtual display: no Dock icon,
