@@ -18,6 +18,9 @@ final class TabItemView: NSView, NSDraggingSource {
     private var mouseDownPoint: NSPoint?
 
     private let titleLabel = NSTextField(labelWithString: "")
+    /// The Safety Net mark before the title.
+    private let markView = NSImageView()
+    private var titleLeading: NSLayoutConstraint?
 
     private let highlight = NSView()
     /// The selected tab's mark in a bar of underlined tabs: a line under
@@ -48,6 +51,13 @@ final class TabItemView: NSView, NSDraggingSource {
         addSubview(highlight)
         addSubview(titleLabel)
 
+        markView.image = NSImage(systemSymbolName: "lifepreserver", accessibilityDescription: NSLocalizedString("Safety Net on", comment: "Accessibility label of the Safety Net mark on a tab"))
+        markView.symbolConfiguration = .init(pointSize: 10, weight: .semibold)
+        markView.contentTintColor = .systemGreen
+        markView.isHidden = true
+        markView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(markView)
+
         underline.wantsLayer = true
         underline.layer?.cornerRadius = 1
         underline.isHidden = true
@@ -73,8 +83,12 @@ final class TabItemView: NSView, NSDraggingSource {
         addSubview(separator)
 
         let closeWidth: CGFloat = showsCloseButton ? 14 : 0
+        let leading = titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10)
+        titleLeading = leading
         NSLayoutConstraint.activate([
-            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            leading,
+            markView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            markView.centerYAnchor.constraint(equalTo: centerYAnchor),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -2),
 
@@ -242,6 +256,21 @@ final class TabItemView: NSView, NSDraggingSource {
     func setTitle(_ title: String, hint: String) {
         titleLabel.stringValue = title
         toolTip = title + "\n" + hint
+        if isMarked { toolTip = (toolTip ?? "") + "\n" + Self.markHint }
+    }
+
+    private static let markHint = NSLocalizedString("Safety Net is on: each command typed into a Gubu terminal can be undone with ⌘Z.", comment: "Tooltip line of a tab protected by Safety Net")
+
+    private var isMarked = false
+
+    /// Shows the Safety Net mark before the title.
+    func setMarked(_ marked: Bool) {
+        guard marked != isMarked else { return }
+        isMarked = marked
+        markView.isHidden = !marked
+        titleLeading?.constant = marked ? 24 : 10
+        let lines = (toolTip ?? "").components(separatedBy: "\n").filter { $0 != Self.markHint }
+        toolTip = (lines + (marked ? [Self.markHint] : [])).joined(separator: "\n")
     }
 }
 
@@ -451,8 +480,13 @@ public final class PaneTabBarView: NSView {
         }
     }
 
-    public func update(titles: [String], activeIndex: Int) {
-        defer { attachFirstTabAccessory() }
+    public func update(titles: [String], activeIndex: Int, marked: Set<Int> = []) {
+        defer {
+            attachFirstTabAccessory()
+            for (index, tab) in stack.arrangedSubviews.compactMap({ $0 as? TabItemView }).enumerated() {
+                tab.setMarked(marked.contains(index))
+            }
+        }
         let hint = tabHint
         // Same number of tabs: update them in place. Rebuilding would take
         // the mouse away from a tab that is clicked and then dragged.

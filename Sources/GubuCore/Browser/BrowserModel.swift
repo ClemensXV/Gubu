@@ -137,6 +137,17 @@ public final class BrowserModel {
         provider.identifier == ArchiveFileProvider.identifierValue
     }
 
+    /// Safety Net is on for this tab: before each command typed into a Gubu
+    /// terminal, the folder is kept as a snapshot that Undo goes back to.
+    /// The app checks the folder and takes the snapshots; the model only
+    /// carries the switch, so it moves with the tab. Not saved.
+    public var isSafetyNetOn = false {
+        didSet {
+            guard oldValue != isSafetyNetOn else { return }
+            NotificationCenter.default.post(name: .gubuBrowserModelDidChange, object: self)
+        }
+    }
+
     /// Provider behind this pane; used by remote-specific actions.
     public var fileProvider: FileProvider { provider }
 

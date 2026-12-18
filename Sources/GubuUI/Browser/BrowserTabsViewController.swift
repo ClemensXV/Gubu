@@ -515,6 +515,8 @@ public final class BrowserTabsViewController: NSViewController {
 
     /// Asks the window to copy a tab to the other side.
     public var onCopyTabToOtherSide: ((Int) -> Void)?
+    /// Asks the window to switch Safety Net on or off for a tab's folder.
+    public var onToggleSafetyNet: ((BrowserModel) -> Void)?
 
     private func tabMenu(for index: Int) -> NSMenu? {
         guard index >= 0, index < panes.count else { return nil }
@@ -535,6 +537,10 @@ public final class BrowserTabsViewController: NSViewController {
         let local = !model.isRemote && !model.isArchive && !model.isSearchResults
         add(NSLocalizedString("Show in Finder", comment: "Tab context menu"), #selector(showTabInFinderFromMenu(_:)), enabled: local)
         add(NSLocalizedString("Copy Path", comment: "Context menu item"), #selector(copyTabPathFromMenu(_:)), enabled: !model.isSearchResults)
+        menu.addItem(.separator())
+        add(NSLocalizedString("Safety Net", comment: "Tab context menu: undoable terminal commands for this tab's folder"), #selector(toggleSafetyNetFromMenu(_:)), enabled: local || model.isSafetyNetOn)
+        menu.items.last?.state = model.isSafetyNetOn ? .on : .off
+        menu.items.last?.toolTip = NSLocalizedString("Keep a snapshot of this folder, subfolders included, before each command typed into a Gubu terminal, so ⌘Z can take the command back", comment: "Tab context menu tooltip")
         return menu
     }
 
@@ -571,6 +577,11 @@ public final class BrowserTabsViewController: NSViewController {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
+    }
+
+    @objc private func toggleSafetyNetFromMenu(_ sender: NSMenuItem) {
+        guard sender.tag >= 0, sender.tag < panes.count else { return }
+        onToggleSafetyNet?(panes[sender.tag].model)
     }
 
     @objc private func showTabInFinderFromMenu(_ sender: NSMenuItem) {
@@ -918,6 +929,11 @@ public final class BrowserTabsViewController: NSViewController {
     }
 
     #if DEBUG
+    /// Test runs: closes a terminal tab, as its close button does.
+    public func testCloseTerminal(_ session: TerminalSession) {
+        removeTerminal(session, terminate: true)
+    }
+
     public var testComparisonSaveShown: Bool { preview.testSaveButtonShown }
 
     /// Test runs: a click on the arrow of block `hunk` in this side's preview.
@@ -988,7 +1004,7 @@ public final class BrowserTabsViewController: NSViewController {
             pane.view.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
 
-        tabBar.update(titles: panes.map { tabTitle(for: $0) }, activeIndex: activeIndex)
+        tabBar.update(titles: panes.map { tabTitle(for: $0) }, activeIndex: activeIndex, marked: safetyNetTabs)
         tabBar.setActive(pane.isActivePane)
         bottomBar.setActive(pane.isActivePane)
         pane.activate()
@@ -1004,7 +1020,12 @@ public final class BrowserTabsViewController: NSViewController {
     @objc private func browserModelDidChange(_ notification: Notification) {
         guard let model = notification.object as? BrowserModel,
               panes.contains(where: { $0.model === model }) else { return }
-        tabBar.update(titles: panes.map { tabTitle(for: $0) }, activeIndex: activeIndex)
+        tabBar.update(titles: panes.map { tabTitle(for: $0) }, activeIndex: activeIndex, marked: safetyNetTabs)
+    }
+
+    /// The tabs with Safety Net on, for their mark.
+    private var safetyNetTabs: Set<Int> {
+        Set(panes.indices.filter { panes[$0].model.isSafetyNetOn })
     }
 }
 

@@ -403,6 +403,12 @@ final class TestingBridge: NSObject {
                 ScriptedDialogAnswers.log("[merge] " + String(decoding: data, as: UTF8.self))
             }
 
+        case "safetyNet":
+            let state = controller.testSafetyNet(payload.value("action") ?? "", text: payload.values["text"] ?? "")
+            if let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) {
+                ScriptedDialogAnswers.log("[safetyNet] " + String(decoding: data, as: UTF8.self))
+            }
+
         case "quit":
             NSApp.terminate(nil)
 

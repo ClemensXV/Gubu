@@ -197,6 +197,19 @@ into the pane's current folder. A folder can't be dropped into itself.
   terminals keep running while it is closed. Close a terminal with its X,
   drag it to the other side's bottom area, or drop files and folders on it
   to type in their paths.
+- Safety Net: switch it on for a folder tab (right-click the tab, or View ›
+  Safety Net for This Tab) and every command typed into a Gubu terminal
+  can be taken back with ⌘Z, also while Claude Code or a script runs in
+  it. Before each Return, Gubu keeps the folder (subfolders included) as an
+  APFS clone; a command that changes the folder becomes an undo step named
+  after it ("Undo “mv *.jpg Sorted” in Photos"), one that changes nothing
+  leaves none. Undo puts the whole folder back, Redo brings the command's
+  result back. Protected tabs show a green life buoy before their name; it
+  works for tabs in the background too. Snapshots last as long as the
+  terminal they were typed in; on low disk space the oldest go first, with a
+  note in the status bar. Only for folders on this Mac on APFS with up to
+  20 000 items; network, cloud and other file systems are refused with the
+  reason.
 - The preview header offers Reload and Open in Window only while it shows a
   file or a treemap.
 - Text files with line numbers, wrap on/off, and a word/line/character count.
