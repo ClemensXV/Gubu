@@ -61,6 +61,13 @@ public final class TextPreviewView: NSView {
     private let plainText = PreviewTextView(usingTextLayoutManager: false)
     private let lineNumbers: LineNumberRulerView
     private var headerLeading: NSLayoutConstraint?
+    private var header: NSStackView?
+    private var headerMinHeight: NSLayoutConstraint?
+    private var headerCollapsed: NSLayoutConstraint?
+    private var headerTop: NSLayoutConstraint?
+    /// Reload and the buttons added with `addHeaderButton`, for the pane
+    /// preview's tab: there they are not in the header.
+    public let tabButtons = NSStackView()
     private var statusLeading: NSLayoutConstraint?
     private var baseInset: CGFloat = 12
     private let richScroll = NSScrollView()
@@ -254,10 +261,31 @@ public final class TextPreviewView: NSView {
         treemapUpButton.target = self
         treemapUpButton.action = #selector(treemapUpPressed(_:))
         treemapUpButton.isHidden = true
-        let header = NSStackView(views: [pathLabel, NSView(), languagePopup, wrapButton, modeControl, backButton, treemapUpButton, editButton, reloadButton, extraButtons])
+        // The pane preview gives its room to the content: the name sits at
+        // the right end of the status line, Reload and the added buttons go
+        // into the Preview tab (`tabButtons`), and the header takes no room
+        // while it has nothing to show.
+        let headerViews: [NSView] = isCompact
+            ? [NSView(), languagePopup, wrapButton, modeControl, backButton, treemapUpButton, editButton]
+            : [pathLabel, NSView(), languagePopup, wrapButton, modeControl, backButton, treemapUpButton, editButton, reloadButton, extraButtons]
+        let header = NSStackView(views: headerViews)
         header.orientation = .horizontal
         header.spacing = 10
         header.translatesAutoresizingMaskIntoConstraints = false
+        self.header = header
+        if isCompact {
+            tabButtons.orientation = .horizontal
+            tabButtons.spacing = 6
+            tabButtons.addArrangedSubview(reloadButton)
+            tabButtons.addArrangedSubview(extraButtons)
+            pathLabel.alignment = .right
+            pathLabel.textColor = .secondaryLabelColor
+            pathLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            pathLabel.setContentCompressionResistancePriority(.init(200), for: .horizontal)
+            pathLabel.translatesAutoresizingMaskIntoConstraints = false
+            statusLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+            addSubview(pathLabel)
+        }
 
         statusLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         statusLabel.textColor = .secondaryLabelColor
@@ -316,6 +344,11 @@ public final class TextPreviewView: NSView {
 
         addSubview(header)
         addSubview(statusLabel)
+        let headerMinHeight = header.heightAnchor.constraint(greaterThanOrEqualToConstant: 20)
+        self.headerMinHeight = headerMinHeight
+        headerCollapsed = header.heightAnchor.constraint(equalToConstant: 0)
+        let headerTop = header.topAnchor.constraint(equalTo: topAnchor, constant: isCompact ? 4 : 8)
+        self.headerTop = headerTop
 
         let inset: CGFloat = isCompact ? 12 : 16
         baseInset = inset
@@ -324,15 +357,24 @@ public final class TextPreviewView: NSView {
         self.headerLeading = headerLeading
         self.statusLeading = statusLeading
         var constraints: [NSLayoutConstraint] = [
-            header.topAnchor.constraint(equalTo: topAnchor, constant: isCompact ? 4 : 8),
+            headerTop,
             headerLeading,
             header.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            header.heightAnchor.constraint(greaterThanOrEqualToConstant: 20),
+            headerMinHeight,
 
             statusLeading,
             statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -inset),
             statusLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: isCompact ? -4 : -7)
         ]
+        if isCompact {
+            // The name, at the right end of the status line; it gives way
+            // first and then shows its start and end.
+            constraints += [
+                pathLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
+                pathLabel.firstBaselineAnchor.constraint(equalTo: statusLabel.firstBaselineAnchor),
+                pathLabel.leadingAnchor.constraint(greaterThanOrEqualTo: statusLabel.trailingAnchor, constant: 12)
+            ]
+        }
         imageView.imageScaling = .scaleProportionallyDown
         // The picture adapts to the preview, never the other way round: an
         // image view otherwise asks for its full pixel size and pushes the
@@ -1124,10 +1166,29 @@ public final class TextPreviewView: NSView {
         applySyntaxColors()
     }
 
+    /// In the pane preview the header takes no room while none of its
+    /// controls is shown, as for a picture.
+    private func collapseEmptyHeader() {
+        guard isCompact, let header else { return }
+        let empty = !header.arrangedSubviews.contains { $0 is NSControl && !$0.isHidden }
+        guard empty != header.isHidden else { return }
+        // Constraints changed inside a layout pass would wait for the next
+        // one, so apply them right after this pass.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let header = self.header else { return }
+            header.isHidden = empty
+            self.headerMinHeight?.isActive = !empty
+            self.headerCollapsed?.isActive = empty
+            self.headerTop?.constant = empty ? -4 : 4
+            self.needsLayout = true
+        }
+    }
+
     /// Title and status line start where the text starts: after the line
     /// numbers when they are shown.
     public override func layout() {
         super.layout()
+        collapseEmptyHeader()
         var leading = baseInset
         if !plainScroll.isHidden, plainScroll.rulersVisible {
             leading = max(leading, lineNumbers.ruleThickness + plainText.textContainerInset.width

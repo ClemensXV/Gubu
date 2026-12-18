@@ -164,6 +164,19 @@ final class TabItemView: NSView, NSDraggingSource {
 
     /// The selected tab of the active pane gets the accent tint; the selected
     /// tab of the other side only a faint gray, so the two sides differ.
+    /// Puts small buttons right after the title, inside the tab.
+    func setAccessory(_ accessory: NSView) {
+        guard accessory.superview !== self else { return }
+        accessory.removeFromSuperview()
+        accessory.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(accessory)
+        NSLayoutConstraint.activate([
+            accessory.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 10),
+            accessory.centerYAnchor.constraint(equalTo: centerYAnchor),
+            accessory.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -2)
+        ])
+    }
+
     func setSelected(_ selected: Bool) {
         isSelectedTab = selected
         underline.isHidden = !(isUnderlined && selected)
@@ -373,7 +386,19 @@ public final class PaneTabBarView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Buttons shown inside the first tab, after its title: the bottom
+    /// area's Preview tab carries the preview's own buttons there.
+    public var firstTabAccessory: NSView? {
+        didSet { attachFirstTabAccessory() }
+    }
+
+    private func attachFirstTabAccessory() {
+        guard let firstTabAccessory, let first = stack.arrangedSubviews.first as? TabItemView else { return }
+        first.setAccessory(firstTabAccessory)
+    }
+
     public func update(titles: [String], activeIndex: Int) {
+        defer { attachFirstTabAccessory() }
         let hint = tabHint
         // Same number of tabs: update them in place. Rebuilding would take
         // the mouse away from a tab that is clicked and then dragged.

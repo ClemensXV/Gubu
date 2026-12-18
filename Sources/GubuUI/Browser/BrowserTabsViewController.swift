@@ -634,6 +634,7 @@ public final class BrowserTabsViewController: NSViewController {
         bottomBar.alwaysShowsCloseButtons = true
         bottomBar.usesUnderlinedTabs = true
         bottomBar.firstTabIsPinned = true
+        bottomBar.firstTabAccessory = preview.tabButtons
         bottomBar.acceptsFileDrops = false
         bottomBar.tabHint = NSLocalizedString("Drag a terminal to the other side's bottom area to move it there", comment: "Bottom area tab tooltip")
         bottomBar.setNewButtonToolTip(NSLocalizedString("Add a terminal", comment: "Bottom area + tooltip"))
@@ -660,6 +661,9 @@ public final class BrowserTabsViewController: NSViewController {
         bottomBar.isHidden = false
         bottomArea.needsLayout = true
         preview.isHidden = selectedTerminal != nil
+        // The preview's buttons belong to the preview: not while a terminal
+        // is in front.
+        preview.tabButtons.isHidden = selectedTerminal != nil
         for terminal in terminals { terminal.view.isHidden = terminal !== selectedTerminal }
         let titles = [NSLocalizedString("Preview", comment: "Bottom area tab")] + terminals.map(\.title)
         let offset = 1
