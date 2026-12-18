@@ -167,6 +167,12 @@ Not planned yet; to be designed before any work starts.
     open, that is saved servers, workspaces, recent folders, Open With
     and tags.
 
+- Gubu as an MCP server for Claude Code? Claude Code running in a
+  terminal tab could then ask Gubu which folder is open and what is
+  selected, and tell it to show a file in the preview or a folder on the
+  other side, with both panes' folders open to it. Note: what Claude
+  Code changes is not in Gubu's Undo.
+
 - Gubu button in the bottom-left corner: clicking the hippo icon opens a
   menu with the special features (Compare Files, Compare Folders, preview
   on/off). Unsure whether it is needed.
