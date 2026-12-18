@@ -394,8 +394,9 @@ the spec: a folder of 100 000 files is drawn in under a second
 
 ## Keyboard shortcuts
 
-The defaults, as close to Finder as a two-pane manager allows. Every one
-can be changed in Settings ▸ Keyboard Shortcuts.
+The defaults of the layout Gubu Default, as close to Finder as a two-pane
+manager allows. Every one can be changed in Settings ▸ Keyboard Shortcuts,
+where the layouts Classic Commander and Windows and Linux are too.
 
 | Action | Shortcut |
 |---|---|
@@ -404,7 +405,7 @@ can be changed in Settings ▸ Keyboard Shortcuts.
 | Next / Previous Tab | ⌃⇥ / ⌃⇧⇥ |
 | Switch Pane Focus | Tab / ⇧Tab |
 | Cut / Copy / Paste / Move Item Here | ⌘X / ⌘C / ⌘V / ⌥⌘V |
-| Copy / Move to Other Pane | ⌃⌘C / ⌃⌘M |
+| Copy / Move to Other Pane | ⌃⌘C or F5 / ⌃⌘M or F6 |
 | New Folder (named in place) / with Selection | ⇧⌘N / ⌃⌘N |
 | New File (an empty .txt, named in place) | ⌥⌘N |
 | Make Alias | ⌃⌘A |
@@ -435,6 +436,7 @@ can be changed in Settings ▸ Keyboard Shortcuts.
 | Show Sidebar / Single Pane / Swap Panes | ⌥⌘S / ⌘\ / ⇧⌘X |
 | Activity | ⌥⌘A |
 | Cancel a running transfer | Esc |
+| Command Palette | ⌘P |
 | Settings | ⌘, |
 
 ## Adding a language
@@ -471,8 +473,10 @@ from any commercial product.
 
 ## Ideas and feature requests
 
-Missing something? Gubu is under active development, and ideas and feature
-requests are welcome: open an issue and describe what you would like to do.
+Missing something, or found a bug? Gubu is under active development, and
+both are welcome as [GitHub issues](https://github.com/ClemensXV/Gubu/issues/new/choose):
+a form for bug reports asks for the few things needed to find the cause, and
+one for feature requests asks what you would like to do.
 
 ## Use at your own risk
 

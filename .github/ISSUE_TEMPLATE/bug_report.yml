@@ -1,0 +1,83 @@
+name: Bug report
+description: Something in Gubu does not work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. A short report is fine; the more exact the steps, the faster it gets fixed.
+        Please leave out anything private: file names and paths in screenshots, server names, passwords.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, and what did Gubu do?
+      placeholder: I moved a folder to the other pane with ⌃⌘M and …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. Open a folder with …
+        2. Select …
+        3. Choose File ▸ …
+  - type: input
+    id: gubu-version
+    attributes:
+      label: Gubu version
+      description: Gubu ▸ Settings ▸ About
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      description: Apple menu ▸ About This Mac
+      placeholder: "macOS 15.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: mac
+    attributes:
+      label: Mac
+      options:
+        - Apple silicon
+        - Intel
+        - Not sure
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where were the files?
+      description: Only if the problem has to do with files or folders
+      multiple: true
+      options:
+        - Internal disk
+        - External disk or USB stick
+        - Network share (SMB)
+        - SFTP, FTP or WebDAV server
+        - Cloud folder (iCloud Drive, Dropbox, OneDrive, …)
+        - Inside an archive
+  - type: dropdown
+    id: data-loss
+    attributes:
+      label: Were files lost or damaged?
+      options:
+        - "No"
+        - "Yes"
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshots, Activity log, anything else
+      description: Window ▸ Activity (⌥⌘A) lists what transfers did; a copy of the lines around the problem helps.
