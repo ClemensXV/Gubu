@@ -2878,6 +2878,9 @@ private final class ThemedRowView: NSTableRowView {
 /// already selected row. Without this, clicking a row in a pane that is not
 /// active leaves commands (copy, trash, paste) pointed at the other pane.
 final class ActivatingTableView: NSTableView {
+    /// As in Finder: a click into an inactive window selects at once.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     var onContextMenu: (() -> Void)?
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
@@ -3094,6 +3097,10 @@ enum MenuKeyRouting {
 private final class BrowserCollectionView: NSCollectionView {
     /// A double-click on a tile, with the point in this view.
     var onDoubleClick: ((NSPoint) -> Void)?
+
+    /// As in Finder: a click into an inactive window selects at once
+    /// instead of only bringing the window forward.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     var onContextMenu: (() -> Void)?
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
