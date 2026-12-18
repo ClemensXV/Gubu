@@ -984,3 +984,6 @@
 "Show in Sidebar" = "In der Seitenleiste zeigen";
 "Show or hide “%@” in the sidebar" = "„%@“ in der Seitenleiste ein- oder ausblenden";
 "Show or hide “%@” in the sidebar. It appears only while it has items." = "„%@“ in der Seitenleiste ein- oder ausblenden. Der Abschnitt erscheint nur, solange er Einträge hat.";
+"Recents" = "Zuletzt benutzt";
+"The files you used last" = "Die zuletzt benutzten Dateien";
+"Show or hide Recents, the files used last, at the top of Favorites" = "„Zuletzt benutzt“, die zuletzt benutzten Dateien, oben in den Favoriten ein- oder ausblenden";

@@ -285,6 +285,9 @@ public final class MainWindowController: NSWindowController {
         sidebarViewController.onSelectTag = { [weak self] tag in
             self?.showItems(taggedWith: tag)
         }
+        sidebarViewController.onSelectRecents = { [weak self] in
+            self?.showRecents()
+        }
         // Files dropped on a sidebar folder go in by the panes' own drop
         // rules; the pane that takes them shows the progress.
         sidebarViewController.onFileDragOperation = { [weak self] urls, folder, modifiers in
@@ -1069,6 +1072,23 @@ public final class MainWindowController: NSWindowController {
                 alert.addButton(withTitle: NSLocalizedString("OK", comment: "Alert button"))
                 alert.runModal()
             }
+        }
+    }
+
+    // MARK: - Recents
+
+    /// Asks Spotlight for the files used last, away from the main thread,
+    /// and lists them in a Recents tab of the active side.
+    private func showRecents() {
+        Task { [weak self] in
+            let items: [FileItem] = await Task.detached(priority: .userInitiated) {
+                let provider = LocalFileProvider()
+                return RecentFiles.find().compactMap { provider.item(at: URL(fileURLWithPath: $0.path)) }
+            }.value
+            #if DEBUG
+            ScriptedDialogAnswers.log("[recents] \(items.count)")
+            #endif
+            self?.activeTabs.showRecents(items: items)
         }
     }
 

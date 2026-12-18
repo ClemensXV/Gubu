@@ -350,4 +350,22 @@ func runInterfaceTests(_ driver: AppDriver) {
           "the last section shown cannot be hidden (\(remaining))")
     for key in shownSections { _ = sidebar(["show": key]) }
     check(!sidebar().contains("=hidden"), "every section can be brought back (\(sidebar()))")
+
+    // MARK: Recents
+
+    func clickRecents() -> String? {
+        let before = driver.mark
+        driver.send("recents")
+        return driver.waitForLine(after: before, timeout: 30) { $0.hasPrefix("[recents]") }
+    }
+    let tabsBeforeRecents = driver.report()?.openTabs ?? -1
+    let found = clickRecents()
+    check(found.flatMap { Int($0.dropFirst("[recents] ".count)) }.map { $0 <= 200 } == true, "Recents asks Spotlight for at most 200 files (\(found ?? "no answer"))")
+    _ = expect("Recents opens as a tab of results") { $0.openTabs == tabsBeforeRecents + 1 && !$0.active.loading && $0.active.directory != left.path }
+    _ = clickRecents()
+    _ = expect("a second click shows Recents afresh in the same tab") { $0.openTabs == tabsBeforeRecents + 1 }
+    _ = sidebar(["hide": "recents"])
+    check(clickRecents() == "[recents] hidden", "Recents can be hidden")
+    _ = sidebar(["show": "recents"])
+    check(clickRecents()?.hasPrefix("[recents] ") == true && clickRecents() != "[recents] hidden", "and shown again")
 }

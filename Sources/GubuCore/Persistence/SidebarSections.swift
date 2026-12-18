@@ -9,6 +9,8 @@ public struct SidebarSections {
     private let defaults: UserDefaults
     public static let collapsedKey = "Gubu.sidebar.collapsed"
     public static let hiddenKey = "Gubu.sidebar.hidden"
+    /// Recents, at the top of Favorites, is hidden and shown like a section.
+    public static let recentsKey = "recents"
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

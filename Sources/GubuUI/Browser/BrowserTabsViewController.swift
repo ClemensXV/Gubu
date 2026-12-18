@@ -304,6 +304,43 @@ public final class BrowserTabsViewController: NSViewController {
         showActivePane()
     }
 
+    /// Where a Recents tab points; its last part is the tab's title.
+    public static var recentsLocation: URL {
+        let title = NSLocalizedString("Recents", comment: "Sidebar item: the files used last")
+        // The literal always parses; the fallback only keeps this free of `!`.
+        return URL(string: "gubu-search:///").map { $0.appendingPathComponent(title) } ?? URL(fileURLWithPath: "/" + title)
+    }
+
+    /// Lists the files used last as a results tab, newest first. A Recents
+    /// tab already open on this side is replaced and shown, so each click
+    /// on Recents shows the list as it is now. An empty list stays a tab.
+    public func showRecents(items: [FileItem]) {
+        var settings = activeModel.settings
+        settings.mode = .list
+        settings.group = .none
+        // FileItem has no last-opened date; the newest change comes closest.
+        settings.sort = SortDescriptor(key: .modified, ascending: false, foldersFirst: false)
+        let location = Self.recentsLocation
+        let model = BrowserModel(
+            provider: SearchResultsProvider(items: items),
+            directory: location,
+            settings: settings,
+            settingsStore: nil
+        )
+        let pane = makePane(model: model)
+        if let index = panes.firstIndex(where: { $0.model.directory == location }) {
+            let old = panes[index]
+            old.view.removeFromSuperview()
+            old.removeFromParent()
+            panes[index] = pane
+            activeIndex = index
+        } else {
+            panes.append(pane)
+            activeIndex = panes.count - 1
+        }
+        showActivePane()
+    }
+
     /// Opens a session tab backed by a remote provider.
     public func newRemoteTab(provider: FileProvider, directory: URL) {
         var settings = activeModel.settings

@@ -2229,6 +2229,34 @@ do {
     check(SidebarOrder.moving(["fav"], shown: ["fav", "new"], from: 1, to: 0) == ["new", "fav"], "a shown section the order does not know yet is kept")
 }
 
+// MARK: - Recents
+
+do {
+    let home = "/Users/someone"
+    func entry(_ path: String, _ minutesAgo: Double) -> RecentFiles.Entry {
+        RecentFiles.Entry(path: path, lastUsed: Date(timeIntervalSince1970: 1_000_000 - minutesAgo * 60))
+    }
+    check(RecentFiles.isUserFile("/Users/someone/Documents/a.pdf", home: home), "a document in the home folder is recent")
+    check(!RecentFiles.isUserFile("/Users/other/a.pdf", home: home) && !RecentFiles.isUserFile("/Users/someoneelse/a.pdf", home: home),
+          "files outside the home folder are not listed")
+    check(!RecentFiles.isUserFile("/Users/someone/.config/a.json", home: home) && !RecentFiles.isUserFile("/Users/someone/Code/.git/HEAD", home: home),
+          "hidden files and files in hidden folders are not listed")
+    check(!RecentFiles.isUserFile("/Users/someone/Library/Caches/x.png", home: home), "files in the Library are not listed")
+    check(RecentFiles.isUserFile("/Users/someone/Library/Mobile Documents/com~apple~CloudDocs/a.key", home: home)
+          && RecentFiles.isUserFile("/Users/someone/Library/CloudStorage/OneDrive/a.docx", home: home),
+          "files in iCloud Drive and other cloud drives are listed")
+    let picked = RecentFiles.newestFirst([
+        entry("/Users/someone/old.txt", 60),
+        entry("/Users/someone/new.txt", 1),
+        entry("/Users/someone/Library/Logs/x.log", 0),
+        entry("/Users/someone/middle.txt", 30),
+        entry("/Users/someone/old.txt", 5)
+    ], home: home, limit: 2)
+    check(picked.map(\.path) == ["/Users/someone/new.txt", "/Users/someone/old.txt"], "the newest files come first, each once, up to the limit (\(picked.map(\.path)))")
+    check(RecentFiles.newestFirst([], home: home).isEmpty, "no recent files make an empty list")
+    check(RecentFiles.query.contains("kMDItemLastUsedDate") && RecentFiles.query.contains("public.content"), "Recents asks Spotlight as Finder does")
+}
+
 // MARK: - Terminal
 
 do {

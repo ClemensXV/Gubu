@@ -31,6 +31,10 @@ public final class SidebarViewController: NSViewController {
     public var onEject: ((URL) -> Void)?
     /// Tags section rows by favorite id.
     private var tagRows: [UUID: FileTag] = [:]
+    /// Asked to list the files used last (the Recents row).
+    public var onSelectRecents: (() -> Void)?
+    /// The Recents row at the top of Favorites; nil while it is hidden.
+    private var recentsRowID: UUID?
     /// Asked to open a saved workspace.
     public var onOpenWorkspace: ((Workspace) -> Void)?
     /// Asked to save the current tabs into an existing workspace.
@@ -197,8 +201,16 @@ public final class SidebarViewController: NSViewController {
         // sections the user hid stay out.
         let hidden = sectionState.hidden
         sections = SidebarOrder.sorted(sections, key: \.key, order: order.sections).filter { !hidden.contains($0.key) }
+        // Recents leads the Favorites, as in Finder; it is no folder.
+        recentsRowID = nil
+        let favoritesKey = sections.first { $0.favorite.kind == .group }?.key
         roots = sections.map { key, favorite in
             var favorite = favorite
+            if key == favoritesKey, !hidden.contains(SidebarSections.recentsKey) {
+                let recents = Favorite(kind: .smart, name: NSLocalizedString("Recents", comment: "Sidebar item: the files used last"), symbol: "clock")
+                recentsRowID = recents.id
+                favorite.children = [recents] + (favorite.children ?? [])
+            }
             if favorite.kind == .smart, let children = favorite.children {
                 favorite.children = SidebarOrder.sorted(children, key: { self.itemKey($0, in: key) }, order: order.items(in: key))
             }
@@ -265,6 +277,7 @@ public final class SidebarViewController: NSViewController {
     /// A stable name for a row, so its place survives relaunches even though
     /// built rows get new ids every time.
     private func itemKey(_ favorite: Favorite, in section: String) -> String {
+        if favorite.id == recentsRowID { return SidebarSections.recentsKey }
         if let tag = tagRows[favorite.id] { return "tag:" + tag.name }
         if let workspace = workspaceRows[favorite.id] { return "workspace:" + workspace.id.uuidString }
         if networkServers[favorite.id] != nil { return "server:" + favorite.name }
@@ -451,6 +464,16 @@ extension SidebarViewController: NSMenuDelegate {
         roots.first { $0.isGroup }
     }
 
+    private func isRecents(_ node: FavoriteNode?) -> Bool {
+        node != nil && node?.favorite.id == recentsRowID
+    }
+
+    /// Where the user's own favorites start among the Favorites' rows:
+    /// after Recents while it is shown.
+    private func firstEditableIndex(in section: FavoriteNode) -> Int {
+        section === favoritesGroup && recentsRowID != nil ? 1 : 0
+    }
+
     private func isFavorite(_ node: FavoriteNode?) -> Bool {
         guard let node, let group = favoritesGroup else { return false }
         return group.children.contains { $0 === node }
@@ -518,6 +541,18 @@ extension SidebarViewController: NSMenuDelegate {
             }
             menu.addItem(item)
         }
+        // Recents, at the top of Favorites, can be hidden and shown too.
+        if favoritesGroup != nil {
+            menu.addItem(.separator())
+            menu.items.last?.tag = Self.sectionMenuTag
+            let recents = NSMenuItem(title: NSLocalizedString("Recents", comment: "Sidebar item: the files used last"), action: #selector(toggleSectionShown(_:)), keyEquivalent: "")
+            recents.target = self
+            recents.tag = Self.sectionMenuTag
+            recents.state = hidden.contains(SidebarSections.recentsKey) ? .off : .on
+            recents.representedObject = SidebarSections.recentsKey
+            recents.toolTip = NSLocalizedString("Show or hide Recents, the files used last, at the top of Favorites", comment: "Sidebar section menu tooltip")
+            menu.addItem(recents)
+        }
     }
 
     @objc private func toggleSectionShown(_ sender: NSMenuItem) {
@@ -527,13 +562,21 @@ extension SidebarViewController: NSMenuDelegate {
 
     /// Shows or hides a section in every window's sidebar.
     private func setSection(_ key: String, shown: Bool) {
-        if !shown, !SidebarSections.canHide(key, shown: roots.map(\.key)) { return }
+        if !shown, key != SidebarSections.recentsKey, !SidebarSections.canHide(key, shown: roots.map(\.key)) { return }
         sectionState.setHidden(!shown, key)
         reloadFavorites()
         NotificationCenter.default.post(name: .gubuSidebarOptionsDidChange, object: nil)
     }
 
     #if DEBUG
+    /// Clicks the Recents row; false while it is hidden.
+    public func testSelectRecents() -> Bool {
+        let row = (0..<outlineView.numberOfRows).first { isRecents(outlineView.item(atRow: $0) as? FavoriteNode) }
+        guard let row else { return false }
+        outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        return true
+    }
+
     /// Shows or hides a section as its item in the right-click menu does.
     public func testSetSection(_ key: String, shown: Bool) {
         setSection(key, shown: shown)
@@ -619,6 +662,12 @@ extension SidebarViewController: NSMenuDelegate {
 
     @objc private func removeClickedFavorite(_ sender: Any?) {
         guard let node = clickedFavorite() else { return }
+        // Recents is no stored favorite: removing it hides it, and the
+        // section menu brings it back.
+        if isRecents(node) {
+            setSection(SidebarSections.recentsKey, shown: false)
+            return
+        }
         apply(FavoritesEditing.remove(node.favorite.id, in: store.load()))
     }
 
@@ -648,7 +697,7 @@ extension SidebarViewController: NSMenuDelegate {
     }
 
     public func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
-        guard let node = item as? FavoriteNode else { return nil }
+        guard let node = item as? FavoriteNode, !isRecents(node) else { return nil }
         let pasteboardItem = NSPasteboardItem()
         if roots.contains(where: { $0 === node }) {
             pasteboardItem.setString("section|" + node.key, forType: .gubuFavorite)
@@ -679,9 +728,11 @@ extension SidebarViewController: NSMenuDelegate {
             guard let owner = roots.first(where: { $0.key == sectionKey }),
                   let node, section(of: node) === owner else { return [] }
             if node !== owner, let row = owner.children.firstIndex(where: { $0 === node }) {
-                outlineView.setDropItem(owner, dropChildIndex: row + 1)
+                outlineView.setDropItem(owner, dropChildIndex: max(row + 1, firstEditableIndex(in: owner)))
             } else if index < 0 {
                 outlineView.setDropItem(owner, dropChildIndex: owner.children.count)
+            } else if index < firstEditableIndex(in: owner) {
+                outlineView.setDropItem(owner, dropChildIndex: firstEditableIndex(in: owner))
             }
             return .move
         case nil where (item as? FavoriteNode).flatMap({ tagRows[$0.favorite.id] }) != nil:
@@ -699,9 +750,11 @@ extension SidebarViewController: NSMenuDelegate {
             guard let group = favoritesGroup, !droppedFolders(info).isEmpty,
                   let node, section(of: node) === group else { return [] }
             if node !== group, let row = group.children.firstIndex(where: { $0 === node }) {
-                outlineView.setDropItem(group, dropChildIndex: row + 1)
+                outlineView.setDropItem(group, dropChildIndex: max(row + 1, firstEditableIndex(in: group)))
             } else if index < 0 {
                 outlineView.setDropItem(group, dropChildIndex: group.children.count)
+            } else if index < firstEditableIndex(in: group) {
+                outlineView.setDropItem(group, dropChildIndex: firstEditableIndex(in: group))
             }
             return .link
         }
@@ -718,7 +771,7 @@ extension SidebarViewController: NSMenuDelegate {
         case .item(let sectionKey, let key):
             guard let owner = roots.first(where: { $0.key == sectionKey }) else { return false }
             if owner === favoritesGroup, let id = UUID(uuidString: key) {
-                apply(FavoritesEditing.move(id, to: index, in: store.load()))
+                apply(FavoritesEditing.move(id, to: max(index - firstEditableIndex(in: owner), 0), in: store.load()))
                 return true
             }
             let keys = owner.children.map(\.key)
@@ -744,7 +797,8 @@ extension SidebarViewController: NSMenuDelegate {
             }
             let folders = droppedFolders(info)
             guard !folders.isEmpty else { return false }
-            apply(FavoritesEditing.add(folders, at: index < 0 ? nil : index, in: store.load()))
+            let offset = favoritesGroup.map(firstEditableIndex(in:)) ?? 0
+            apply(FavoritesEditing.add(folders, at: index < 0 ? nil : max(index - offset, 0), in: store.load()))
             return true
         }
     }
@@ -953,6 +1007,9 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
                 : NSLocalizedString("not connected", comment: "Sidebar server state")
             cell.toolTip = "\(bookmark.name) — \(state)"
         }
+        if isRecents(node) {
+            cell.toolTip = NSLocalizedString("The files you used last", comment: "Sidebar Recents tooltip")
+        }
         if let workspace = workspaceRows[node.favorite.id] {
             cell.toolTip = String(format: NSLocalizedString("Open the tabs of “%@”: %@", comment: "Sidebar workspace tooltip; name, then the folders"), workspace.name, workspace.summary)
         }
@@ -988,6 +1045,12 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         }
         if let workspace = workspaceRows[node.favorite.id] {
             onOpenWorkspace?(workspace)
+            outlineView.deselectAll(nil)
+            return
+        }
+        if isRecents(node) {
+            // Deselected, so the next click lists the recent files afresh.
+            onSelectRecents?()
             outlineView.deselectAll(nil)
             return
         }

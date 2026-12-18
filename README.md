@@ -107,6 +107,10 @@ was called Hippo before.
   lets Gubu see into it with Full Disk Access).
 - Sidebar sections: Favorites (import them from Finder in Settings),
   Locations, Cloud Drives, Network and Tags.
+- Recents at the top of Favorites lists the 200 files you used last
+  (found through Spotlight as Finder finds them), latest change first, in
+  a results tab that each click fills afresh. Remove from Sidebar hides it;
+  the menu of a section title shows it again.
 - A click on a section's title (or the arrow beside it under the mouse)
   collapses or expands the section; Gubu remembers it for the next launch.
 - Right-click a section's title (or empty space in the sidebar) to choose

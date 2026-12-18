@@ -219,6 +219,11 @@ final class TestingBridge: NSObject {
             if let key = payload.value("show") { controller.testSidebar.testSetSection(key, shown: true) }
             ScriptedDialogAnswers.log("[sidebar] " + controller.testSidebar.testSectionStates)
 
+        case "recents":
+            // Clicks Recents in the sidebar; "[recents] n" follows once the
+            // list is there.
+            if !controller.testSidebar.testSelectRecents() { ScriptedDialogAnswers.log("[recents] hidden") }
+
         case "activatePane":
             guard let raw = payload.value("index"), let index = Int(raw), index == 0 || index == 1 else { return }
             controller.testActivatePane(index)
@@ -261,7 +266,8 @@ final class TestingBridge: NSObject {
                 "id": payload.value("id") ?? "",
                 "active": pane(controller.activePane),
                 "other": pane(controller.otherPane),
-                "tabs": controller.activeTabs.tabStates().count
+                "tabs": controller.activeTabs.tabStates().count,
+                "openTabs": controller.activeTabs.panes.count
             ]
             if let data = try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]) {
                 ScriptedDialogAnswers.log("[report] " + String(decoding: data, as: UTF8.self))
