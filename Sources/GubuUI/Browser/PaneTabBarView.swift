@@ -141,11 +141,17 @@ final class TabItemView: NSView, NSDraggingSource {
         context == .withinApplication ? [.move, .copy] : []
     }
 
-    /// The title label would otherwise swallow clicks, so the whole tab selects.
+    /// The title label would otherwise swallow clicks, so the whole tab
+    /// selects. The close button and the controls put into the tab keep
+    /// their own clicks.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
-        return hit === closeButton ? closeButton : self
+        if hit === closeButton { return closeButton }
+        if let accessory, hit !== accessory, hit.isDescendant(of: accessory) { return hit }
+        return self
     }
+
+    private weak var accessory: NSView?
 
     private var isSelectedTab = false
 
@@ -162,11 +168,10 @@ final class TabItemView: NSView, NSDraggingSource {
         highlight.layer?.borderColor = NSColor.gubuAccent.cgColor
     }
 
-    /// The selected tab of the active pane gets the accent tint; the selected
-    /// tab of the other side only a faint gray, so the two sides differ.
     /// Puts small buttons right after the title, inside the tab.
     func setAccessory(_ accessory: NSView) {
         guard accessory.superview !== self else { return }
+        self.accessory = accessory
         accessory.removeFromSuperview()
         accessory.translatesAutoresizingMaskIntoConstraints = false
         addSubview(accessory)
@@ -200,6 +205,8 @@ final class TabItemView: NSView, NSDraggingSource {
         titleLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
     }
 
+    /// The selected tab of the active pane gets the accent tint; the selected
+    /// tab of the other side only a faint gray, so the two sides differ.
     func setSelected(_ selected: Bool) {
         isSelectedTab = selected
         underline.isHidden = !(isUnderlined && selected)

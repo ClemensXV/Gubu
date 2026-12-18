@@ -292,6 +292,18 @@ func runInterfaceTests(_ driver: AppDriver) {
         driver.send("iconSize", values)
         return driver.waitForLine(after: before) { $0.hasPrefix("[iconSize]") }
     }
+    // The preview's buttons sit inside the Preview tab and take clicks.
+    select("icon01.txt")
+    _ = expect("a file is selected for the preview") { $0.active.selected == ["icon01.txt"] }
+    let beforeHit = driver.mark
+    driver.send("previewTabButton")
+    let tabHit = driver.waitForLine(after: beforeHit) { $0.hasPrefix("[previewTabButton]") }
+    check(waitUntil {
+        let mark = driver.mark
+        driver.send("previewTabButton")
+        return driver.waitForLine(after: mark) { $0.hasPrefix("[previewTabButton]") } == "[previewTabButton] button"
+    }, "a click on Open in Window inside the Preview tab reaches the button (\(tabHit ?? "no answer"))")
+
     // The middle mouse button drags the list and the icons around.
     func middleDrag(_ distance: Int) -> String? {
         let before = driver.mark

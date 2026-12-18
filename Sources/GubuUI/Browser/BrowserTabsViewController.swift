@@ -906,6 +906,20 @@ public final class BrowserTabsViewController: NSViewController {
         preview.show(target)
     }
 
+    #if DEBUG
+    /// Test runs: what a click in the middle of Open in Window, which sits
+    /// inside the Preview tab, would land on. "button" is right.
+    public func testPreviewTabButtonHit() -> String {
+        setPreviewVisible(true)
+        view.window?.layoutIfNeeded()
+        guard let button = openInWindowButton, !button.isHiddenOrHasHiddenAncestor,
+              let content = view.window?.contentView else { return "no button" }
+        let center = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        let hit = (content.superview ?? content).hitTest(center)
+        return hit === button ? "button" : String(describing: hit.map { type(of: $0) })
+    }
+    #endif
+
     private func updateOpenInWindowButton() {
         openInWindowButton?.isHidden = !(preview.showsContent || preview.comparison != nil)
     }

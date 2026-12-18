@@ -273,6 +273,10 @@ final class TestingBridge: NSObject {
                 ScriptedDialogAnswers.log("[report] " + String(decoding: data, as: UTF8.self))
             }
 
+        case "previewTabButton":
+            // What a click on Open in Window in the Preview tab lands on.
+            ScriptedDialogAnswers.log("[previewTabButton] \(controller.activeTabs.testPreviewTabButtonHit())")
+
         case "middleDrag":
             // Drags with the middle mouse button in the active pane, `by`
             // points up the screen; answers with how far it scrolled.
