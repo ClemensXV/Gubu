@@ -16,6 +16,7 @@ public final class MainWindowController: NSWindowController {
     private let stateStore: WindowStateStore
     private let viewSettingsStore: ViewSettingsStore
     let history = OperationHistory()
+    private(set) var safetyNet: SafetyNetController!
     private var activityWindowController: ActivityWindowController?
     private var infoWindowController: InfoWindowController?
     private var settingsWindowController: SettingsWindowController?
@@ -191,6 +192,19 @@ public final class MainWindowController: NSWindowController {
         }
         rightTabs.onOpenPreviewInWindow = { [weak self] url in self?.openViewer(url) }
         rightTabs.onOperation = { [weak self] record in self?.history.record(record) }
+
+        safetyNet = SafetyNetController(history: history) { [weak self] in
+            guard let self else { return [] }
+            return self.allPanes.map(\.model)
+        }
+        safetyNet.onNote = { [weak self] note in
+            self?.allPanes.forEach { $0.statusNote = note }
+        }
+        for tabs in [leftTabs, rightTabs] {
+            tabs.onToggleSafetyNet = { [weak self] model in
+                self?.safetyNet.toggle(model, in: self?.window)
+            }
+        }
 
         history.onChange = { [weak self] in
             guard let self else { return }
@@ -1901,6 +1915,35 @@ public final class MainWindowController: NSWindowController {
         return MenuKeyRouting.performMenuKey(event)
     }
 
+    #if DEBUG
+    /// Test runs: Safety Net for the active tab, a terminal, commands typed
+    /// into it, Undo and Redo; returns what Safety Net and the history hold.
+    func testSafetyNet(_ action: String, text: String) -> [String: Any] {
+        let terminal = activeTabs.terminals.last
+        switch action {
+        case "on": if !activePane.model.isSafetyNetOn { safetyNet.toggle(activePane.model, in: nil) }
+        case "off": if activePane.model.isSafetyNetOn { safetyNet.toggle(activePane.model, in: nil) }
+        case "terminal": activeTabs.addTerminal()
+        case "type": terminal?.testRun(text)
+        case "undo": history.undo()
+        case "redo": history.redo()
+        case "closeTerminal": if let terminal { activeTabs.testCloseTerminal(terminal) }
+        default: break
+        }
+        let counts = safetyNet.testCounts
+        return [
+            "on": activePane.model.isSafetyNetOn,
+            "terminals": activeTabs.terminals.count,
+            "pending": counts.pending,
+            "recorded": counts.recorded,
+            "canUndo": history.canUndo,
+            "canRedo": history.canRedo,
+            "undoTitle": history.undoTitle,
+            "note": activePane.statusNote ?? ""
+        ]
+    }
+    #endif
+
     /// Invokes a whitelisted selector on the active pane or the controller.
     @discardableResult
     func testInvoke(_ name: String) -> Bool {
@@ -1992,16 +2035,28 @@ public final class MainWindowController: NSWindowController {
 
     // While the user types (search field, path field, a sheet), ⌘Z belongs
     // to the text, not to the last file operation.
+    // A terminal with the keyboard only gives ⌘Z to Safety Net steps: the
+    // commands typed into it.
     @objc func undo(_ sender: Any?) {
         if let text = editingTextView, text.isEditable { text.undoManager?.undo(); return }
-        if terminalHasFocus { return }
+        if terminalHasFocus, !safetyNet.ownsNext(undo: true) { return }
         history.undo()
     }
 
     @objc func redo(_ sender: Any?) {
         if let text = editingTextView, text.isEditable { text.undoManager?.redo(); return }
-        if terminalHasFocus { return }
+        if terminalHasFocus, !safetyNet.ownsNext(undo: false) { return }
         history.redo()
+    }
+
+    /// View › Safety Net for This Tab.
+    @objc func toggleSafetyNet(_ sender: Any?) {
+        safetyNet.toggle(activePane.model, in: window)
+    }
+
+    /// The app quits: its snapshots are deleted.
+    func endSafetyNet() {
+        safetyNet.deleteAll()
     }
 
     private func presentOperationError(_ error: Error) {

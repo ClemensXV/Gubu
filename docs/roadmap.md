@@ -136,6 +136,11 @@ Decided on 2026-12-18; not started.
       a checkmark per section, to choose which sections are shown.
 - [x] Sidebar: a Recents entry as in Finder, listing the files used
       last.
+- [ ] 🚧 Safety Net, on the branch `feature/safety-net` (not merged, to be
+      tested): per folder tab, each Return in a Gubu terminal first keeps
+      the folder as an APFS clone, so ⌘Z takes back what a command, a
+      script or Claude Code did there. Empty steps are dropped; snapshots
+      live as long as their terminal.
 
 ## Ideas 💡
 

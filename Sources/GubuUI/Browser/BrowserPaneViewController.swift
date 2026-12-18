@@ -1756,7 +1756,20 @@ public final class BrowserPaneViewController: NSViewController {
         if let free = availableCapacity() {
             text += ", " + String(format: NSLocalizedString("%@ available", comment: "Status bar free disk space; %@ is a size"), Formatting.size(free))
         }
+        if let statusNote {
+            text = "⚠︎ " + statusNote + " — " + text
+        }
         statusLabel.stringValue = text
+    }
+
+    /// A short note at the start of the status bar (Safety Net), until it
+    /// is set to nil again. Nothing to click.
+    public var statusNote: String? {
+        didSet {
+            guard statusNote != oldValue, isViewLoaded else { return }
+            updateStatus()
+            statusLabel.toolTip = statusNote
+        }
     }
 
     /// Combined size of the selection, as shown in parentheses in the status

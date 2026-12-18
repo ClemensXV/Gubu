@@ -309,11 +309,17 @@ public final class SafetyNetSnapshot: @unchecked Sendable {
 
     /// Removes every snapshot a previous run left behind.
     public static func deleteLeftovers() {
+        for path in claimLeftovers() { try? FileManager.default.removeItem(atPath: path) }
+    }
+
+    /// The folders of every snapshot noted so far, taken off the list, to be
+    /// deleted by the caller (at start, off the main thread).
+    public static func claimLeftovers() -> [String] {
         registryLock.lock()
+        defer { registryLock.unlock() }
         let paths = UserDefaults.standard.stringArray(forKey: registryKey) ?? []
         UserDefaults.standard.removeObject(forKey: registryKey)
-        registryLock.unlock()
-        for path in paths { try? FileManager.default.removeItem(atPath: path) }
+        return paths
     }
 
     private static func register(_ path: String, add: Bool) {

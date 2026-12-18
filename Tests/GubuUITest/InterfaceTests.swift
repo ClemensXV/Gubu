@@ -742,4 +742,56 @@ func runInterfaceTests(_ driver: AppDriver) {
     check(lightColor.contains("colors.swift") && darkColor.contains("colors.swift") && lightColor != darkColor,
           "the code is colored again for a dark theme, without Reload (\(lightColor) → \(darkColor))")
     driver.send("theme", ["id": "system"])
+
+    // MARK: Safety Net
+
+    let net = root.appendingPathComponent("safety-net", isDirectory: true)
+    write(net.appendingPathComponent("a.txt"), "a")
+    write(net.appendingPathComponent("sub/b.txt"), "b")
+    func safetyNet(_ action: String, _ text: String = "") -> [String: Any] {
+        let before = driver.mark
+        driver.send("safetyNet", ["action": action, "text": text])
+        let line = driver.waitForLine(after: before) { $0.hasPrefix("[safetyNet] ") } ?? ""
+        return (try? JSONSerialization.jsonObject(with: Data(line.dropFirst("[safetyNet] ".count).utf8)) as? [String: Any]) ?? [:]
+    }
+    func safetyNetState(within seconds: TimeInterval, until condition: ([String: Any]) -> Bool) -> [String: Any] {
+        let deadline = Date().addingTimeInterval(seconds)
+        var state = safetyNet("state")
+        while !condition(state), Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.2)
+            state = safetyNet("state")
+        }
+        return state
+    }
+    func exists(_ name: String) -> Bool { FileManager.default.fileExists(atPath: net.appendingPathComponent(name).path) }
+    activate(0)
+    _ = driver.navigate(to: net)
+    var netState = safetyNet("on")
+    check(netState["on"] as? Bool == true, "Safety Net goes on for a folder on the internal disk (\(netState))")
+    netState = safetyNet("terminal")
+    check(netState["terminals"] as? Int ?? 0 >= 1, "a terminal opens in the protected folder (\(netState))")
+    // The shell needs a moment to start; typed text waits for it anyway.
+    Thread.sleep(forTimeInterval: 1.5)
+    _ = safetyNet("type", "touch new.txt && mv a.txt renamed.txt && rm sub/b.txt")
+    netState = safetyNetState(within: 15) { $0["recorded"] as? Int == 1 }
+    check(netState["recorded"] as? Int == 1 && (netState["undoTitle"] as? String ?? "").contains("touch new.txt"),
+          "a command that changes the folder becomes an undo step named after it (\(netState))")
+    check(exists("new.txt") && exists("renamed.txt") && !exists("a.txt"), "the command ran")
+    netState = safetyNet("undo")
+    check(exists("a.txt") && exists("sub/b.txt") && !exists("new.txt") && !exists("renamed.txt"),
+          "Undo puts the whole folder back (\(netState))")
+    netState = safetyNet("redo")
+    check(exists("new.txt") && exists("renamed.txt") && !exists("a.txt") && !exists("sub/b.txt"),
+          "Redo brings the command's changes back (\(netState))")
+    _ = safetyNet("type", "true")
+    Thread.sleep(forTimeInterval: 2)
+    _ = safetyNet("type", "echo nothing")
+    netState = safetyNetState(within: 3) { $0["pending"] as? Int == 1 }
+    check(netState["recorded"] as? Int == 1 && netState["pending"] as? Int == 1,
+          "a command that changes nothing leaves no undo step (\(netState))")
+    netState = safetyNet("closeTerminal")
+    check(netState["recorded"] as? Int == 0 && netState["pending"] as? Int == 0 && !(netState["undoTitle"] as? String ?? "").contains("touch"),
+          "closing the terminal removes its snapshots and steps (\(netState))")
+    netState = safetyNet("off")
+    check(netState["on"] as? Bool == false, "Safety Net goes off again")
 }

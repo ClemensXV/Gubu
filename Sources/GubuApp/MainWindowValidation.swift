@@ -93,9 +93,13 @@ extension MainWindowController: NSMenuItemValidation {
         case #selector(goUp(_:)):
             return !isEditingText && !activePane.model.isSearchResults && activePane.model.canGoUp
         // The shell has no undo, and file operations are not undone from it.
-        case #selector(undo(_:)) where terminalHasFocus,
-             #selector(redo(_:)) where terminalHasFocus:
+        case #selector(undo(_:)) where terminalHasFocus && !safetyNet.ownsNext(undo: true),
+             #selector(redo(_:)) where terminalHasFocus && !safetyNet.ownsNext(undo: false):
             return false
+        case #selector(toggleSafetyNet(_:)):
+            let model = activePane.model
+            menuItem.state = model.isSafetyNetOn ? .on : .off
+            return model.isSafetyNetOn || SafetyNetController.isLocal(model)
         case #selector(undo(_:)):
             if let text = editingTextView, text.isEditable {
                 menuItem.title = NSLocalizedString("Undo", comment: "Edit menu item")
