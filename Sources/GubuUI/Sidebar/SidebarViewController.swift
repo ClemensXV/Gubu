@@ -130,7 +130,9 @@ public final class SidebarViewController: NSViewController {
         reloadFavorites()
 
         networkBrowser.onChange = { [weak self] _ in self?.reloadFavorites() }
-        networkBrowser.start()
+        // Test runs stay off the network: looking for servers makes macOS ask
+        // for the Local Network permission, and nobody is there to answer.
+        if !TestWindowPlacement.isActive { networkBrowser.start() }
         // Mounted and ejected volumes (USB disks, SMB shares) update Locations.
         for name in [Notification.Name.gubuWorkspacesDidChange, .gubuSidebarOptionsDidChange] {
             observers.add(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in

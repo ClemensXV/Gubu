@@ -51,6 +51,12 @@ let package = Package(
             dependencies: ["GubuCore"],
             path: "Tests/GubuSelfTest"
         ),
+        // Starts the app in its test mode and checks it from outside
+        // (Scripts/ui-test.sh).
+        .executableTarget(
+            name: "GubuUITest",
+            path: "Tests/GubuUITest"
+        ),
         .executableTarget(
             name: "GubuBench",
             dependencies: ["GubuCore"],

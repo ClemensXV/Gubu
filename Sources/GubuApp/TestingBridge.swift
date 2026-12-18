@@ -169,6 +169,45 @@ final class TestingBridge: NSObject {
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
 
+        case "sort":
+            // Sorts the active pane: key is name, kind, size, modified, created or added.
+            guard let key = payload.value("key").flatMap(SortKey.init(rawValue:)) else { return }
+            controller.activePane.model.applySort(key, ascending: payload.value("ascending").map { $0 == "true" })
+
+        case "filter":
+            controller.activePane.model.searchQuery = payload.values["query"] ?? ""
+
+        case "report":
+            // What both panes show, as one line of JSON; `id` comes back so
+            // the test knows which question this answers.
+            func pane(_ pane: BrowserPaneViewController) -> [String: Any] {
+                let shown = pane.model.displayItems
+                return [
+                    "directory": pane.model.directory.path,
+                    "loading": pane.model.isLoading,
+                    "count": shown.count,
+                    "total": pane.model.items.count,
+                    "first": shown.prefix(40).map(\.name),
+                    "last": shown.suffix(3).map(\.name),
+                    "selected": pane.selectedItems.prefix(200).map(\.name),
+                    "sort": pane.model.settings.sort.key.rawValue,
+                    "ascending": pane.model.settings.sort.ascending,
+                    "filter": pane.model.searchQuery
+                ]
+            }
+            let report: [String: Any] = [
+                "id": payload.value("id") ?? "",
+                "active": pane(controller.activePane),
+                "other": pane(controller.otherPane),
+                "tabs": controller.activeTabs.tabStates().count
+            ]
+            if let data = try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]) {
+                ScriptedDialogAnswers.log("[report] " + String(decoding: data, as: UTF8.self))
+            }
+
+        case "quit":
+            NSApp.terminate(nil)
+
         default:
             break
         }

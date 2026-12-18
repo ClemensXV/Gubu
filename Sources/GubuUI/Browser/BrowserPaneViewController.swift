@@ -995,7 +995,30 @@ public final class BrowserPaneViewController: NSViewController {
         syncSortDescriptors()
         refreshGitStatus()
         calculateFolderSizesAutomatically()
+        #if DEBUG
+        logListingTiming()
+        #endif
     }
+
+    #if DEBUG
+    private var lastTimedLoad = Date.distantPast
+
+    /// Test runs: how long a folder took from being asked for until its
+    /// list was built, and until the window had drawn it.
+    private func logListingTiming() {
+        guard TestWindowPlacement.isActive, !model.isLoading, model.loadStartedAt != lastTimedLoad else { return }
+        let started = model.loadStartedAt
+        lastTimedLoad = started
+        let path = model.directory.path
+        let count = model.items.count
+        let built = Date().timeIntervalSince(started)
+        DispatchQueue.main.async { [weak self] in
+            self?.view.window?.displayIfNeeded()
+            let shown = Date().timeIntervalSince(started)
+            ScriptedDialogAnswers.log(String(format: "[timing] items=%d built=%.0fms shown=%.0fms %@", count, built * 1000, shown * 1000, path))
+        }
+    }
+    #endif
 
     /// With automatic folder sizes on, sizes every folder of a newly opened
     /// listing in the background, one after another. Earlier results stay on

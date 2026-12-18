@@ -12,6 +12,8 @@ public final class BrowserModel {
         didSet { invalidateDerivedCache() }
     }
     public private(set) var isLoading = false
+    /// When the listing on screen, or the one on its way, was asked for.
+    public private(set) var loadStartedAt = Date.distantPast
     public private(set) var lastError: Error?
 
     public private(set) var backStack: [URL] = []
@@ -243,7 +245,11 @@ public final class BrowserModel {
         let target = directory
         let options = ListOptions(showHidden: settings.showHidden)
         let provider = self.provider
+        let sort = settings.sort
+        let query = searchQuery
+        let caseSensitive = searchCaseSensitive
 
+        loadStartedAt = Date()
         isLoading = true
         lastError = nil
         ensureWatcher()
@@ -251,8 +257,12 @@ public final class BrowserModel {
 
         loadTask = Task { [weak self] in
             let result: Result<[FileItem], Error>
+            var prepared: [FileItem]?
             do {
                 let listed = try await provider.list(target, options: options)
+                // Sorted here, off the main thread, so a large folder does
+                // not hold up the window while it is put in order.
+                prepared = await Self.displayOrder(of: listed, sort: sort, query: query, caseSensitive: caseSensitive)
                 result = .success(listed)
             } catch {
                 result = .failure(error)
@@ -265,6 +275,12 @@ public final class BrowserModel {
             switch result {
             case .success(let listed):
                 self.items = listed
+                // Still what was asked for: sorting or the filter may have
+                // changed while the folder was read.
+                if let prepared, self.settings.sort == sort,
+                   self.searchQuery == query, self.searchCaseSensitive == caseSensitive {
+                    self.displayCache = prepared
+                }
                 self.lastError = nil
             case .failure(let error):
                 self.items = []
@@ -273,6 +289,17 @@ public final class BrowserModel {
             }
             self.notify()
         }
+    }
+
+    /// The listing in display order, worked out away from the main actor.
+    private nonisolated static func displayOrder(
+        of items: [FileItem],
+        sort: SortDescriptor,
+        query: String,
+        caseSensitive: Bool
+    ) async -> [FileItem] {
+        let sorted = FileItemOrdering.sorted(items, by: sort)
+        return FileItemOrdering.filtered(sorted, by: query, caseSensitive: caseSensitive)
     }
 
     private func notify() {
