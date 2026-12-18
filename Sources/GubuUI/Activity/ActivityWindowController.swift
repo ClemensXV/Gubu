@@ -18,7 +18,7 @@ public final class ActivityWindowController: NSWindowController {
     private let log = ActivityLog.shared
 
     public init() {
-        let window = NSWindow(
+        let window = ClickThroughWindow(
             contentRect: NSRect(x: 0, y: 0, width: 660, height: 360),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,

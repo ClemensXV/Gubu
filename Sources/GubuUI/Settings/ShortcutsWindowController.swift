@@ -199,7 +199,7 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
 
     public init(store: ShortcutStore = ShortcutStore()) {
         self.store = store
-        let window = NSWindow(
+        let window = ClickThroughWindow(
             contentRect: NSRect(x: 0, y: 0, width: 620, height: 600),
             styleMask: [.titled, .closable, .resizable],
             backing: .buffered,

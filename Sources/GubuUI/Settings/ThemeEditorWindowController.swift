@@ -29,7 +29,7 @@ public final class ThemeEditorWindowController: NSWindowController, NSTextFieldD
         self.theme = theme
         self.original = original
         self.isNew = isNew
-        let window = NSWindow(
+        let window = ClickThroughWindow(
             contentRect: NSRect(x: 0, y: 0, width: 490, height: 470),
             styleMask: [.titled],
             backing: .buffered,

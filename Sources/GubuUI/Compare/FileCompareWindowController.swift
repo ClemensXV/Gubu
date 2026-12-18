@@ -26,7 +26,7 @@ public final class FileCompareWindowController: NSWindowController {
     private static let font = NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
 
     public init() {
-        let window = NSWindow(
+        let window = ClickThroughWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1000, height: 640),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered,

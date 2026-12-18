@@ -2878,17 +2878,6 @@ private final class ThemedRowView: NSTableRowView {
 /// already selected row. Without this, clicking a row in a pane that is not
 /// active leaves commands (copy, trash, paste) pointed at the other pane.
 final class ActivatingTableView: NSTableView {
-    /// As in Finder: a click into an inactive window selects at once.
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    /// macOS asks the view under the mouse whether it takes the first click
-    /// into an inactive window; that is a tile's icon or a cell's text,
-    /// which say no. While the window is inactive, this view takes the click.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let view = super.hitTest(point)
-        guard view != nil, view !== self, window?.isKeyWindow != true || !NSApp.isActive else { return view }
-        return self
-    }
-
     var onContextMenu: (() -> Void)?
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
@@ -3106,15 +3095,15 @@ private final class BrowserCollectionView: NSCollectionView {
     /// A double-click on a tile, with the point in this view.
     var onDoubleClick: ((NSPoint) -> Void)?
 
-    /// As in Finder: a click into an inactive window selects at once
-    /// instead of only bringing the window forward.
+    /// A tile's icon and name decline the click that brings the window
+    /// forward, and macOS then drops it. That one click comes to this view
+    /// instead; mouseDown selects the tile under it.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    /// macOS asks the view under the mouse whether it takes the first click
-    /// into an inactive window; that is a tile's icon or a cell's text,
-    /// which say no. While the window is inactive, this view takes the click.
+
     override func hitTest(_ point: NSPoint) -> NSView? {
         let view = super.hitTest(point)
-        guard view != nil, view !== self, window?.isKeyWindow != true || !NSApp.isActive else { return view }
+        guard let view, view !== self,
+              (window as? ClickThroughWindow)?.isDeliveringActivatingClick == true else { return view }
         return self
     }
     var onContextMenu: (() -> Void)?
@@ -3124,14 +3113,33 @@ private final class BrowserCollectionView: NSCollectionView {
     var onRenameClick: (() -> Void)?
     private let renameClick = SlowClickRename()
 
+    /// The tile at a point, from the layout. indexPathForItem(at:) hit-tests,
+    /// which finds nothing while hitTest hands the activating click to self.
+    private func tilePath(at point: NSPoint) -> IndexPath? {
+        indexPathsForVisibleItems().first { path in
+            layoutAttributesForItem(at: path)?.frame.contains(point) == true
+        }
+    }
+
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        let path = indexPathForItem(at: point)
+        let path = tilePath(at: point)
         let wasOnlySelected = path != nil && selectionIndexPaths == [path!] && window?.firstResponder === self
         renameClick.cancel()
         onActivate?()
+        let before = selectionIndexPaths
         super.mouseDown(with: event)
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        // NSCollectionView sometimes drops a click: the one that brings the
+        // window forward, or the first after a tab switch. A plain click on
+        // a tile then selects it here, as it would have.
+        if event.clickCount == 1, flags.isEmpty, let path,
+           !selectionIndexPaths.contains(path), !before.contains(path) {
+            let before = selectionIndexPaths
+            selectionIndexPaths = [path]
+            if !before.isEmpty { delegate?.collectionView?(self, didDeselectItemsAt: before) }
+            delegate?.collectionView?(self, didSelectItemsAt: [path])
+        }
         if event.clickCount == 2, path != nil {
             onDoubleClick?(point)
             return

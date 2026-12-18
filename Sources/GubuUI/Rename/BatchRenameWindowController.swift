@@ -33,7 +33,7 @@ public final class BatchRenameWindowController: NSWindowController {
     public init(urls: [URL]) {
         self.urls = urls
         plan = BatchRenamePlan(entries: [])
-        let window = NSWindow(
+        let window = ClickThroughWindow(
             contentRect: NSRect(x: 0, y: 0, width: 760, height: 560),
             styleMask: [.titled, .closable, .resizable],
             backing: .buffered,

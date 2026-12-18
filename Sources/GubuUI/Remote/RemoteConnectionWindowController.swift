@@ -31,7 +31,7 @@ public final class RemoteConnectionWindowController: NSWindowController {
     private var lastDefaultPort: Int = RemoteProtocol.sftp.defaultPort
 
     public init() {
-        let window = NSWindow(
+        let window = ClickThroughWindow(
             contentRect: NSRect(x: 0, y: 0, width: 560, height: 392),
             styleMask: [.titled, .closable],
             backing: .buffered,

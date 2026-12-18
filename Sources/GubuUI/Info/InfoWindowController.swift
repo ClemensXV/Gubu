@@ -36,7 +36,7 @@ public final class InfoWindowController: NSWindowController {
     private var checksumURL: URL?
 
     public init() {
-        let window = NSWindow(
+        let window = ClickThroughWindow(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 330),
             styleMask: [.titled, .closable],
             backing: .buffered,

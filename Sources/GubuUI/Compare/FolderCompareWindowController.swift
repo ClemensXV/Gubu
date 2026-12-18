@@ -21,7 +21,7 @@ public final class FolderCompareWindowController: NSWindowController {
     private var isBusy = false
 
     public init() {
-        let window = NSWindow(
+        let window = ClickThroughWindow(
             contentRect: NSRect(x: 0, y: 0, width: 880, height: 560),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered,

@@ -57,7 +57,7 @@ public final class SettingsWindowController: NSWindowController {
     private let versionLabel = NSTextField(labelWithString: "")
 
     public init() {
-        let window = NSWindow(
+        let window = ClickThroughWindow(
             contentRect: NSRect(x: 0, y: 0, width: 520, height: 745),
             styleMask: [.titled, .closable],
             backing: .buffered,

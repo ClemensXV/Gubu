@@ -9,7 +9,7 @@ public final class TextViewerWindowController: NSWindowController, NSWindowDeleg
     public var onClose: ((TextViewerWindowController) -> Void)?
 
     public init() {
-        let window = NSWindow(
+        let window = ClickThroughWindow(
             contentRect: NSRect(x: 0, y: 0, width: 820, height: 680),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered,

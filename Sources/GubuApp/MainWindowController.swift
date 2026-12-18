@@ -74,7 +74,7 @@ public final class MainWindowController: NSWindowController {
         panesSplit = NSSplitViewController()
         rootSplit = NSSplitViewController()
 
-        let window = NSWindow(
+        let window = ClickThroughWindow(
             contentRect: state.frame,
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
