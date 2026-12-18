@@ -617,6 +617,15 @@ do {
         "remote listing can include hidden files"
     )
 
+    let macListing = """
+    drwxr-xr-x    ? demo  wheel         128 Dec 18 02:34 /home/demo/.
+    drwxr-xr-x    ? demo  wheel         352 Dec 18 02:34 /home/demo/..
+    -rw-r--r--    ? demo  wheel          11 Dec 18 02:34 /home/demo/server file.txt
+    drwxr-xr-x    ? demo  wheel          96 Dec 18 02:34 /home/demo/folder
+    """
+    let macItems = parser.items(from: macListing, base: base, showHidden: true)
+    check(macItems.map(\.name).sorted() == ["folder", "server file.txt"], "listings with full paths and \"?\" link counts (macOS sftp-server) are read")
+
     let ftpListing = """
     lrwxrwxrwx    1 0        0               8 Aug 20  2004 CRYPTO.README -> .message
     -rw-r--r--    1 0        0           17864 Oct 23  2003 MISSING-FILES

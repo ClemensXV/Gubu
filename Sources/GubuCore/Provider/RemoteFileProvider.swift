@@ -169,7 +169,7 @@ public struct UnixListingParser: Sendable {
               !line.hasPrefix("sftp>"),
               !line.hasPrefix("curl:") else { return nil }
 
-        let pattern = #"^([bcdlps-][rwxStTs-]{9})[+@]?\s+\d+\s+\S+\s+\S+\s+(\d+)\s+([A-Za-z]{3}\s+\d{1,2}\s+(?:\d{1,2}:\d{2}|\d{4}))\s+(.+)$"#
+        let pattern = #"^([bcdlps-][rwxStTs-]{9})[+@]?\s+(?:\d+|\?)\s+\S+\s+\S+\s+(\d+)\s+([A-Za-z]{3}\s+\d{1,2}\s+(?:\d{1,2}:\d{2}|\d{4}))\s+(.+)$"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
         let range = NSRange(line.startIndex..<line.endIndex, in: line)
         guard let match = regex.firstMatch(in: line, range: range) else { return nil }
@@ -187,6 +187,11 @@ public struct UnixListingParser: Sendable {
             name = String(name[..<targetRange.lowerBound])
         }
         name = name.trimmingCharacters(in: .whitespaces)
+        // Some servers (macOS's own sftp-server) list the full path of each
+        // item, and "?" for its link count.
+        if name.hasPrefix("/") {
+            name = (name as NSString).lastPathComponent
+        }
         // The server chooses these names: one that could leave the folder
         // it is listed in ("../x") or carry a command (a line break) is dropped.
         guard RemoteName.isSafe(name) else { return nil }
