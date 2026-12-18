@@ -62,6 +62,7 @@ public enum MenuBuilder {
         menu.addItem(makeItem(NSLocalizedString("Close Tab", comment: "File menu item"), #selector(MainWindowController.closeTab(_:)), "w", [.command], target))
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("New Folder", comment: "File menu item"), #selector(MainWindowController.newFolder(_:)), "n", [.command, .shift], target))
+        menu.addItem(makeItem(NSLocalizedString("New File", comment: "File menu item"), #selector(MainWindowController.newFile(_:)), "n", [.command, .option], target))
         menu.addItem(makeItem(NSLocalizedString("Rename…", comment: "File menu item"), #selector(MainWindowController.renameSelection(_:)), "\r", [], target))
         menu.addItem(makeItem(NSLocalizedString("New Folder with Selection", comment: "File menu item"), #selector(MainWindowController.newFolderWithSelection(_:)), "n", [.command, .control], target))
         menu.addItem(makeItem(NSLocalizedString("Make Alias", comment: "File menu item"), #selector(MainWindowController.makeAlias(_:)), "a", [.command, .control], target))

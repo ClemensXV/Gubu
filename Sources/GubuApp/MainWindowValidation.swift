@@ -99,6 +99,9 @@ extension MainWindowController: NSMenuItemValidation {
                 && !FileClipboard.shared.urls.isEmpty
         case #selector(newFolder(_:)):
             return !activePane.model.isSearchResults && !activePane.model.isArchive
+        case #selector(newFile(_:)):
+            return !activePane.model.isSearchResults && !activePane.model.isArchive
+                && !activePane.model.isRemote && activePane.model.directory.isFileURL
         case #selector(renameSelection(_:)), #selector(moveToTrash(_:)):
             // Not while typing: ⌘⌫ in a text field deletes text, not files.
             return editingTextView?.isEditable != true

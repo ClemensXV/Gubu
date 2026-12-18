@@ -63,6 +63,15 @@ public struct OperationUndo: Sendable {
                 return record
             }
             return try await trashSources(of: record)
+
+        case .createFile:
+            if forward {
+                for pair in record.pairs where !FileManager.default.fileExists(atPath: pair.source.path) {
+                    try NewFile.write(at: pair.source)
+                }
+                return record
+            }
+            return try await trashSources(of: record)
         }
     }
 

@@ -13,6 +13,8 @@ final class InlineRenameEditor: NSObject, NSTextFieldDelegate {
                         lineBreak: NSLineBreakMode, scrollable: Bool)?
     private var cancelled = false
     private var onCommit: ((String) -> Void)?
+    /// Runs once editing has ended, committed or not.
+    var onEnd: (() -> Void)?
 
     var isEditing: Bool { field != nil }
 
@@ -95,5 +97,6 @@ final class InlineRenameEditor: NSObject, NSTextFieldDelegate {
             field.window?.makeFirstResponder(returnFocus)
         }
         if commit { onCommit?(text) }
+        onEnd?()
     }
 }

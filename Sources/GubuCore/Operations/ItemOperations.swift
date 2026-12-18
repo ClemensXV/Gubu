@@ -281,6 +281,41 @@ public final class NewFolderOperation {
     }
 }
 
+// MARK: - New file
+
+/// An empty text file, named "New File.txt" ("New File 2.txt", … when
+/// taken), for the user to name in place.
+public enum NewFile {
+    public static let baseName = NSLocalizedString("New File", comment: "Name of a new empty file, without extension")
+    public static let pathExtension = "txt"
+
+    /// The first free name in `directory`.
+    public static func destination(in directory: URL) -> URL {
+        var index = 1
+        while true {
+            let base = index == 1 ? baseName : "\(baseName) \(index)"
+            let url = directory.appendingPathComponent(base).appendingPathExtension(pathExtension)
+            if !FileManager.default.fileExists(atPath: url.path) { return url }
+            index += 1
+        }
+    }
+
+    /// Makes the empty file at a free name (see destination(in:)).
+    public static func write(at url: URL) throws {
+        guard FileManager.default.createFile(atPath: url.path, contents: Data(), attributes: nil),
+              FileManager.default.fileExists(atPath: url.path) else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path])
+        }
+    }
+
+    /// Makes a new empty file in `directory` and returns it.
+    public static func create(in directory: URL) throws -> URL {
+        let url = destination(in: directory)
+        try write(at: url)
+        return url
+    }
+}
+
 // MARK: - Duplicate
 
 /// Copies each item next to itself as "name copy", "name copy 2", …

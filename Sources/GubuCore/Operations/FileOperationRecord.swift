@@ -12,6 +12,7 @@ public struct FileOperationRecord: Sendable, Equatable {
         case rename
         case trash
         case createDirectory
+        case createFile
     }
 
     public struct Pair: Sendable, Equatable {
@@ -73,6 +74,8 @@ public struct FileOperationRecord: Sendable, Equatable {
             )
         case .createDirectory:
             return NSLocalizedString("New Folder", comment: "Undo menu operation name")
+        case .createFile:
+            return NSLocalizedString("New File", comment: "Undo menu operation name")
         }
     }
 

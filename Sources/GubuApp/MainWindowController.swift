@@ -2167,6 +2167,10 @@ public final class MainWindowController: NSWindowController {
         activePane.performNewFolder()
     }
 
+    @objc public func newFile(_ sender: Any?) {
+        activePane.performNewFile()
+    }
+
     @objc public func renameSelection(_ sender: Any?) {
         activePane.performRename()
     }

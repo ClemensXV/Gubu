@@ -1264,6 +1264,21 @@ do {
     if let trashURL = folderUndo.pairs.first?.target {
         try? FileManager.default.removeItem(at: trashURL)
     }
+
+    // New file: "New File.txt", then "New File 2.txt"; undo and redo.
+    let firstFile = try NewFile.create(in: root)
+    let secondFile = try NewFile.create(in: root)
+    check(firstFile.lastPathComponent == "New File.txt" && secondFile.lastPathComponent == "New File 2.txt",
+          "new files are called New File.txt, then New File 2.txt")
+    check((try? Data(contentsOf: firstFile))?.isEmpty == true, "a new file is empty")
+    let fileRecord = FileOperationRecord(kind: .createFile, pairs: [.init(source: secondFile, target: secondFile)])
+    let fileUndo = try await performer.perform(fileRecord, forward: false)
+    check(!FileManager.default.fileExists(atPath: secondFile.path), "undoing a new file removes it")
+    _ = try await performer.perform(fileRecord, forward: true)
+    check(FileManager.default.fileExists(atPath: secondFile.path), "redoing a new file makes it again")
+    if let trashURL = fileUndo.pairs.first?.target { try? FileManager.default.removeItem(at: trashURL) }
+    try? FileManager.default.removeItem(at: firstFile)
+    try? FileManager.default.removeItem(at: secondFile)
 } catch {
     failures += 1
     print("FAIL undo records: \(error)")

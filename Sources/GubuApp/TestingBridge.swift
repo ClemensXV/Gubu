@@ -35,6 +35,7 @@ final class TestingBridge: NSObject {
         "quickLook:",
         "showInfo:",
         "newFolder:",
+        "newFile:",
         "paste:",
         "compressSelection:",
         "moveToTrash:",

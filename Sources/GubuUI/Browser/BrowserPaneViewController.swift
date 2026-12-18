@@ -243,6 +243,11 @@ public final class BrowserPaneViewController: NSViewController {
 
     public override func viewDidLoad() {
         super.viewDidLoad()
+        inlineRename.onEnd = { [weak self] in
+            guard let self, self.reloadWaitsForRename else { return }
+            self.reloadWaitsForRename = false
+            self.reloadView()
+        }
         reloadView()
         model.reload()
     }
@@ -744,6 +749,7 @@ public final class BrowserPaneViewController: NSViewController {
         menu.addItem(withTitle: NSLocalizedString("Paste", comment: "Context menu item"), action: #selector(paste(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("New Folder", comment: "Context menu item"), action: #selector(newFolderAction), keyEquivalent: "")
+        menu.addItem(withTitle: NSLocalizedString("New File", comment: "Context menu item"), action: #selector(newFileAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Rename…", comment: "Context menu item"), action: #selector(renameAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Duplicate", comment: "Context menu item"), action: #selector(duplicateAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Batch Rename…", comment: "Context menu item"), action: #selector(batchRenameAction), keyEquivalent: "")
@@ -889,6 +895,12 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     private func reloadView() {
+        // Reloading the list would close a name being edited (a folder
+        // watcher reload, say, right after New File); it waits until then.
+        if inlineRename.isEditing {
+            reloadWaitsForRename = true
+            return
+        }
         let resultsMode = model.isSearchResults
         let virtualLocation = model.isRemote || model.isArchive
         pathHeight?.constant = resultsMode ? 0 : 24
@@ -961,6 +973,23 @@ public final class BrowserPaneViewController: NSViewController {
             selection = selectedURLCache
         }
         applySelection(selection, scroll: shouldScroll)
+
+        // A new file waits for its listing, then opens its name for editing.
+        if let url = pendingInlineRename, model.displayItems.contains(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) {
+            pendingInlineRename = nil
+            applySelection([url], scroll: true)
+            selectedURLCache = [url]
+            // After the folder watcher's own reload of the new file, which
+            // would otherwise end the editing as soon as it starts.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self, self.selectedURLCache == [url] else { return }
+                let list: NSView = self.model.settings.mode == .icon ? self.collectionView : self.tableView
+                self.view.window?.makeFirstResponder(list)
+                // The new row must be on screen before its name can be edited.
+                list.layoutSubtreeIfNeeded()
+                self.renameAction()
+            }
+        }
 
         if gitDirectory != model.directory {
             gitDirectory = model.directory
@@ -2025,12 +2054,30 @@ public final class BrowserPaneViewController: NSViewController {
         }
     }
 
+    /// An empty "New File.txt", named in place right away: "New File" is
+    /// selected, ".txt" stays. Local folders only.
+    @objc func newFileAction() {
+        guard !model.isSearchResults, !model.isArchive, !model.isRemote, model.directory.isFileURL else {
+            NSSound.beep()
+            return
+        }
+        do {
+            let url = try NewFile.create(in: model.directory)
+            onOperation?(FileOperationRecord(kind: .createFile, pairs: [.init(source: url, target: url)]))
+            selectedURLCache = [url]
+            pendingInlineRename = url
+            model.reload()
+        } catch {
+            present(error: error, title: NSLocalizedString("Could not create the file", comment: "Alert title"))
+        }
+    }
+
     @objc func renameAction() {
         guard !model.isArchive else { NSSound.beep(); return }
         guard let item = focusedItem else { return }
         // In place, as in Finder; the dialog only when the name can't be
         // shown for editing.
-        if let field = nameField(for: item) {
+        if let field = nameField(for: item), field.window != nil {
             let list: NSResponder = model.settings.mode == .icon ? collectionView : tableView
             inlineRename.begin(on: field, name: item.name, isFolder: item.isDirectory, returnFocus: list) { [weak self] name in
                 self?.rename(item, to: name)
@@ -2053,6 +2100,10 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     let inlineRename = InlineRenameEditor()
+    /// A file just made by New File, named in place once it is listed.
+    var pendingInlineRename: URL?
+    /// A reload that came while a name was being edited.
+    var reloadWaitsForRename = false
 
     /// Renames after the name was typed in place.
     private func rename(_ item: FileItem, to name: String) {
@@ -2361,6 +2412,7 @@ public final class BrowserPaneViewController: NSViewController {
     // MARK: - Public command surface (used by MainWindowController)
 
     public func performNewFolder() { newFolderAction() }
+    public func performNewFile() { newFileAction() }
     public func performRename() { renameAction() }
     public func performDuplicate() { duplicateAction() }
     public func performMoveToTrash() { moveToTrashAction() }
