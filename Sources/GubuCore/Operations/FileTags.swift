@@ -76,11 +76,49 @@ public enum FileTags {
     }
 
     public static func tags(of url: URL) -> [FileTag] {
-        guard let data = readAttribute(url),
+        tags(atPath: url.path)
+    }
+
+    /// Tags of the file at `path`. Untagged files, nearly all of them, cost
+    /// one cheap call: the names of a file's attributes are listed several
+    /// times faster than the system answers "no such attribute".
+    public static func tags(atPath path: String) -> [FileTag] {
+        guard hasTagAttribute(path),
+              let data = readAttribute(path),
               let list = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String] else {
             return []
         }
         return list.map(parse)
+    }
+
+    private static let attributeBytes = Array(attribute.utf8)
+
+    /// Whether the file's attribute names include the tags attribute. True
+    /// as well when the names cannot be listed, so the attribute is then
+    /// asked for directly.
+    private static func hasTagAttribute(_ path: String) -> Bool {
+        withUnsafeTemporaryAllocation(of: CChar.self, capacity: 4096) { buffer -> Bool in
+            let length = listxattr(path, buffer.baseAddress, buffer.count, XATTR_NOFOLLOW)
+            if length == 0 { return false }
+            guard length > 0 else { return errno != ENOENT }
+            // Names are packed one after another, each ending in a zero byte.
+            var start = 0
+            let wanted = attributeBytes
+            while start < length {
+                var end = start
+                while end < length, buffer[end] != 0 { end += 1 }
+                if end - start == wanted.count {
+                    var same = true
+                    for offset in 0..<wanted.count where UInt8(bitPattern: buffer[start + offset]) != wanted[offset] {
+                        same = false
+                        break
+                    }
+                    if same { return true }
+                }
+                start = end + 1
+            }
+            return false
+        }
     }
 
     public static func setTags(_ tags: [FileTag], on url: URL) throws {
@@ -150,14 +188,12 @@ public enum FileTags {
         return FileTag(name: name, color: color)
     }
 
-    private static func readAttribute(_ url: URL) -> Data? {
-        url.path.withCString { path -> Data? in
-            let size = getxattr(path, attribute, nil, 0, 0, XATTR_NOFOLLOW)
-            guard size > 0 else { return nil }
-            var data = Data(count: size)
-            let read = data.withUnsafeMutableBytes { getxattr(path, attribute, $0.baseAddress, size, 0, XATTR_NOFOLLOW) }
-            return read == size ? data : nil
-        }
+    private static func readAttribute(_ path: String) -> Data? {
+        let size = getxattr(path, attribute, nil, 0, 0, XATTR_NOFOLLOW)
+        guard size > 0 else { return nil }
+        var data = Data(count: size)
+        let read = data.withUnsafeMutableBytes { getxattr(path, attribute, $0.baseAddress, size, 0, XATTR_NOFOLLOW) }
+        return read == size ? data : nil
     }
 
     /// Files carrying a tag, found through Spotlight.

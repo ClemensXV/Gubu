@@ -2546,6 +2546,7 @@ do {
 
 // MARK: - File operations (copy, move, trash, rename, …)
 
+await runListingTests()
 await runTransferBuildingBlockTests()
 await runTransferQueueTests()
 await runCopyMoveOperationTests()
