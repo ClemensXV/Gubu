@@ -2880,6 +2880,14 @@ private final class ThemedRowView: NSTableRowView {
 final class ActivatingTableView: NSTableView {
     /// As in Finder: a click into an inactive window selects at once.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// macOS asks the view under the mouse whether it takes the first click
+    /// into an inactive window; that is a tile's icon or a cell's text,
+    /// which say no. While the window is inactive, this view takes the click.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let view = super.hitTest(point)
+        guard view != nil, view !== self, window?.isKeyWindow != true || !NSApp.isActive else { return view }
+        return self
+    }
 
     var onContextMenu: (() -> Void)?
     var onActivate: (() -> Void)?
@@ -3101,6 +3109,14 @@ private final class BrowserCollectionView: NSCollectionView {
     /// As in Finder: a click into an inactive window selects at once
     /// instead of only bringing the window forward.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// macOS asks the view under the mouse whether it takes the first click
+    /// into an inactive window; that is a tile's icon or a cell's text,
+    /// which say no. While the window is inactive, this view takes the click.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let view = super.hitTest(point)
+        guard view != nil, view !== self, window?.isKeyWindow != true || !NSApp.isActive else { return view }
+        return self
+    }
     var onContextMenu: (() -> Void)?
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
