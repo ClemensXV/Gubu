@@ -306,6 +306,35 @@ into the pane's current folder. A folder can't be dropped into itself.
 - Cloud drives (iCloud Drive, Dropbox, Google Drive, OneDrive, Box) through
   their desktop sync folders.
 
+## Share with AI (MCP)
+
+Gubu is an MCP server, so an AI tool such as Claude Code (for example in one
+of Gubu's own terminal tabs) can see what the window shows and steer it.
+
+- **Connect Claude Code once:** Window ▸ Copy Claude Code Setup Command, paste
+  it into a terminal and press Return. It adds Gubu for every folder
+  (`claude mcp add --scope user --transport http gubu http://127.0.0.1:52480/mcp
+  --header "Authorization: Bearer …"`); start or restart Claude Code after.
+- **The switch:** the sparkles button at the right of the toolbar, or
+  Window ▸ Share with AI. While it is on, the button is lit with an orange
+  “AI” beside the symbol. It is off at every launch; while it is off, every
+  tool call gets “sharing is off in Gubu” and nothing about the window.
+- **What is shared:** only the visible tab of each pane: its folder, the
+  selected items (path, kind, size), what the preview shows, and which pane
+  is active. Background tabs and a hidden right pane stay out.
+- **What the AI can do** (tools): `get_state`, `open_folder`, `select_items`,
+  `show_in_preview`, `reveal_item` (in the other pane by default) and
+  `refresh`, on the left, right, active or other pane. It cannot rename, move,
+  delete or write files through Gubu; it changes files with its own tools.
+  A terminal in front below a pane (perhaps the AI's own) stays there: a file
+  to preview goes to the other side then.
+- **Safety:** the server listens on 127.0.0.1 only, answers only requests
+  with Gubu's random token and refuses requests from web pages. Window ▸
+  New AI Access Token… makes a new one (copy the setup command again after).
+  The server starts the first time sharing is turned on or the command is
+  copied, and from then on with Gubu. If port 52480 is taken, Gubu uses the
+  next free one and remembers it; copy the setup command again then.
+
 ## Git
 
 - Status letters (`M`, `A`, `D`, `R`, `?`, `!`) on changed files, a dot on
