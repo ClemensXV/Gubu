@@ -3243,7 +3243,7 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
             if event.clickCount == 1, flags.isEmpty, wasOnlySelected, isOnName(point),
                hypot(NSEvent.mouseLocation.x - start.x, NSEvent.mouseLocation.y - start.y) < 4,
                selectedRowIndexes == [clickedRow] {
-                renameClick.schedule { [weak self] in self?.onRenameClick?() }
+                renameClick.schedule(after: event) { [weak self] in self?.onRenameClick?() }
             }
             return
         }
@@ -3269,6 +3269,9 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
         renameClick.cancel()
         super.scrollWheel(with: event)
     }
+
+    /// Rows are being dragged out: no slow-click rename for this press.
+    func noteDragBegan() { renameClick.noteDragBegan() }
 
     /// The point is on the text of a file's name.
     private func isOnName(_ point: NSPoint) -> Bool {
@@ -3517,7 +3520,7 @@ private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
         if event.clickCount == 1, flags.isEmpty, wasOnlySelected, let path,
            let field = (item(at: path) as? IconItemView)?.nameField,
            field.convert(field.bounds, to: self).insetBy(dx: -2, dy: -2).contains(point) {
-            renameClick.schedule { [weak self] in
+            renameClick.schedule(after: event) { [weak self] in
                 guard let self, self.selectionIndexPaths == [path] else { return }
                 self.onRenameClick?()
             }
@@ -3528,6 +3531,9 @@ private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
         renameClick.cancel()
         super.mouseDragged(with: event)
     }
+
+    /// Tiles are being dragged out: no slow-click rename for this press.
+    func noteDragBegan() { renameClick.noteDragBegan() }
 
     /// ⌥ with the scroll wheel or a two-finger scroll: zoom the icons.
     var onZoomScroll: ((NSEvent) -> Void)?
@@ -3797,6 +3803,12 @@ extension BrowserPaneViewController: NSCollectionViewDelegate, NSCollectionViewD
         selectedURLCache = Set(selectedItems.map(\.url))
         updateStatus()
         activate()
+    }
+
+    /// A press on the selected tile's name that turned into a drag must not
+    /// open the name for renaming in the middle of the drag.
+    public func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forItemsAt indexPaths: Set<IndexPath>) {
+        self.collectionView.noteDragBegan()
     }
 
     public func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
@@ -4142,10 +4154,26 @@ private final class ColumnMenuDelegate: NSObject, NSMenuDelegate {
 @MainActor
 private final class SlowClickRename {
     private var work: DispatchWorkItem?
+    /// When items were last dragged out of the list, in event time.
+    private var lastDragBegan: TimeInterval = 0
 
-    func schedule(_ action: @escaping () -> Void) {
+    /// Items are being dragged: a pending rename must not open the name
+    /// for editing in the middle of the drag or after the drop.
+    func noteDragBegan() {
         cancel()
-        let work = DispatchWorkItem(block: action)
+        lastDragBegan = ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Renames after a moment, unless the press of `click` turned into a
+    /// drag (the list may only return from the press once the drag has
+    /// started or even ended), or the mouse is pressed again by then.
+    func schedule(after click: NSEvent, _ action: @escaping () -> Void) {
+        cancel()
+        guard lastDragBegan < click.timestamp else { return }
+        let work = DispatchWorkItem {
+            guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
+            action()
+        }
         self.work = work
         DispatchQueue.main.asyncAfter(deadline: .now() + max(NSEvent.doubleClickInterval, 0.5), execute: work)
     }

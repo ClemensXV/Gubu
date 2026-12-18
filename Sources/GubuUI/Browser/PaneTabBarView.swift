@@ -561,10 +561,29 @@ public final class PaneTabBarView: NSView {
     public func setPaneDragActive(_ active: Bool) {
         paneDragActive = active
         setNewTabDropTargetShown(active)
+        if !active { resetDropFeedback() }
     }
     private var paneDragActive = false
 
     public override func draggingEnded(_ sender: NSDraggingInfo) {
+        resetDropFeedback()
+    }
+
+    /// After a drop on the bar no "exited" follows, and "ended" does not
+    /// reach every view: the bar puts itself back here too.
+    public override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        resetDropFeedback()
+    }
+
+    /// Takes back every mark a drag left on the bar: the marked tab and
+    /// its spring-open timer, the gap line, the highlight, the hovered +,
+    /// and the wide + unless a drag from a pane is still under way. A bar
+    /// left marked would still read as a target for the next drag.
+    private func resetDropFeedback() {
+        setOverNewButton(false)
+        setFileDropIndex(nil)
+        dropHighlight.isHidden = true
+        insertionLine.isHidden = true
         if !paneDragActive { setNewTabDropTargetShown(false) }
     }
 
@@ -689,11 +708,7 @@ public final class PaneTabBarView: NSView {
     }
 
     public override func draggingExited(_ sender: NSDraggingInfo?) {
-        setOverNewButton(false)
-        if !paneDragActive { setNewTabDropTargetShown(false) }
-        setFileDropIndex(nil)
-        dropHighlight.isHidden = true
-        insertionLine.isHidden = true
+        resetDropFeedback()
     }
 
     public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {

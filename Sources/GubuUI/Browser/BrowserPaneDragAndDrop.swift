@@ -88,6 +88,9 @@ extension BrowserPaneViewController {
     /// While files are dragged from a list, the tab bars widen their +
     /// button into a target for "open as a new tab".
     public func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+        // A press on the selected item's name that turned into a drag must
+        // not open the name for renaming in the middle of the drag.
+        self.tableView.noteDragBegan()
         NotificationCenter.default.post(name: .gubuFileDragChanged, object: nil, userInfo: ["active": true])
     }
 
