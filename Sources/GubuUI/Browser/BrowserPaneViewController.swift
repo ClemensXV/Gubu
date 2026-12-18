@@ -897,10 +897,7 @@ public final class BrowserPaneViewController: NSViewController {
     private func reloadView() {
         // Reloading the list would close a name being edited (a folder
         // watcher reload, say, right after New File); it waits until then.
-        if inlineRename.isEditing {
-            reloadWaitsForRename = true
-            return
-        }
+        if reloadBlockedByRename { return }
         let resultsMode = model.isSearchResults
         let virtualLocation = model.isRemote || model.isArchive
         pathHeight?.constant = resultsMode ? 0 : 24
@@ -979,9 +976,7 @@ public final class BrowserPaneViewController: NSViewController {
             pendingInlineRename = nil
             applySelection([url], scroll: true)
             selectedURLCache = [url]
-            // After the folder watcher's own reload of the new file, which
-            // would otherwise end the editing as soon as it starts.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            DispatchQueue.main.async { [weak self] in
                 guard let self, self.selectedURLCache == [url] else { return }
                 let list: NSView = self.model.settings.mode == .icon ? self.collectionView : self.tableView
                 self.view.window?.makeFirstResponder(list)
@@ -1166,7 +1161,7 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     private func reloadRows(containing urls: Set<URL>) {
-        guard !urls.isEmpty else { return }
+        guard !urls.isEmpty, !reloadBlockedByRename else { return }
         var indexes = IndexSet()
         for (index, row) in rows.enumerated() {
             if case .item(let item) = row, urls.contains(item.url) {
@@ -1249,6 +1244,7 @@ public final class BrowserPaneViewController: NSViewController {
 
     /// Reloads the badge-bearing cells without losing the cursor.
     private func reloadRowsPreservingSelection() {
+        guard !reloadBlockedByRename else { return }
         let selection = selectedURLCache
         tableView.reloadData()
         if model.settings.mode == .icon {
@@ -1565,6 +1561,7 @@ public final class BrowserPaneViewController: NSViewController {
             rowView.needsDisplay = true
         }
         let visibleRows = tableView.rows(in: tableView.visibleRect)
+        guard !reloadBlockedByRename else { return }
         let visibleSelected = tableView.selectedRowIndexes.intersection(
             IndexSet(integersIn: visibleRows.location..<(visibleRows.location + visibleRows.length))
         )
@@ -2104,6 +2101,14 @@ public final class BrowserPaneViewController: NSViewController {
     var pendingInlineRename: URL?
     /// A reload that came while a name was being edited.
     var reloadWaitsForRename = false
+
+    /// True while a name is edited in place: reloading rows would close the
+    /// field, so the reload is noted and done once editing ends.
+    var reloadBlockedByRename: Bool {
+        guard inlineRename.isEditing else { return false }
+        reloadWaitsForRename = true
+        return true
+    }
 
     /// Renames after the name was typed in place.
     private func rename(_ item: FileItem, to name: String) {
