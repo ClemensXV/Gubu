@@ -537,12 +537,10 @@ public final class BrowserPaneViewController: NSViewController {
         collectionView.onContextMenu = { [weak self] in self?.updateContextMenuItems() }
         collectionView.onOpen = { [weak self] in self?.openSelection() }
 
-        let doubleClick = NSClickGestureRecognizer(
-            target: self,
-            action: #selector(collectionDoubleClicked(_:))
-        )
-        doubleClick.numberOfClicksRequired = 2
-        collectionView.addGestureRecognizer(doubleClick)
+        // Double-clicks come from the click count in mouseDown: a double-click
+        // gesture recognizer would hold back every single click until the
+        // double-click time has passed.
+        collectionView.onDoubleClick = { [weak self] point in self?.collectionDoubleClicked(at: point) }
 
         iconScrollView.documentView = collectionView
         iconScrollView.hasVerticalScroller = true
@@ -1607,8 +1605,7 @@ public final class BrowserPaneViewController: NSViewController {
         openSelection()
     }
 
-    @objc private func collectionDoubleClicked(_ sender: NSClickGestureRecognizer) {
-        let point = sender.location(in: collectionView)
+    private func collectionDoubleClicked(at point: NSPoint) {
         if let indexPath = collectionView.indexPathForItem(at: point),
            !collectionView.selectionIndexPaths.contains(indexPath) {
             collectionView.selectionIndexPaths = [indexPath]
@@ -3095,6 +3092,8 @@ enum MenuKeyRouting {
 /// Collection view that reports activation, open-on-double-click and Space
 /// the same way the table does.
 private final class BrowserCollectionView: NSCollectionView {
+    /// A double-click on a tile, with the point in this view.
+    var onDoubleClick: ((NSPoint) -> Void)?
     var onContextMenu: (() -> Void)?
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
@@ -3110,6 +3109,10 @@ private final class BrowserCollectionView: NSCollectionView {
         onActivate?()
         super.mouseDown(with: event)
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if event.clickCount == 2, path != nil {
+            onDoubleClick?(point)
+            return
+        }
         if event.clickCount == 1, flags.isEmpty, wasOnlySelected, let path,
            let field = (item(at: path) as? IconItemView)?.nameField,
            field.convert(field.bounds, to: self).insetBy(dx: -2, dy: -2).contains(point) {
