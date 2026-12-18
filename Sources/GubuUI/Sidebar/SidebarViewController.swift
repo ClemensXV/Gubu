@@ -39,6 +39,16 @@ public final class SidebarViewController: NSViewController {
     private let networkBrowser = NetworkServerBrowser()
     /// Network section rows by favorite id; they have no file path.
     private var networkServers: [UUID: NetworkServer] = [:]
+    /// Saved servers (Connect to Server), shown first in Network.
+    public var savedServers: (() -> [RemoteBookmark])?
+    /// Whether a saved server is connected now (open tab or mounted share).
+    public var isServerConnected: ((RemoteBookmark) -> Bool)?
+    /// Asked to connect to (or show) a saved server.
+    public var onSelectBookmark: ((RemoteBookmark) -> Void)?
+    /// Asked to disconnect a saved server.
+    public var onDisconnectBookmark: ((RemoteBookmark) -> Void)?
+    /// Saved-server rows by favorite id.
+    private var bookmarkRows: [UUID: RemoteBookmark] = [:]
 
     public init(store: FavoritesStore = FavoritesStore()) {
         self.store = store
@@ -176,6 +186,7 @@ public final class SidebarViewController: NSViewController {
         if let tag = tagRows[favorite.id] { return "tag:" + tag.name }
         if let workspace = workspaceRows[favorite.id] { return "workspace:" + workspace.id.uuidString }
         if networkServers[favorite.id] != nil { return "server:" + favorite.name }
+        if let bookmark = bookmarkRows[favorite.id] { return "saved:" + bookmark.id.uuidString }
         if section.hasPrefix("stored-") { return favorite.id.uuidString }
         return favorite.path ?? favorite.name
     }
@@ -225,16 +236,52 @@ public final class SidebarViewController: NSViewController {
         return Favorite(kind: .smart, name: NSLocalizedString("Locations", comment: "Sidebar section"), symbol: "externaldrive", children: children)
     }
 
-    /// File servers found on the local network; hidden while there are none.
+    /// Saved servers, then file servers found on the local network that are
+    /// not saved; hidden while there are none.
     private func networkSection() -> Favorite? {
         networkServers = [:]
-        guard !networkBrowser.servers.isEmpty else { return nil }
-        let children = networkBrowser.servers.map { server -> Favorite in
-            let favorite = Favorite(kind: .smart, name: server.name, symbol: "server.rack")
-            networkServers[favorite.id] = server
+        bookmarkRows = [:]
+        let saved = savedServers?() ?? []
+        var children = saved.map { bookmark -> Favorite in
+            let favorite = Favorite(kind: .smart, name: Self.shortName(for: bookmark), symbol: Self.symbol(for: bookmark))
+            bookmarkRows[favorite.id] = bookmark
             return favorite
         }
+        let savedHosts = Set(saved.map { Self.hostKey($0.host) })
+        for server in networkBrowser.servers where !savedHosts.contains(Self.hostKey(server.name)) {
+            let favorite = Favorite(kind: .smart, name: server.name, symbol: "server.rack")
+            networkServers[favorite.id] = server
+            children.append(favorite)
+        }
+        guard !children.isEmpty else { return nil }
         return Favorite(kind: .smart, name: NSLocalizedString("Network", comment: "Sidebar section"), symbol: "network", children: children)
+    }
+
+    /// The host without .local, and an SMB share's name before it.
+    private static func shortName(for bookmark: RemoteBookmark) -> String {
+        var host = bookmark.host
+        if host.lowercased().hasSuffix(".local") { host = String(host.dropLast(6)) }
+        let share = bookmark.path.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        if bookmark.proto == .smb, !share.isEmpty { return "\(share) (\(host))" }
+        return host
+    }
+
+    private static func symbol(for bookmark: RemoteBookmark) -> String {
+        bookmark.proto == .smb ? "server.rack" : "externaldrive.connected.to.line.below"
+    }
+
+    /// A host name compared without case and without its .local suffix.
+    public static func hostKey(_ host: String) -> String {
+        var key = host.lowercased()
+        for suffix in ["._smb._tcp.local", ".local", "."] where key.hasSuffix(suffix) {
+            key = String(key.dropLast(suffix.count))
+        }
+        return key
+    }
+
+    private func isConnected(_ node: FavoriteNode) -> Bool {
+        guard let bookmark = bookmarkRows[node.favorite.id] else { return false }
+        return isServerConnected?(bookmark) ?? false
     }
 
     /// The user's own tags (not color tags), found through Spotlight in the
@@ -409,6 +456,13 @@ extension SidebarViewController: NSMenuDelegate {
 
     @objc fileprivate func ejectButtonPressed(_ sender: NSButton) {
         guard let path = sender.identifier?.rawValue else { return }
+        if path.hasPrefix("bookmark:") {
+            let id = String(path.dropFirst("bookmark:".count))
+            if let bookmark = bookmarkRows.values.first(where: { $0.id.uuidString == id }) {
+                onDisconnectBookmark?(bookmark)
+            }
+            return
+        }
         onEject?(URL(fileURLWithPath: path, isDirectory: true))
     }
 
@@ -610,7 +664,8 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
     public func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
         guard let node = item as? FavoriteNode else { return nil }
 
-        let ejectable = !node.isGroup && node.url.map(Self.isEjectable) == true
+        let connected = isConnected(node)
+        let ejectable = !node.isGroup && (node.url.map(Self.isEjectable) == true || connected)
         let identifier = NSUserInterfaceItemIdentifier(node.isGroup ? "group" : (ejectable ? "volume" : "row"))
         let cell: NSTableCellView
         if let existing = outlineView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
@@ -668,11 +723,23 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
             // The button carries the volume it ejects.
             eject.identifier = NSUserInterfaceItemIdentifier(url.path)
             eject.toolTip = String(format: NSLocalizedString("Eject “%@”", comment: "Sidebar eject tooltip; volume name"), node.favorite.localizedName)
+        } else if let eject = cell.viewWithTag(7) as? NSButton, let bookmark = bookmarkRows[node.favorite.id] {
+            eject.identifier = NSUserInterfaceItemIdentifier("bookmark:" + bookmark.id.uuidString)
+            eject.toolTip = String(format: NSLocalizedString("Disconnect “%@”", comment: "Sidebar eject tooltip for a server; server name"), bookmark.name)
         }
 
         cell.textField?.stringValue = node.favorite.localizedName
         cell.textField?.textColor = node.isGroup ? .secondaryLabelColor : .labelColor
         cell.toolTip = node.url.map { ($0.path as NSString).abbreviatingWithTildeInPath }
+        cell.imageView?.contentTintColor = nil
+        if let bookmark = bookmarkRows[node.favorite.id] {
+            // Green while connected, as a light on the server.
+            cell.imageView?.contentTintColor = connected ? .systemGreen : nil
+            let state = connected
+                ? NSLocalizedString("connected", comment: "Sidebar server state")
+                : NSLocalizedString("not connected", comment: "Sidebar server state")
+            cell.toolTip = "\(bookmark.name) — \(state)"
+        }
         if let workspace = workspaceRows[node.favorite.id] {
             cell.toolTip = String(format: NSLocalizedString("Open the tabs of “%@”: %@", comment: "Sidebar workspace tooltip; name, then the folders"), workspace.name, workspace.summary)
         }
@@ -690,6 +757,11 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
     public func outlineViewSelectionDidChange(_ notification: Notification) {
         let row = outlineView.selectedRow
         guard row >= 0, let node = outlineView.item(atRow: row) as? FavoriteNode else { return }
+        if let bookmark = bookmarkRows[node.favorite.id] {
+            onSelectBookmark?(bookmark)
+            outlineView.deselectAll(nil)
+            return
+        }
         if let server = networkServers[node.favorite.id] {
             onSelectServer?(server)
             // Deselect so clicking the same server again mounts again.

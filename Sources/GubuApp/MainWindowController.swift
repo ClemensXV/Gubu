@@ -257,6 +257,19 @@ public final class MainWindowController: NSWindowController {
         sidebarViewController.onSelectServer = { [weak self] server in
             self?.mountShare(server.url)
         }
+        sidebarViewController.savedServers = { [weak self] in self?.bookmarkStore.load() ?? [] }
+        sidebarViewController.isServerConnected = { [weak self] bookmark in
+            self?.isConnected(bookmark) ?? false
+        }
+        sidebarViewController.onSelectBookmark = { [weak self] bookmark in
+            self?.openSavedServer(bookmark)
+        }
+        sidebarViewController.onDisconnectBookmark = { [weak self] bookmark in
+            self?.disconnect(bookmark)
+        }
+        for tabs in [leftTabs, rightTabs] {
+            tabs.onTabsChanged = { [weak self] in self?.sidebarViewController.reloadFavorites() }
+        }
         sidebarViewController.onEject = { [weak self] url in
             self?.eject(url)
         }
@@ -1282,7 +1295,10 @@ public final class MainWindowController: NSWindowController {
             controller.onConnect = { [weak self] connection, save in
                 guard let self else { return }
                 if connection.proto == .smb {
-                    if save { self.bookmarkStore.add(RemoteBookmark(connection: connection)) }
+                    if save {
+                        self.bookmarkStore.add(RemoteBookmark(connection: connection))
+                        self.sidebarViewController.reloadFavorites()
+                    }
                     self.mountSMB(connection)
                     return
                 }
@@ -1291,6 +1307,7 @@ public final class MainWindowController: NSWindowController {
                     guard await SSHHostKeyPrompt.confirm(connection), let self else { return }
                     if save {
                         self.bookmarkStore.add(RemoteBookmark(connection: connection))
+                        self.sidebarViewController.reloadFavorites()
                     }
                     let provider = RemoteProviderFactory.make(connection)
                     self.activeTabs.newRemoteTab(
@@ -1354,6 +1371,77 @@ public final class MainWindowController: NSWindowController {
         presentRemoteConnection(prefill: bookmark.connection)
     }
 
+    // MARK: - Saved servers in the sidebar
+
+    /// Where a saved SMB server is mounted, if it is.
+    private func mountPoint(of bookmark: RemoteBookmark) -> URL? {
+        let share = bookmark.path.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")).lowercased()
+        let host = SidebarViewController.hostKey(bookmark.host)
+        let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: [.volumeURLForRemountingKey], options: []) ?? []
+        for volume in volumes {
+            guard let remount = (try? volume.resourceValues(forKeys: [.volumeURLForRemountingKey]))?.volumeURLForRemounting,
+                  remount.scheme?.lowercased() == "smb",
+                  SidebarViewController.hostKey(remount.host ?? "") == host else { continue }
+            let mountedShare = remount.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+            if share.isEmpty || mountedShare == share { return volume }
+        }
+        return nil
+    }
+
+    /// The open panes showing a saved SFTP, FTP or WebDAV server.
+    private func remotePanes(of bookmark: RemoteBookmark) -> [(tabs: BrowserTabsViewController, pane: BrowserPaneViewController)] {
+        var result: [(BrowserTabsViewController, BrowserPaneViewController)] = []
+        for tabs in [leftTabs, rightTabs] {
+            for pane in tabs.panes where pane.model.isRemote {
+                let url = pane.model.directory
+                if url.scheme?.lowercased() == bookmark.proto.urlScheme,
+                   SidebarViewController.hostKey(url.host ?? "") == SidebarViewController.hostKey(bookmark.host) {
+                    result.append((tabs, pane))
+                }
+            }
+        }
+        return result
+    }
+
+    private func isConnected(_ bookmark: RemoteBookmark) -> Bool {
+        bookmark.proto == .smb ? mountPoint(of: bookmark) != nil : !remotePanes(of: bookmark).isEmpty
+    }
+
+    /// A click on a saved server: show it when connected, connect otherwise.
+    private func openSavedServer(_ bookmark: RemoteBookmark) {
+        if bookmark.proto == .smb {
+            if let volume = mountPoint(of: bookmark) {
+                open(volume)
+            } else {
+                mountSMB(bookmark.connection)
+            }
+            return
+        }
+        if let open = remotePanes(of: bookmark).first,
+           let index = open.tabs.panes.firstIndex(where: { $0 === open.pane }) {
+            open.tabs.selectTab(index)
+            open.pane.activate()
+            return
+        }
+        presentRemoteConnection(prefill: bookmark.connection)
+    }
+
+    /// Eject in the sidebar: unmount the share, or close the server's tabs.
+    private func disconnect(_ bookmark: RemoteBookmark) {
+        if bookmark.proto == .smb {
+            if let volume = mountPoint(of: bookmark) { eject(volume) }
+            return
+        }
+        for (tabs, pane) in remotePanes(of: bookmark).reversed() {
+            guard let index = tabs.panes.firstIndex(where: { $0 === pane }) else { continue }
+            if tabs.panes.count == 1 {
+                tabs.newTab(at: URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true))
+            }
+            tabs.closeTab(index)
+        }
+        sidebarViewController.reloadFavorites()
+    }
+
     /// Mounts an SMB server or share given in the Connect to Server dialog.
     func mountSMB(_ connection: RemoteConnection) {
         let user = connection.username.trimmingCharacters(in: .whitespaces)
@@ -1374,6 +1462,7 @@ public final class MainWindowController: NSWindowController {
         alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         bookmarkStore.removeAll()
+        sidebarViewController.reloadFavorites()
     }
 
     @objc func downloadToOtherPane(_ sender: Any?) {

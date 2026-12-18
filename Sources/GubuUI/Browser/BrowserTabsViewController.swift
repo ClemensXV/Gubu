@@ -11,6 +11,9 @@ public final class BrowserTabsViewController: NSViewController {
     /// Notification observers; they go away with this object.
     private let observers = ObserverBag()
     public var onActivate: (() -> Void)?
+    /// A tab was opened or closed (servers in the sidebar show whether they
+    /// are connected).
+    public var onTabsChanged: (() -> Void)?
     /// Forwarded from every pane in this tab container.
     public var onOperation: ((FileOperationRecord) -> Void)?
 
@@ -315,6 +318,7 @@ public final class BrowserTabsViewController: NSViewController {
         panes.append(makePane(model: model))
         activeIndex = panes.count - 1
         showActivePane()
+        onTabsChanged?()
     }
 
     /// Opens an archive in a read-only tab.
@@ -375,6 +379,7 @@ public final class BrowserTabsViewController: NSViewController {
         let wasActive = index == activeIndex
         pane.view.removeFromSuperview()
         pane.removeFromParent()
+        defer { onTabsChanged?() }
         panes.remove(at: index)
 
         if index < activeIndex {

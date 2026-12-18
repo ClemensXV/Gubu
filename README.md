@@ -255,8 +255,10 @@ into the pane's current folder. A folder can't be dropped into itself.
   **WebDAV/WebDAVS** (⌘K): browse, download and upload between panes, new
   folder, rename and delete. Servers can be saved without their passwords.
 - **SMB** shares, also through Connect to Server (⌘K): macOS mounts the
-  share and asks for the password; it then appears under Locations. A
-  Network section lists servers on the local network.
+  share and asks for the password; it then appears under Locations.
+- The sidebar's **Network** section lists saved servers (all protocols) and
+  servers found on the local network. A saved server is green while
+  connected; click it to connect or to show it, eject to disconnect.
 - Cloud drives (iCloud Drive, Dropbox, Google Drive, OneDrive, Box) through
   their desktop sync folders.
 
