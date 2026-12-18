@@ -4,9 +4,10 @@ import Foundation
 /// for a double-click in the list, a sidebar row, a folder of the path bar
 /// and the Back, Forward and Enclosing Folder buttons.
 ///
-/// ⌘ opens a new tab, as in Finder and the browsers; ⌥ opens in the other
-/// pane, the side the commanders' ⌥ key points to; both together open a
-/// new tab in the other pane, as ⌥⌘T does for the selection.
+/// ⌘ opens a new tab in the other pane: as a ⌘-click in a browser, the
+/// list clicked in stays as it is and the folder opens beside it. ⌥ opens
+/// in the other pane's current tab, the side the commanders' ⌥ key points
+/// to; both together open a new tab on this side.
 public enum OpenDestination: String, Equatable, Sendable, CaseIterable {
     /// Where it was clicked: the pane goes there.
     case here
@@ -22,14 +23,14 @@ public enum OpenDestination: String, Equatable, Sendable, CaseIterable {
     public static func from(command: Bool, option: Bool) -> OpenDestination {
         switch (command, option) {
         case (false, false): return .here
-        case (true, false): return .newTab
+        case (true, false): return .newTabInOtherPane
         case (false, true): return .otherPane
-        case (true, true): return .newTabInOtherPane
+        case (true, true): return .newTab
         }
     }
 
     /// In Single Pane mode there is no other pane to open in, so ⌥ opens
-    /// here and ⌥⌘ a new tab here, rather than doing nothing.
+    /// here and ⌘ a new tab here, rather than doing nothing.
     public func resolved(hasOtherPane: Bool) -> OpenDestination {
         guard !hasOtherPane else { return self }
         switch self {

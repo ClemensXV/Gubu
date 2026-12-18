@@ -2261,9 +2261,9 @@ do {
 
 do {
     check(OpenDestination.from(command: false, option: false) == .here, "a plain open stays where it was clicked")
-    check(OpenDestination.from(command: true, option: false) == .newTab, "⌘ opens in a new tab, as in Finder")
+    check(OpenDestination.from(command: true, option: false) == .newTabInOtherPane, "⌘ opens in a new tab in the other pane, beside the list clicked in")
     check(OpenDestination.from(command: false, option: true) == .otherPane, "⌥ opens in the other pane")
-    check(OpenDestination.from(command: true, option: true) == .newTabInOtherPane, "⌥⌘ opens in a new tab in the other pane, as ⌥⌘T")
+    check(OpenDestination.from(command: true, option: true) == .newTab, "⌥⌘ opens in a new tab on this side")
     check(OpenDestination.allCases.allSatisfy { $0.resolved(hasOtherPane: true) == $0 }, "with two panes every destination stays as it is")
     check(OpenDestination.otherPane.resolved(hasOtherPane: false) == .here
           && OpenDestination.newTabInOtherPane.resolved(hasOtherPane: false) == .newTab

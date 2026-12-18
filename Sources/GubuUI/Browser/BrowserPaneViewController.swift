@@ -32,7 +32,7 @@ public final class BrowserPaneViewController: NSViewController {
     /// Called when a folder in a search-results tab is opened; the container
     /// turns it into a new browser tab.
     public var onOpenSearchResultFolder: ((URL) -> Void)?
-    /// Called to open a folder in a new tab on this side (⌘-click).
+    /// Called to open a folder in a new tab on this side (⌥⌘-click).
     public var onOpenInNewTab: ((URL) -> Void)?
     /// Called with a reversible record after a mutating operation succeeds.
     public var onOperation: ((FileOperationRecord) -> Void)?
@@ -623,8 +623,12 @@ public final class BrowserPaneViewController: NSViewController {
     /// (the menu bar has its turn first, as for a real key).
     public func testPressReturn(in destination: OpenDestination) {
         var flags: NSEvent.ModifierFlags = []
-        if destination.isNewTab { flags.insert(.command) }
-        if destination.isOtherPane { flags.insert(.option) }
+        // The keys that stand for this destination, whatever the rule is.
+        for (command, option) in [(true, false), (false, true), (true, true)]
+        where OpenDestination.from(command: command, option: option) == destination {
+            if command { flags.insert(.command) }
+            if option { flags.insert(.option) }
+        }
         guard let event = NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: flags,
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: view.window?.windowNumber ?? 0,

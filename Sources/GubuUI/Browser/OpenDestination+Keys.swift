@@ -22,6 +22,6 @@ public extension OpenDestination {
 
     /// One sentence for tooltips of places that open a folder.
     static var clickHint: String {
-        NSLocalizedString("⌘-click opens in a new tab, ⌥-click in the other pane, ⌥⌘-click in a new tab there.", comment: "Tooltip addition for places that open a folder")
+        NSLocalizedString("⌘-click opens in a new tab in the other pane, ⌥-click in the other pane, ⌥⌘-click in a new tab here.", comment: "Tooltip addition for places that open a folder")
     }
 }

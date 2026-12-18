@@ -59,10 +59,13 @@ was called Hippo before.
 - Open a folder elsewhere with a key held, wherever you open it (a
   double-click in the list or the icons, a sidebar folder, a folder of the
   path bar, Back, Forward and Enclosing Folder, a folder in search results):
-  ⌘ opens it in a new tab, ⌥ in the other pane, ⌥⌘ in a new tab in the other
-  pane. From the keyboard, ⌘↩, ⌥↩ and ⌥⌘↩ do the same, unless the shortcut
-  layout gives the key to a command (⌥↩ is Get Info in the Commander and
-  Windows layouts). Files open as always. In Single Pane mode ⌥ opens here.
+  ⌘ opens it in a new tab in the other pane, as a ⌘-click in a browser does:
+  the list you clicked in stays, the folder opens beside it. ⌥ opens it in
+  the other pane's current tab, ⌥⌘ in a new tab on this side. From the
+  keyboard, ⌘↩, ⌥↩ and ⌥⌘↩ do the same, unless the shortcut layout gives the
+  key to a command (⌥↩ is Get Info in the Commander and Windows layouts).
+  Files open as always. In Single Pane mode ⌥ opens here and ⌘ a new tab
+  here.
 - Single Pane (⌘\ or the toolbar button next to New Folder) hides the right
   pane; it keeps its folder and tabs, and the divider returns where it was.
 - Tabs on each side: drag a tab to the other side or reorder it within its
@@ -450,7 +453,7 @@ where the layouts Classic Commander and Windows and Linux are too.
 | Rename in place (or click a selected name again) / Batch Rename | ↩ / ⌥⌘R |
 | Duplicate | ⌘D |
 | Open / Edit | ⌘O or ⌘↓ / ⌘E |
-| Open folder in a new tab / the other pane / a new tab there | ⌘↩ / ⌥↩ / ⌥⌘↩, or double-click with ⌘ / ⌥ / ⌥⌘ |
+| Open folder in a new tab in the other pane / the other pane / a new tab here | ⌘↩ / ⌥↩ / ⌥⌘↩, or double-click with ⌘ / ⌥ / ⌥⌘ |
 | Move to Trash / Delete Immediately / Empty Trash | ⌘⌫ / ⌥⌘⌫ / ⇧⌘⌫ |
 | Reveal in Finder | ⇧⌘R |
 | Open in Terminal / Run in Terminal | ⌃⌘T / — |

@@ -441,7 +441,7 @@ func runInterfaceTests(_ driver: AppDriver) {
 
     // MARK: Opening with keys held
 
-    // ⌘ opens in a new tab, ⌥ in the other pane, ⌥⌘ in a new tab there.
+    // ⌘ opens in a new tab in the other pane, ⌥ in the other pane, ⌥⌘ in a new tab here.
     let insideFolder = left.appendingPathComponent("KeysOne", isDirectory: true)
     let archiveFolder = left.appendingPathComponent("KeysTwo", isDirectory: true)
     write(insideFolder.appendingPathComponent("one.txt"), "1")
@@ -466,8 +466,8 @@ func runInterfaceTests(_ driver: AppDriver) {
     check(driver.navigate(to: left) != nil, "the left pane shows its folder")
     select("KeysOne")
     guard let start = expect("a folder is selected", { $0.active.selected == ["KeysOne"] }) else { return }
-    openWithKeys("doubleClick", "command")
-    _ = expect("⌘-double-click opens the folder in a new tab, the other pane stays put") {
+    openWithKeys("doubleClick", "both")
+    _ = expect("⌥⌘-double-click opens the folder in a new tab, the other pane stays put") {
         $0.openTabs == start.openTabs + 1 && shows(insideFolder)($0) && same($0.other.directory, right) && $0.otherOpenTabs == start.otherOpenTabs
     }
     check(driver.navigate(to: left) != nil, "the new tab goes back to the folder")
@@ -480,8 +480,8 @@ func runInterfaceTests(_ driver: AppDriver) {
     activate(0)
     select("KeysOne")
     guard let beforeKey = expect("the folder is selected again", { $0.active.selected == ["KeysOne"] }) else { return }
-    openWithKeys("returnKey", "both")
-    _ = expect("⌥⌘↩ opens the folder in a new tab in the other pane, the cursor stays here") {
+    openWithKeys("returnKey", "command")
+    _ = expect("⌘↩ opens the folder in a new tab in the other pane, the cursor stays here") {
         $0.otherOpenTabs == beforeKey.otherOpenTabs + 1 && same($0.other.directory, insideFolder)
             && same($0.active.directory, left) && $0.openTabs == beforeKey.openTabs
     }
@@ -494,8 +494,8 @@ func runInterfaceTests(_ driver: AppDriver) {
     activate(0)
     select("KeysOne")
     _ = expect("and the first folder once more") { $0.active.selected == ["KeysOne"] }
-    openWithKeys("returnKey", "command")
-    _ = expect("⌘↩ opens it in a new tab here") { $0.openTabs == beforeKey.openTabs + 1 && shows(insideFolder)($0) }
+    openWithKeys("returnKey", "both")
+    _ = expect("⌥⌘↩ opens it in a new tab here") { $0.openTabs == beforeKey.openTabs + 1 && shows(insideFolder)($0) }
     activate(0)
     check(driver.navigate(to: archiveFolder) != nil, "this tab opens another folder, with history behind it")
     guard let beforeBack = driver.report() else { return }
@@ -505,8 +505,8 @@ func runInterfaceTests(_ driver: AppDriver) {
     }
     activate(0)
     guard let beforeUp = driver.report() else { return }
-    openWithKeys("up", "command")
-    _ = expect("⌘-click on Enclosing Folder opens it in a new tab") {
+    openWithKeys("up", "both")
+    _ = expect("⌥⌘-click on Enclosing Folder opens it in a new tab") {
         $0.openTabs == beforeUp.openTabs + 1 && shows(left)($0)
     }
     openWithKeys("crumb", "option", root)
@@ -515,12 +515,12 @@ func runInterfaceTests(_ driver: AppDriver) {
     }
     activate(0)
     guard let beforeSidebar = driver.report() else { return }
-    openWithKeys("sidebar", "both", third)
-    _ = expect("⌥⌘-click on a sidebar folder opens it in a new tab on the other side") {
+    openWithKeys("sidebar", "command", third)
+    _ = expect("⌘-click on a sidebar folder opens it in a new tab on the other side") {
         $0.otherOpenTabs == beforeSidebar.otherOpenTabs + 1 && same($0.other.directory, third) && $0.active.directory == beforeSidebar.active.directory
     }
-    openWithKeys("sidebar", "command", third)
-    _ = expect("⌘-click on a sidebar folder opens it in a new tab here") {
+    openWithKeys("sidebar", "both", third)
+    _ = expect("⌥⌘-click on a sidebar folder opens it in a new tab here") {
         $0.openTabs == beforeSidebar.openTabs + 1 && shows(third)($0)
     }
 }
