@@ -275,7 +275,7 @@ The colourful thing on the left is a **treemap** of this folder.
 
 - Every rectangle is a file.
 - The bigger it is, the more space it takes.
-- Colours group the files by folder.
+- The colour says what kind of file it is; the legend below has the names.
 - **Click** a rectangle, and the file shows up over here.
 - **Double-click** to zoom into a folder; Reload goes back up.
 
@@ -531,11 +531,15 @@ def make_data():
     # in a few folders, so the map shows more than one block.
     rnd = random.Random(11)
     folders = {
-        "Raw/2025": [(f"readings-2025-{m:02d}.bin", rnd.uniform(0.6, 3.2)) for m in range(1, 13)],
-        "Raw/2026": [(f"readings-2026-{m:02d}.bin", rnd.uniform(0.6, 3.2)) for m in range(1, 12)],
-        "Backups": [("station-2024.db", 9.5), ("station-2025.db", 14.0), ("dashboard.tar", 4.2)],
-        "Exports": [(f"export-{q}.csv", rnd.uniform(0.3, 1.6)) for q in ("Q1", "Q2", "Q3", "Q4")],
-        "Charts": [(f"chart-{m}.svg", rnd.uniform(0.1, 0.5)) for m in ("temp", "humidity", "pressure", "rain")],
+        # Several kinds of files, so the treemap's colours by kind show.
+        "Raw/2025": [(f"readings-2025-{m:02d}.csv", rnd.uniform(0.6, 3.2)) for m in range(1, 13)],
+        "Raw/2026": [(f"readings-2026-{m:02d}.bin", rnd.uniform(0.6, 3.2)) for m in range(1, 12)]
+                    + [("rain-on-the-roof.m4a", 3.6)],
+        "Backups": [("station-2024.db", 9.5), ("station-2025.db", 6.0), ("dashboard.tar", 4.2),
+                    ("station-2023.zip", 5.0)],
+        "Exports": [(f"report-{q}.pdf", rnd.uniform(0.8, 2.0)) for q in ("Q1", "Q2", "Q3", "Q4")]
+                   + [("sky-timelapse.mov", 7.5)],
+        "Charts": [(f"chart-{m}.png", rnd.uniform(0.6, 1.6)) for m in ("temp", "humidity", "pressure", "rain")],
     }
     for folder, files in folders.items():
         for name, mb in files:
@@ -589,6 +593,50 @@ def make_documents():
          "Highest: 14.9 C on 3 November", "Rain on 12 of 30 days", "", "All readings were taken every 60 seconds."],
         ["Notes", "The sensor was cleaned on 15 November.", "No readings were lost this month."],
     ])
+    # PDFs that mention the hippo, for the Advanced Search shot (text inside
+    # PDFs is found with Include Spotlight).
+    make_pdf(os.path.join(TARGET, "Documents/Found It.pdf"), [
+        ["Found it!", "", "Gubu looked inside this PDF for the word hippo.",
+         "Include Spotlight lets it read PDFs, Word and Pages files too,",
+         "not just plain text.", "",
+         "Click Show in Tab to keep the results as a tab."],
+    ])
+    make_pdf(os.path.join(TARGET, "Documents/Hippo Facts.pdf"), [
+        ["Hippo facts", "", "A hippo can hold its breath for five minutes.",
+         "Ngubu is the hippo in Lingala, spoken in Kinshasa.",
+         "A hippo never loses a byte. (Not proven.)"],
+    ])
+    make_pdf(os.path.join(TARGET, "Documents/Invoice 2026-118.pdf"), [
+        ["Invoice 2026-118", "", "1 x pond, cleaned ............ 120.00",
+         "1 x hippo bath, extra large ...  45.00", "", "Total ......................... 165.00"],
+    ])
+    make_pdf(os.path.join(TARGET, "Documents/Trip to Kinshasa.pdf"), [
+        ["Trip to Kinshasa", "", "Day 1: arrive, find the river.",
+         "Day 2: boat trip, count every hippo.", "Day 3: buy postcards, sort them into folders."],
+    ])
+    make_workspaces_doc()
+
+
+def make_workspaces_doc():
+    """Documents/Workspaces.docx, shown by Quick Look in the preview."""
+    rtf = os.path.join(TARGET, "Documents/.workspaces.rtf")
+    with open(rtf, "w") as f:
+        f.write(r"""{\rtf1\ansi{\fonttbl\f0 Helvetica;}\f0
+\fs40\b Workspaces\b0\fs26\par
+\par
+A workspace keeps the tabs of both sides under a name.\par
+\par
+\b 1.\b0  Arrange both panes the way you like them.\par
+\b 2.\b0  Click \i New Workspace\'85\i0  in the sidebar.\par
+\b 3.\b0  One click on its name brings every tab back, left and right.\par
+\par
+The tabs you had before are not lost: they wait at the end of the section.\par
+\par
+\i This is a Word file. Gubu shows it with Quick Look, right in the preview.\i0\par
+}""")
+    subprocess.run(["textutil", "-convert", "docx", "-output",
+                    os.path.join(TARGET, "Documents/Workspaces.docx"), rtf], check=True)
+    os.remove(rtf)
 
 
 def make_archives():

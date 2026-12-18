@@ -5,12 +5,12 @@ All shots are built from the made-up files of `Scripts/make-demo-folder.py`
 
 | File | What it shows |
 |---|---|
-| `home-light`, `home-dark` | Top of the README (GitHub picks one by the reader's mode): `Scripts/hippo.py` in a large preview with “python” in the language menu; `Aurora/Sources/Aurora` with M, A and ? letters and a terminal running `git log` and `git status`. |
-| `workspaces-light` | `Data/sales-2026.csv` as a table; `Workspace.swift`, whose comments explain workspaces. Preview heights differ per side. |
-| `compare-dark` | `Compare/settings-old.yaml` against `settings-new.yaml`; the diff itself names folder compare and the sync directions. |
-| `models-light` | `Archives/Look right.zip` as a tree, its file names telling about the model on the right; `3D` in icon view with STL thumbnails, `Knot.stl` in 3D. |
-| `space-dark` | Treemap of `Data`; `Data/What is this.md` rendered, explaining the treemap. |
-| `search-light` | Advanced Search for “Station” in `Aurora/Sources/Aurora` with a preview, over the main window with `Station.swift` and `Photos`. |
+| `home-light`, `home-dark` | Top of the README (GitHub picks one by the reader's mode): `Scripts/hippo.py` in a large preview with “python” in the language menu (the only code shown with syntax colours); `Aurora/Sources/Aurora` with M, A and ? letters and a terminal running `git log` and `git status`, about three empty lines under the last prompt. |
+| `workspaces-light` | `Data/sales-2026.csv` as a table; `Documents/Workspaces.docx` through Quick Look, explaining workspaces. Preview heights differ per side. |
+| `compare-dark` | `Compare/settings-old.yaml` against `settings-new.yaml` after one block was sent to the left: arrows in the middle, ● and Save. The diff itself names folder compare and the sync directions. |
+| `models-light` | `Archives/Look right.zip` as a tree, its file names telling about the model on the right, about four empty lines under it; `3D` in icon view with STL thumbnails, `Knot.stl` in 3D in a taller preview. |
+| `space-dark` | Treemap of `Data` (files of several kinds, so the colours show), both previews the same height; `Data/What is this.md` rendered, explaining the treemap. |
+| `search-light` | Advanced Search for the text “hippo” in `Documents` with Include Spotlight: four PDFs, `Found It.pdf` in the preview. Behind it, with the sidebar hidden, `Hippo Facts.pdf` on the left and a photo on the right. |
 
 Every shot has at least one terminal tab and two top bars with two tabs.
 The text in the demo files explains what each picture shows.
@@ -30,7 +30,7 @@ The text in the demo files explains what each picture shows.
 - Light shots use the Gubu Light theme, dark shots the Gubu theme.
 - Window 1352 × 847 points on a Retina display, captured without the
   pointer by `screencapture -l <window id> -o`, then given a soft shadow.
-  The search shot puts the separately captured Search window where Gubu
-  opens it, centered over the main window.
+  The search shot puts the separately captured Search window, made
+  860 × 640, centered over the main window.
   A server found on the local network by Bonjour was painted out of the
   sidebar, as it cannot be hidden in the app.

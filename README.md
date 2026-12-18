@@ -41,17 +41,19 @@ was called Hippo before.
 
 ## A closer look
 
-**Tables and workspaces.** A CSV file as a table on the left. On the right,
-a Swift file explains workspaces: save the tabs of both sides under a name
-and bring them back with one click. Each side's preview has its own height.
+**Tables, Word files and workspaces.** A CSV file as a table on the left.
+On the right, a Word file, shown with Quick Look, explains workspaces: save
+the tabs of both sides under a name and bring them back with one click.
+Each side's preview has its own height.
 
-<img src="docs/screenshots/workspaces-light.png" alt="A CSV file shown as a table on the left, a Swift file with syntax colors on the right, terminal tabs under both previews">
+<img src="docs/screenshots/workspaces-light.png" alt="A CSV file shown as a table on the left, a Word document about workspaces in the preview on the right">
 
 **Compare files and folders.** Two files side by side, the changed lines and
-characters highlighted, scrolling in sync. Folders compare too, and sync
-left to right, right to left, both ways or as a mirror.
+characters highlighted, scrolling in sync. The arrows between them send a
+block across, and Save writes it; Undo takes it back. Folders compare too,
+and sync left to right, right to left, both ways or as a mirror.
 
-<img src="docs/screenshots/compare-dark.png" alt="Two YAML files compared side by side with changes highlighted in red and green">
+<img src="docs/screenshots/compare-dark.png" alt="Two YAML files compared side by side with changes in red and green, arrows between them and a Save button after one block was sent across">
 
 **Archives and 3D.** A ZIP's contents as a tree, without unpacking it. 3D
 models get real thumbnails, and the preview shows them in 3D: drag to turn,
@@ -60,16 +62,16 @@ models get real thumbnails, and the preview shows them in 3D: drag to turn,
 <img src="docs/screenshots/models-light.png" alt="The contents of a ZIP archive as a tree on the left, STL models as thumbnails and a knot in 3D on the right">
 
 **Where the space went.** Folder sizes in the Size column, and a treemap of
-any folder: click a rectangle to show that file in the other pane. Markdown
-shows rendered.
+any folder, coloured by kind of file: click a rectangle to show that file
+in the other pane. Markdown shows rendered.
 
 <img src="docs/screenshots/space-dark.png" alt="A treemap of a data folder on the left, a rendered Markdown file explaining it on the right">
 
-**Advanced Search.** By name, extension and text inside files, in
-subfolders and hidden files, with a preview of each hit and the results
-open as a tab.
+**Advanced Search.** By name, extension and text inside files, PDFs and
+Word files included with Spotlight, in subfolders and hidden files, with a
+preview of each hit and the results open as a tab.
 
-<img src="docs/screenshots/search-light.png" alt="The Advanced Search window with Swift files containing the word Station and a preview of one of them, in front of the main window">
+<img src="docs/screenshots/search-light.png" alt="The Advanced Search window with PDFs containing the word hippo and a preview of one, in front of the main window with PDFs on the left and a photo on the right">
 
 ## Install
 
