@@ -412,4 +412,30 @@ func runInterfaceTests(_ driver: AppDriver) {
               "after renaming in place, ended by \(end), the name is drawn in the label color of an unselected row in the light appearance (\(answer ?? "no answer"))")
     }
     check(names(in: renameFolder) == ["first.txt", "second.txt"], "ending the edit without typing renames nothing (\(names(in: renameFolder)))")
+
+    // MARK: The magnifier and Advanced Search
+
+    // Recents left a results tab in front; a folder gets a tab of its own.
+    activate(0)
+    driver.send("newTab", ["path": left.path])
+    _ = expect("a new tab shows a folder again", isShowing(left))
+    func searchBar(_ arguments: [String: String] = [:]) -> String {
+        let before = driver.mark
+        driver.send("searchBar", arguments)
+        return driver.waitForLine(after: before) { $0.hasPrefix("[searchBar]") } ?? "no answer"
+    }
+    let closedBar = searchBar()
+    check(closedBar.contains("visible=no") && closedBar.contains("link=hidden"), "the search bar starts closed, its link hidden (\(closedBar))")
+    let openedBar = searchBar(["click": "magnifier"])
+    check(openedBar.contains("visible=yes focused=yes link=title"),
+          "a click on the magnifier opens the filter at once, with the cursor in it and Advanced Search… beside it (\(openedBar))")
+    let narrowBar = searchBar(["width": "220"])
+    check(narrowBar.contains("link=symbol"), "in a narrow pane the link shrinks to its symbol (\(narrowBar))")
+    check(searchBar().contains("link=title"), "and gets its title back where there is room (\(searchBar()))")
+    let advancedBar = searchBar(["click": "advanced"])
+    check(advancedBar.contains("advanced=yes") || searchBar().contains("advanced=yes"), "the link opens Advanced Search (\(advancedBar))")
+    _ = searchBar(["closeAdvanced": "1"])
+    activate(0)
+    let reclosedBar = searchBar(["click": "magnifier"])
+    check(reclosedBar.contains("visible=no") && reclosedBar.contains("link=hidden"), "a second click on the magnifier closes the filter, as ⌘F does (\(reclosedBar))")
 }

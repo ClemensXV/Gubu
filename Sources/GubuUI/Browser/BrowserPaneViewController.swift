@@ -47,9 +47,16 @@ public final class BrowserPaneViewController: NSViewController {
     /// Replaces the path bar while the user types a path.
     private let pathEditField = NSTextField()
     private var isEditingPath = false
+    /// The magnifier in the path row: opens (or closes) the filter bar.
     private let searchOptionsButton = NSButton()
-    /// "Aa" at the right end of the search bar: match case exactly.
+    /// "Aa" in the search bar: match case exactly.
     private let caseButton = NSButton()
+    /// "Advanced Search…" right of the search bar, for this folder.
+    private let advancedSearchLink = LinkButton()
+    /// The link's title fits beside a usable field; otherwise only its symbol shows.
+    private var advancedLinkIsCompact = false
+    private var caseTrailingToLink: NSLayoutConstraint?
+    private var caseTrailingToEdge: NSLayoutConstraint?
     static let caseSensitiveKey = "Gubu.searchCaseSensitive"
     private var pathHeight: NSLayoutConstraint?
     let tableView = ActivatingTableView()
@@ -159,6 +166,7 @@ public final class BrowserPaneViewController: NSViewController {
         container.addSubview(searchOptionsButton)
         container.addSubview(searchField)
         container.addSubview(caseButton)
+        container.addSubview(advancedSearchLink)
         container.addSubview(scrollView)
         container.addSubview(iconScrollView)
         container.addSubview(transferStack)
@@ -204,9 +212,11 @@ public final class BrowserPaneViewController: NSViewController {
             searchField.trailingAnchor.constraint(equalTo: caseButton.leadingAnchor, constant: -4),
             searchBarHeight,
 
-            caseButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
             caseButton.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
             caseButton.widthAnchor.constraint(equalToConstant: 26),
+
+            advancedSearchLink.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            advancedSearchLink.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
 
             scrollView.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 3),
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
@@ -238,6 +248,13 @@ public final class BrowserPaneViewController: NSViewController {
             progressIndicator.heightAnchor.constraint(equalToConstant: 16)
         ])
 
+        // The case button ends the bar where the link does not show.
+        let toLink = caseButton.trailingAnchor.constraint(equalTo: advancedSearchLink.leadingAnchor, constant: -6)
+        let toEdge = caseButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8)
+        toLink.isActive = true
+        caseTrailingToLink = toLink
+        caseTrailingToEdge = toEdge
+
         view = container
     }
 
@@ -255,6 +272,7 @@ public final class BrowserPaneViewController: NSViewController {
     public override func viewDidLayout() {
         super.viewDidLayout()
         fitColumnsToPane()
+        fitAdvancedSearchLink()
     }
 
     /// Keeps the table no wider than its pane by narrowing the Name column,
@@ -470,11 +488,11 @@ public final class BrowserPaneViewController: NSViewController {
         searchOptionsButton.isBordered = false
         searchOptionsButton.image = NSImage(
             systemSymbolName: "magnifyingglass",
-            accessibilityDescription: NSLocalizedString("Search options", comment: "Accessibility label of the search options button")
+            accessibilityDescription: NSLocalizedString("Filter in This Folder", comment: "Accessibility label of the magnifier button")
         )
-        searchOptionsButton.toolTip = NSLocalizedString("Search options", comment: "Tooltip of the search options button")
+        searchOptionsButton.toolTip = NSLocalizedString("Filter the items in this folder by name. Click again to close the filter.", comment: "Tooltip of the magnifier button")
         searchOptionsButton.target = self
-        searchOptionsButton.action = #selector(showSearchOptions(_:))
+        searchOptionsButton.action = #selector(filterFromMenu(_:))
         searchOptionsButton.translatesAutoresizingMaskIntoConstraints = false
     }
 
@@ -504,7 +522,87 @@ public final class BrowserPaneViewController: NSViewController {
         caseButton.action = #selector(caseSensitiveChanged(_:))
         caseButton.isHidden = true
         caseButton.translatesAutoresizingMaskIntoConstraints = false
+
+        advancedSearchLink.toolTip = NSLocalizedString("Search this folder and its subfolders by name, extension or text in files", comment: "Tooltip")
+        advancedSearchLink.setAccessibilityLabel(NSLocalizedString("Advanced Search…", comment: "Search options menu item"))
+        advancedSearchLink.target = self
+        advancedSearchLink.action = #selector(advancedSearchFromMenu(_:))
+        advancedSearchLink.isHidden = true
+        advancedSearchLink.translatesAutoresizingMaskIntoConstraints = false
+        // The field gives way first; the link only turns into its symbol.
+        advancedSearchLink.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        advancedSearchLink.setContentHuggingPriority(.required, for: .horizontal)
+        searchField.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        styleAdvancedSearchLink(compact: false)
     }
+
+    /// The link shows its title in the link color, or only a symbol where
+    /// the pane is too narrow for the title and a usable field.
+    private func styleAdvancedSearchLink(compact: Bool) {
+        advancedLinkIsCompact = compact
+        let title = NSLocalizedString("Advanced Search…", comment: "Search options menu item")
+        if compact {
+            advancedSearchLink.attributedTitle = NSAttributedString(string: "")
+            advancedSearchLink.image = NSImage(systemSymbolName: "text.magnifyingglass", accessibilityDescription: title)
+            advancedSearchLink.imagePosition = .imageOnly
+        } else {
+            advancedSearchLink.image = nil
+            advancedSearchLink.imagePosition = .noImage
+            advancedSearchLink.attributedTitle = NSAttributedString(string: title, attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+                .foregroundColor: NSColor.linkColor
+            ])
+        }
+    }
+
+    /// The width the link needs with its title, measured once.
+    private lazy var advancedLinkFullWidth: CGFloat = {
+        let title = NSLocalizedString("Advanced Search…", comment: "Search options menu item")
+        return ceil((title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)]).width) + 8
+    }()
+
+    /// Below this, a search field is too short to read what was typed.
+    private static let minimumSearchFieldWidth: CGFloat = 120
+
+    /// Switches the link between title and symbol to fit the pane, so the
+    /// search bar never makes the pane wider.
+    private func fitAdvancedSearchLink(paneWidth: CGFloat? = nil) {
+        guard !advancedSearchLink.isHidden else { return }
+        // Margins, the gap to "Aa", "Aa" itself and the gap to the link.
+        let fixed: CGFloat = 8 + 4 + 26 + 6 + 8
+        let compact = (paneWidth ?? view.bounds.width) - fixed - advancedLinkFullWidth < Self.minimumSearchFieldWidth
+        if compact != advancedLinkIsCompact { styleAdvancedSearchLink(compact: compact) }
+    }
+
+    /// Advanced search needs a local folder; servers, archives and result
+    /// lists show the bar without the link.
+    private var offersAdvancedSearch: Bool {
+        !model.isSearchResults && !model.isRemote && !model.isArchive
+    }
+
+    private func updateAdvancedSearchLink() {
+        let shown = searchVisible && offersAdvancedSearch
+        advancedSearchLink.isHidden = !shown
+        caseTrailingToLink?.isActive = shown
+        caseTrailingToEdge?.isActive = !shown
+        if shown { fitAdvancedSearchLink() }
+    }
+
+    #if DEBUG
+    /// Test runs: clicks the magnifier in the path row.
+    public func testClickMagnifier() { searchOptionsButton.performClick(nil) }
+    /// Test runs: clicks "Advanced Search…" beside the search bar.
+    public func testClickAdvancedSearchLink() { advancedSearchLink.performClick(nil) }
+    /// Test runs: the search bar as one line; with `width`, the link is
+    /// fitted to a pane that wide first (and fitted back afterwards).
+    public func testSearchBarState(paneWidth: CGFloat? = nil) -> String {
+        if let paneWidth { fitAdvancedSearchLink(paneWidth: paneWidth) }
+        defer { if paneWidth != nil { fitAdvancedSearchLink() } }
+        let link = advancedSearchLink.isHidden ? "hidden" : advancedLinkIsCompact ? "symbol" : "title"
+        let focused = searchField.currentEditor() != nil
+        return "visible=\(searchVisible ? "yes" : "no") focused=\(focused ? "yes" : "no") link=\(link)"
+    }
+    #endif
 
     @objc private func caseSensitiveChanged(_ sender: NSButton) {
         let on = sender.state == .on
@@ -944,6 +1042,7 @@ public final class BrowserPaneViewController: NSViewController {
             remotePathLabel.toolTip = text
         }
         searchOptionsButton.isHidden = resultsMode || virtualLocation
+        updateAdvancedSearchLink()
         updateNavigation()
         if !resultsMode, !model.isRemote {
             pathControl.url = model.directory
@@ -1934,37 +2033,10 @@ public final class BrowserPaneViewController: NSViewController {
         }
     }
 
-    @objc private func showSearchOptions(_ sender: NSButton) {
-        let menu = NSMenu()
-
-        let filter = NSMenuItem(
-            title: NSLocalizedString("Filter in This Folder", comment: "Search options menu item"),
-            action: #selector(filterFromMenu(_:)),
-            keyEquivalent: ""
-        )
-        filter.target = self
-        menu.addItem(filter)
-        menu.addItem(.separator())
-
-        // One entry: subfolders, text in files and the rest are options in
-        // the window, which keeps them for next time.
-        let advanced = NSMenuItem(
-            title: NSLocalizedString("Advanced Search…", comment: "Search options menu item"),
-            action: #selector(advancedSearchFromMenu(_:)),
-            keyEquivalent: ""
-        )
-        advanced.toolTip = NSLocalizedString("Search this folder and its subfolders by name, extension or text in files", comment: "Tooltip")
-        advanced.target = self
-        menu.addItem(advanced)
-
-        menu.popUp(
-            positioning: nil,
-            at: NSPoint(x: 0, y: sender.bounds.height + 4),
-            in: sender
-        )
-    }
-
+    /// The magnifier: the filter bar opens with the cursor in it, or
+    /// closes when it is open, as ⌘F does.
     @objc private func filterFromMenu(_ sender: Any?) {
+        activate()
         beginSearch()
     }
 
@@ -1996,6 +2068,8 @@ public final class BrowserPaneViewController: NSViewController {
         model.searchCaseSensitive = caseSensitive
         caseButton.isHidden = false
         searchBarHeight?.constant = 24
+        updateAdvancedSearchLink()
+        searchOptionsButton.contentTintColor = .controlAccentColor
 
         // The field editor consumes Escape before it reaches the pane, so the
         // search bar gets its own local monitor while it is open.
@@ -2021,6 +2095,8 @@ public final class BrowserPaneViewController: NSViewController {
         searchBarHeight?.constant = 0
         searchField.isHidden = true
         caseButton.isHidden = true
+        updateAdvancedSearchLink()
+        searchOptionsButton.contentTintColor = nil
         model.searchQuery = ""
         view.window?.makeFirstResponder(tableView)
     }

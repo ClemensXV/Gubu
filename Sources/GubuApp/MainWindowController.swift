@@ -1677,6 +1677,11 @@ public final class MainWindowController: NSWindowController {
         presentAdvancedSearch(root: root, recursive: recursive, focusContent: focusContent)
     }
 
+    /// Whether the Advanced Search window is on screen.
+    var testAdvancedSearchShown: Bool { searchWindowController?.window?.isVisible == true }
+
+    func testCloseAdvancedSearch() { searchWindowController?.window?.close() }
+
     func testSelectTab(_ index: Int) {
         activeTabs.selectTab(index)
     }

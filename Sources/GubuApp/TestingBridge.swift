@@ -320,6 +320,22 @@ final class TestingBridge: NSObject {
             let verdict = shown != nil && shown == light(result.expected) ? "ok" : "wrong"
             ScriptedDialogAnswers.log("[renameColor] \(verdict) \(result.shown.map { String(describing: $0) } ?? "none") \(shown ?? [])")
 
+        case "searchBar":
+            // `click: magnifier` or `click: advanced` clicks that control of
+            // the active pane; `width` fits the link to a pane that wide;
+            // `closeAdvanced` closes the Advanced Search window. Answers with
+            // the bar's state and whether Advanced Search is open.
+            let pane = controller.activePane
+            switch payload.value("click") {
+            case "magnifier": pane.testClickMagnifier()
+            case "advanced": pane.testClickAdvancedSearchLink()
+            default: break
+            }
+            if payload.value("closeAdvanced") != nil { controller.testCloseAdvancedSearch() }
+            let width = payload.value("width").flatMap(Double.init).map { CGFloat($0) }
+            let advanced = controller.testAdvancedSearchShown ? "yes" : "no"
+            ScriptedDialogAnswers.log("[searchBar] \(pane.testSearchBarState(paneWidth: width)) advanced=\(advanced)")
+
         case "quit":
             NSApp.terminate(nil)
 
