@@ -144,6 +144,9 @@ Not planned yet; to be designed before any work starts.
   - S3 and Backblaze B2 as servers.
   - Cloud services without their desktop client: sign in to Dropbox,
     Google Drive, OneDrive or Box from Gubu itself (OAuth).
+  - Command palette: also list what the menus only fill in when they
+    open, that is saved servers, workspaces, recent folders, Open With
+    and tags.
 
 - Gubu button in the bottom-left corner: clicking the hippo icon opens a
   menu with the special features (Compare Files, Compare Folders, preview
