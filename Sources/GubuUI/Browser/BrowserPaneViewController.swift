@@ -762,6 +762,10 @@ public final class BrowserPaneViewController: NSViewController {
         menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("Cut", comment: "Context menu item"), action: #selector(cut(_:)), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Copy", comment: "Context menu item"), action: #selector(copy(_:)), keyEquivalent: "")
+        // As in Finder: with ⌥ held, Copy becomes Copy Path.
+        let copyPath = menu.addItem(withTitle: NSLocalizedString("Copy Path", comment: "Context menu item"), action: #selector(copyPathAction), keyEquivalent: "")
+        copyPath.isAlternate = true
+        copyPath.keyEquivalentModifierMask = [.option]
         menu.addItem(withTitle: NSLocalizedString("Paste", comment: "Context menu item"), action: #selector(paste(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("New Folder", comment: "Context menu item"), action: #selector(newFolderAction), keyEquivalent: "")
