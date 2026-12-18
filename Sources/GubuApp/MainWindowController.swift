@@ -279,6 +279,9 @@ public final class MainWindowController: NSWindowController {
         sidebarViewController.onUpdateWorkspace = { [weak self] workspace in
             self?.updateWorkspace(workspace)
         }
+        sidebarViewController.onSaveWorkspace = { [weak self] in
+            self?.saveTabsAsWorkspace(nil)
+        }
         sidebarViewController.onTagged = { [weak self] in
             self?.allPanes.forEach { $0.model.reload() }
         }

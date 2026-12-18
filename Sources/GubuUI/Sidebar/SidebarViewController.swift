@@ -42,6 +42,10 @@ public final class SidebarViewController: NSViewController {
     public var onOpenWorkspace: ((Workspace) -> Void)?
     /// Asked to save the current tabs into an existing workspace.
     public var onUpdateWorkspace: ((Workspace) -> Void)?
+    /// Asked to save the current tabs as a new workspace (the + row).
+    public var onSaveWorkspace: (() -> Void)?
+    /// The row under the workspaces that saves the open tabs as a new one.
+    private var addWorkspaceRowID: UUID?
     /// Workspaces section rows by favorite id.
     private var workspaceRows: [UUID: Workspace] = [:]
     private let workspaceStore = WorkspaceStore()
@@ -172,7 +176,7 @@ public final class SidebarViewController: NSViewController {
     private var isRestoringExpansion = false
     /// Every section the sidebar can show, in the user's order, with its
     /// title: also the hidden ones and those that are left out while empty
-    /// (Cloud Drives, Network, Workspaces), so the menu that chooses them
+    /// (Cloud Drives, Network), so the menu that chooses them
     /// always lists the same sections.
     private var sectionChoices: [(key: String, title: String)] = []
 
@@ -188,9 +192,7 @@ public final class SidebarViewController: NSViewController {
             sections.append(("network", network))
         }
         sections.append(("tags", tagsSection()))
-        if let workspaces = workspacesSection() {
-            sections.append(("workspaces", workspaces))
-        }
+        sections.append(("workspaces", workspacesSection()))
         let choices: [(key: String, title: String)] = stored.map { ("stored-\($0.id.uuidString)", $0.localizedName) } + [
             ("locations", NSLocalizedString("Locations", comment: "Sidebar section")),
             ("cloud", NSLocalizedString("Cloud Drives", comment: "Sidebar section")),
@@ -216,6 +218,12 @@ public final class SidebarViewController: NSViewController {
             }
             if favorite.kind == .smart, let children = favorite.children {
                 favorite.children = SidebarOrder.sorted(children, key: { self.itemKey($0, in: key) }, order: order.items(in: key))
+            }
+            // The + row stays last, whatever order the workspaces have.
+            if key == "workspaces" {
+                let add = Favorite(kind: .smart, name: NSLocalizedString("Save Tabs as Workspace…", comment: "Window menu item"), symbol: "plus")
+                addWorkspaceRowID = add.id
+                favorite.children = (favorite.children ?? []) + [add]
             }
             let node = FavoriteNode(favorite)
             node.key = key
@@ -456,11 +464,12 @@ public final class SidebarViewController: NSViewController {
         return Favorite(kind: .smart, name: NSLocalizedString("Tags", comment: "Sidebar section"), symbol: "tag", children: children)
     }
 
-    /// The user's saved tab sets; hidden until the first one is saved.
-    private func workspacesSection() -> Favorite? {
+    /// The saved workspaces. The section is there even without one, so its
+    /// + row (added after sorting) shows how to make the first.
+    private func workspacesSection() -> Favorite {
         workspaceRows = [:]
+        addWorkspaceRowID = nil
         let workspaces = workspaceStore.load()
-        guard !workspaces.isEmpty else { return nil }
         let children = workspaces.map { workspace -> Favorite in
             let favorite = Favorite(kind: .smart, name: workspace.name, symbol: "rectangle.split.2x1")
             workspaceRows[favorite.id] = workspace
@@ -557,7 +566,7 @@ extension SidebarViewController: NSMenuDelegate {
         menu.addItem(header)
         let shown = roots.map(\.key)
         let hidden = sectionState.hidden
-        let builtOnlyWithItems: Set<String> = ["cloud", "network", "workspaces"]
+        let builtOnlyWithItems: Set<String> = ["cloud", "network"]
         for choice in sectionChoices {
             let isShown = !hidden.contains(choice.key)
             let item = NSMenuItem(title: choice.title, action: nil, keyEquivalent: "")
@@ -731,7 +740,7 @@ extension SidebarViewController: NSMenuDelegate {
     }
 
     public func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
-        guard let node = item as? FavoriteNode, !isRecents(node) else { return nil }
+        guard let node = item as? FavoriteNode, !isRecents(node), node.favorite.id != addWorkspaceRowID else { return nil }
         let pasteboardItem = NSPasteboardItem()
         if roots.contains(where: { $0 === node }) {
             pasteboardItem.setString("section|" + node.key, forType: .gubuFavorite)
@@ -1044,6 +1053,10 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         if isRecents(node) {
             cell.toolTip = NSLocalizedString("The files you used last", comment: "Sidebar Recents tooltip")
         }
+        if node.favorite.id == addWorkspaceRowID {
+            cell.textField?.textColor = .secondaryLabelColor
+            cell.toolTip = NSLocalizedString("Save the tabs of both sides as a workspace, to open them again with one click", comment: "Sidebar tooltip of the row that saves a new workspace")
+        }
         if let workspace = workspaceRows[node.favorite.id] {
             cell.toolTip = String(format: NSLocalizedString("Open the tabs of “%@”: %@", comment: "Sidebar workspace tooltip; name, then the folders"), workspace.name, workspace.summary)
         }
@@ -1080,6 +1093,11 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         if let workspace = workspaceRows[node.favorite.id] {
             onOpenWorkspace?(workspace)
             outlineView.deselectAll(nil)
+            return
+        }
+        if node.favorite.id == addWorkspaceRowID {
+            outlineView.deselectAll(nil)
+            onSaveWorkspace?()
             return
         }
         if isRecents(node) {

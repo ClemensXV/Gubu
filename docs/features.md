@@ -33,9 +33,10 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   path bar take drops the same way. A side that loses its last tab opens a fresh one in your home folder.
   Tabs come back after a relaunch; a folder that is gone opens its nearest
   existing parent.
-- **Workspaces**: save the tabs of both sides under a name (Window › Save
-  Tabs as Workspace…) and open them again with one click in the sidebar or
-  from Window › Workspaces. Right-click one to save the current tabs into
+- **Workspaces**: save the tabs of both sides under a name (the + row
+  under Workspaces in the sidebar, or Window › Save Tabs as Workspace…)
+  and open them again with one click in the sidebar or from Window ›
+  Workspaces. Right-click one to save the current tabs into
   it, rename or delete it.
 - Folder history: hold or right-click Back or Forward for the folders in
   that direction, and Go › Recent Folders lists the last 20 folders you
@@ -86,8 +87,8 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
 - A click on a section's title (or the arrow beside it under the mouse)
   collapses or expands the section; Gubu remembers it for the next launch.
 - Right-click a section's title (or empty space in the sidebar) to choose
-  which sections are shown; Cloud Drives, Network and Workspaces still
-  appear only while they have items. The last section shown stays.
+  which sections are shown; Cloud Drives and Network still appear only
+  while they have items. The last section shown stays.
 - Drop files on a folder in the sidebar (a favorite, a disk, a cloud
   drive) to move or copy them there by Finder's rules: they move on the
   same disk and are copied to another one, ⌥ copies, ⌘ moves. Dropped on
