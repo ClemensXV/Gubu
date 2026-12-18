@@ -128,6 +128,11 @@ both are welcome as [GitHub issues](https://github.com/ClemensXV/Gubu/issues/new
 a form for bug reports asks for the few things needed to find the cause, and
 one for feature requests asks what you would like to do.
 
+## Privacy
+
+Gubu sends nothing anywhere: no telemetry, no analytics, no update check,
+no account. It only connects to the servers you add yourself.
+
 ## Use at your own risk
 
 Gubu moves, copies, syncs and deletes files. It is careful (staging names,
