@@ -304,6 +304,58 @@ func runInterfaceTests(_ driver: AppDriver) {
         return driver.waitForLine(after: mark) { $0.hasPrefix("[previewTabButton]") } == "[previewTabButton] button"
     }, "a click on Open in Window inside the Preview tab reaches the button (\(tabHit ?? "no answer"))")
 
+    // Quick Look in the preview area, for documents Gubu has no view of its own for.
+    let documents = root.appendingPathComponent("documents", isDirectory: true)
+    write(documents.appendingPathComponent("Note.rtf"), #"{\rtf1\ansi Hello {\b Gubu}}"#)
+    write(documents.appendingPathComponent("plain.txt"), "plain text")
+    try? Data((0..<4096).map { _ in UInt8.random(in: 0...255) }).write(to: documents.appendingPathComponent("noise.bin"))
+    let textutil = Process()
+    textutil.executableURL = URL(fileURLWithPath: "/usr/bin/textutil")
+    textutil.arguments = ["-convert", "docx", documents.appendingPathComponent("Note.rtf").path,
+                          "-output", documents.appendingPathComponent("Letter.docx").path]
+    try? textutil.run()
+    textutil.waitUntilExit()
+    check(driver.navigate(to: documents) != nil, "a folder of documents opens")
+    func previewState(_ file: String) -> String? {
+        var last: String?
+        _ = waitUntil {
+            let mark = driver.mark
+            driver.send("previewState")
+            last = driver.waitForLine(after: mark) { $0.hasPrefix("[previewState]") }
+            return last?.contains("file=\(file) ") == true
+        }
+        return last
+    }
+    func previewShows(_ file: String, quickLook: Bool) -> String? {
+        select(file)
+        _ = expect("\(file) is selected") { $0.active.selected == [file] }
+        var last: String?
+        let shown = waitUntil(timeout: 5) {
+            last = previewState(file)
+            return last?.contains("quickLook=\(quickLook)") == true
+        }
+        return shown ? last : "not shown: \(last ?? "no answer")"
+    }
+    let plainState = previewShows("plain.txt", quickLook: false)
+    check(plainState?.contains("quickLook=false") == true, "a text file keeps the text view (\(plainState ?? "no answer"))")
+    let listFocused = plainState?.contains("focusInList=true") == true
+    for file in ["Note.rtf", "Letter.docx"] {
+        let state = previewShows(file, quickLook: true)
+        check(state?.contains("quickLook=true") == true, "\(file) shows in Quick Look in the preview area (\(state ?? "no answer"))")
+        if listFocused {
+            check(state?.contains("focusInList=true") == true, "and the keyboard stays in the list (\(state ?? "no answer"))")
+        }
+    }
+    // Random bytes: Quick Look has nothing of its own, the message stays.
+    select("noise.bin")
+    _ = expect("noise.bin is selected") { $0.active.selected == ["noise.bin"] }
+    Thread.sleep(forTimeInterval: 0.8)
+    let noise = previewState("noise.bin")
+    check(noise?.contains("quickLook=false") == true, "a file Quick Look knows nothing about keeps the message (\(noise ?? "no answer"))")
+    let backToText = previewShows("plain.txt", quickLook: false)
+    check(backToText?.contains("quickLook=false") == true, "and the next text file takes the preview back from Quick Look (\(backToText ?? "no answer"))")
+    check(driver.navigate(to: many) != nil, "back to the folder with many files")
+
     // The middle mouse button drags the list and the icons around.
     func middleDrag(_ distance: Int) -> String? {
         let before = driver.mark

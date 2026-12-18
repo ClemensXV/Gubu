@@ -208,6 +208,13 @@ into the pane's current folder. A folder can't be dropped into itself.
 - Code with syntax colors in about 190 languages, picked from the file name
   or chosen from a menu, as in a code editor.
 - Archives show their contents as a tree with sizes, dates and totals.
+- Everything else Quick Look can show appears through Quick Look, right in
+  the preview area: Word, Excel and PowerPoint files, Pages, Numbers and
+  Keynote, OpenDocument, RTF, fonts, e-books and web archives, with their
+  kind and size below. Gubu's own views come first; Quick Look takes only
+  what they don't show, and only for files on this Mac (files on servers
+  keep their usual preview). A file Quick Look knows nothing about keeps the
+  "not text" message. The keyboard stays in the file list.
 - View as Text (⌥⌘Y) opens the same viewer in its own window. Settings
   choose whether the viewer opens in the preview area or in a window.
 

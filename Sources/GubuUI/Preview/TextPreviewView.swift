@@ -37,6 +37,10 @@ public final class TextPreviewView: NSView {
     private let tableScroll = NSScrollView()
     private let tableView = NSTableView()
     private let tableSource = CSVTableSource()
+    /// Quick Look, for documents none of the views above shows.
+    private let quickLookHost = QuickLookPreviewHost()
+    /// Quick Look shows the file; for the tests.
+    public var showsQuickLook: Bool { quickLookHost.isShowing }
     /// What the second mode shows for the loaded text: Markdown, colored
     /// JSON/XML, or a table. Nil for plain text.
     private enum Formatted {
@@ -489,7 +493,7 @@ public final class TextPreviewView: NSView {
         playerView.showsFullScreenToggleButton = true
         playerView.isHidden = true
         playerZoom.isHidden = true
-        for extra in [pdfView, tableScroll, playerZoom] as [NSView] {
+        for extra in [pdfView, tableScroll, playerZoom, quickLookHost] as [NSView] {
             extra.translatesAutoresizingMaskIntoConstraints = false
             addSubview(extra)
             constraints += [
@@ -533,7 +537,16 @@ public final class TextPreviewView: NSView {
     private func load() {
         guard let url else { return }
         hideImage()
-        if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .contentTypeKey])
+        let isLocal = PreviewRouting.isLocal(url)
+        let facts = PreviewRouting.Facts(
+            isDirectory: values?.isDirectory == true,
+            isLocal: isLocal,
+            isMedia: values?.isDirectory != true && Self.isMedia(url),
+            contentType: values?.contentType
+        )
+        let renderer = PreviewRouting.renderer(for: url, facts)
+        if renderer == .folder {
             showsContent = false
             loadFolder(url)
             return
@@ -541,30 +554,18 @@ public final class TextPreviewView: NSView {
         showsContent = true
         // Text files, SVG included, can be opened in the editor from here.
         editButton.isHidden = true
-        if url.pathExtension.lowercased() == "svg" {
+        switch renderer {
+        case .folder, .text: break
+        case .svg:
             editButton.isHidden = false
             loadSVG(url)
             return
-        }
-        if Self.isMedia(url) {
-            loadMedia(url)
-            return
-        }
-        if ImagePreview.isImage(url) {
-            loadImage(url)
-            return
-        }
-        if ModelPreview.isModel(url) {
-            loadModel(url)
-            return
-        }
-        if ArchiveFormat.detect(url) != nil {
-            loadArchive(url)
-            return
-        }
-        if url.pathExtension.lowercased() == "pdf" {
-            loadPDF(url)
-            return
+        case .media: loadMedia(url); return
+        case .image: loadImage(url); return
+        case .model: loadModel(url); return
+        case .archive: loadArchive(url); return
+        case .pdf: loadPDF(url); return
+        case .quickLook: showQuickLook(url); return
         }
         // Reading the file can take a moment on a network share or in
         // iCloud: do it off the main thread so the selection shows at once.
@@ -574,6 +575,14 @@ public final class TextPreviewView: NSView {
                 Result { try TextPreview.load(url) }
             }.value
             guard let self, self.url == url, self.comparison == nil else { return }
+            // Not text, but perhaps a document Quick Look knows.
+            if case .success(.binary) = result, PreviewRouting.quickLookForBinary(isLocal: isLocal),
+               await QuickLookPreviewHost.hasOwnPreview(url) {
+                guard self.url == url, self.comparison == nil else { return }
+                self.showQuickLook(url)
+                return
+            }
+            guard self.url == url, self.comparison == nil else { return }
             self.showText(result, url: url)
             self.restorePendingScroll()
             self.pendingScroll = nil
@@ -608,6 +617,30 @@ public final class TextPreviewView: NSView {
         } catch {
             showMessage(error.localizedDescription, bytes: nil)
         }
+    }
+
+    // MARK: - Quick Look
+
+    private func showQuickLook(_ url: URL) {
+        hideImage()
+        showsContent = true
+        loadedFile = nil
+        editButton.isHidden = true
+        modeControl.isHidden = true
+        wrapButton.isHidden = true
+        plainScroll.isHidden = true
+        richScroll.isHidden = true
+        quickLookHost.show(url)
+        // Kind and size, as for the other previews (a package, such as an
+        // RTFD, has no size of its own: only its kind shows).
+        let values = try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey, .fileSizeKey])
+        var parts: [String] = []
+        if let kind = values?.localizedTypeDescription { parts.append(kind) }
+        if let bytes = values?.fileSize {
+            parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
+        }
+        statusLabel.stringValue = parts.joined(separator: " · ")
+        needsLayout = true
     }
 
     // MARK: - Archives
@@ -668,6 +701,7 @@ public final class TextPreviewView: NSView {
         imageView.image = nil
         modelView.isHidden = true
         modelView.scene = nil
+        quickLookHost.clear()
     }
 
     // MARK: - Treemap

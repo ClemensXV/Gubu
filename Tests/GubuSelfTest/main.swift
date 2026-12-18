@@ -1,6 +1,7 @@
 import CoreGraphics
 import ModelIO
 import Foundation
+import UniformTypeIdentifiers
 import GubuCore
 
 // A dependency-free test runner. XCTest and swift-testing both require a full
@@ -2040,6 +2041,44 @@ do {
     check(CSVTable(text: "a\tb\n1\t2\n").delimiter == "\t", "tab separated text is detected")
     check(CSVTable(text: "a|b|c\n1|2|3\n").delimiter == "|", "pipe separated text is detected")
     check(CSVTable.isTable(URL(fileURLWithPath: "/x/Data.CSV")), "CSV files are recognized")
+}
+
+
+// MARK: - Quick Look in the preview
+do {
+    func pick(_ name: String, local: Bool = true, directory: Bool = false, media: Bool = false) -> PreviewRenderer {
+        PreviewRouting.renderer(for: URL(fileURLWithPath: "/x/" + name), .init(isDirectory: directory, isLocal: local, isMedia: media))
+    }
+    // Documents Gubu has no renderer for go to Quick Look.
+    for name in ["Brief.docx", "Alt.doc", "Zahlen.xlsx", "Alt.xls", "Folien.pptx", "Alt.ppt",
+                 "Text.pages", "Tabelle.numbers", "Vortrag.key", "Offen.odt", "Offen.ods",
+                 "Schrift.ttf", "Schrift.otf", "Schrift.woff2", "Notiz.rtf", "Buch.epub", "Seite.webarchive"] {
+        check(pick(name) == .quickLook, "\(name) is shown by Quick Look (got \(pick(name)))")
+    }
+    // Gubu's own renderers come first.
+    check(pick("a.txt") == .text, "plain text stays with the text view")
+    check(pick("data.csv") == .text, "CSV stays a table, not a spreadsheet for Quick Look")
+    check(pick("data.json") == .text && pick("README.md") == .text && pick("index.html") == .text, "JSON, Markdown and HTML stay text")
+    check(pick("main.swift") == .text, "code stays text with syntax colors")
+    check(pick("photo.jpg") == .image && pick("photo.heic") == .image, "pictures stay with the image view")
+    check(pick("logo.svg") == .svg, "SVG stays with its own view")
+    check(pick("doc.pdf") == .pdf, "PDFs stay with the PDF view")
+    check(pick("film.mov", media: true) == .media, "media stays with the player")
+    check(pick("part.stl") == .model, "3D models stay with the model view")
+    check(pick("stuff.zip") == .archive && pick("stuff.tar.gz") == .archive, "archives stay a contents list")
+    check(pick("Folder", directory: true) == .folder, "a folder gets the treemap")
+    check(pick("Gubu.app", directory: true) == .folder, "an app bundle gets the treemap, not Quick Look")
+    check(pick("Notes.rtfd", directory: true) == .quickLook, "an RTFD package is a document for Quick Look")
+    check(pick("unknown.bin") == .text, "unknown files are first read as text")
+    // Files on servers keep today's preview.
+    check(pick("Brief.docx", local: false) == .text, "a Word file on a server is not given to Quick Look")
+    check(pick("Notes.rtfd", local: false, directory: true) == .folder, "an RTFD on a server stays a folder")
+    check(pick("photo.jpg", local: false) == .image, "a picture on a server still shows as one")
+    check(PreviewRouting.quickLookForBinary(isLocal: true), "a local file that is not text may still go to Quick Look")
+    check(!PreviewRouting.quickLookForBinary(isLocal: false), "a remote file that is not text keeps the message")
+    check(PreviewRouting.prefersQuickLook(URL(fileURLWithPath: "/x/noext"), contentType: .rtf), "the file's own type counts when the name has no extension")
+    check(PreviewRouting.isLocal(FileManager.default.temporaryDirectory), "the temporary folder is local")
+    check(!PreviewRouting.isLocal(URL(string: "sftp://host/file.docx")!), "an SFTP address is not local")
 }
 
 
