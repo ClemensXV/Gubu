@@ -10,7 +10,10 @@ final class TreemapView: NSView {
         let rect: CGRect
         let node: SizeTree
         let depth: Int
-        let hue: CGFloat
+        /// Files only: what the colour says.
+        let kind: TreemapKind?
+        /// A folder with its name strip on top.
+        let hasHeader: Bool
     }
 
     /// The scanned folder, and the one zoomed into.
@@ -20,6 +23,14 @@ final class TreemapView: NSView {
     private var tiles: [Tile] = []
     private var laidOutSize: CGSize = .zero
     private var hovered: Tile?
+    /// The kinds shown, largest share first; nil stands for the merged
+    /// "smaller items" entries.
+    private var legend: [(kind: TreemapKind?, bytes: Int64)] = []
+    /// The drawn map (tiles, cushions, labels, legend), redrawn only when
+    /// the layout, the appearance or the screen changes. Hover and click
+    /// outlines go on top of it.
+    private var rendered: NSImage?
+    private static var kindCache: [String: TreemapKind] = [:]
 
     /// The item under the mouse (nil when it leaves).
     var onHover: ((SizeTree?) -> Void)?
@@ -126,96 +137,261 @@ final class TreemapView: NSView {
     private func relayout() {
         laidOutSize = bounds.size
         tiles = []
+        legend = []
+        rendered = nil
         hovered = nil
         clicked = nil
         pendingClick?.cancel()
         pendingClick = nil
-        if let current { add(current.children, in: bounds.insetBy(dx: 1, dy: 1), depth: 0, hue: nil) }
+        if let current {
+            let placed = TreemapGeometry.layout(current.children, in: mapRect, maxDepth: 5)
+            var bytes: [Int: Int64] = [:]
+            tiles = placed.map { item in
+                let kind = item.node.isDirectory || item.node.isMerged ? nil : Self.kind(of: item.node)
+                if !item.node.isDirectory {
+                    bytes[kind?.rawValue ?? -1, default: 0] += item.node.size
+                }
+                return Tile(rect: item.rect, node: item.node, depth: item.depth, kind: kind, hasHeader: item.hasHeader)
+            }
+            legend = bytes.sorted { $0.value > $1.value }
+                .map { (kind: TreemapKind(rawValue: $0.key), bytes: $0.value) }
+        }
         needsDisplay = true
     }
 
-    private func add(_ nodes: [SizeTree], in rect: CGRect, depth: Int, hue: CGFloat?) {
-        guard rect.width >= 3, rect.height >= 3 else { return }
-        let rects = TreemapLayout.rects(for: nodes.map { Double($0.size) }, in: rect)
-        for (index, (node, frame)) in zip(nodes, rects).enumerated() {
-            guard frame.width >= 1, frame.height >= 1 else { continue }
-            // Each top-level entry gets its own hue; everything inside shares it.
-            // Each top-level entry gets its own hue; inside, siblings drift a
-            // little from their folder's hue so neighbours stay apart.
-            let tileHue = hue.map { ($0 + CGFloat(index % 6) * 0.035).truncatingRemainder(dividingBy: 1) }
-                ?? (CGFloat(index) * 0.618_034).truncatingRemainder(dividingBy: 1)
-            tiles.append(Tile(rect: frame, node: node, depth: depth, hue: tileHue))
-            if node.isDirectory, !node.children.isEmpty, depth < 5 {
-                let header: CGFloat = frame.height >= 34 && frame.width >= 40 ? 15 : 0
-                let inner = CGRect(x: frame.minX + 2, y: frame.minY + header + 1,
-                                   width: frame.width - 4, height: frame.height - header - 3)
-                add(node.children, in: inner, depth: depth + 1, hue: tileHue)
-            }
-        }
+    /// The legend's strip at the bottom, when the map is tall enough to spare it.
+    private var footerHeight: CGFloat { bounds.height >= 140 && bounds.width >= 120 ? 18 : 0 }
+
+    private var mapRect: CGRect {
+        CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: max(bounds.height - footerHeight, 0))
+    }
+
+    private static func kind(of node: SizeTree) -> TreemapKind {
+        let ext = (node.name as NSString).pathExtension.lowercased()
+        if let known = kindCache[ext] { return known }
+        let kind = TreemapKind.of(extension: ext)
+        kindCache[ext] = kind
+        return kind
     }
 
     // MARK: Drawing
 
-    private func color(for tile: Tile) -> NSColor {
-        if tile.node.isMerged { return NSColor(white: 0.55, alpha: 1) }
-        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let base: CGFloat = dark ? 0.62 : 0.88
-        let brightness = max(base - CGFloat(tile.depth) * 0.07, 0.25)
-        let saturation: CGFloat = tile.node.isDirectory ? 0.40 : 0.55
-        return NSColor(hue: tile.hue, saturation: saturation, brightness: brightness, alpha: 1)
+    private var isDark: Bool {
+        effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    private func fill(for tile: Tile, dark: Bool) -> TreemapRGB {
+        if tile.node.isMerged { return TreemapPalette.mergedColor(dark: dark) }
+        if let kind = tile.kind { return TreemapPalette.color(for: kind, dark: dark) }
+        return TreemapPalette.folderColor(depth: tile.depth, dark: dark)
+    }
+
+    private func path(for tile: Tile, inset: CGFloat = 0) -> NSBezierPath {
+        let rect = tile.rect.insetBy(dx: inset, dy: inset)
+        let radius = max(TreemapGeometry.cornerRadius(for: tile.rect, folder: tile.node.isDirectory) - inset, 0)
+        return radius > 0 ? NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius) : NSBezierPath(rect: rect)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        rendered = nil
+        needsDisplay = true
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        rendered = nil
+        needsDisplay = true
+    }
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        // Cushions are left out while resizing; draw them again.
+        rendered = nil
+        needsDisplay = true
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.textBackgroundColor.setFill()
-        bounds.fill()
-        let border = NSColor.black.withAlphaComponent(0.35)
-        for tile in tiles where tile.rect.intersects(dirtyRect) {
-            color(for: tile).setFill()
-            tile.rect.fill()
-            border.setStroke()
-            let outline = NSBezierPath(rect: tile.rect.insetBy(dx: 0.25, dy: 0.25))
-            outline.lineWidth = 0.5
-            outline.stroke()
-            drawLabel(for: tile)
-        }
+        if rendered == nil { rendered = renderMap() }
+        rendered?.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         if let clicked, let tile = tiles.last(where: { $0.node === clicked }) {
             NSColor.gubuAccent.setStroke()
-            let path = NSBezierPath(rect: tile.rect.insetBy(dx: 1.5, dy: 1.5))
-            path.lineWidth = 3
-            path.stroke()
+            let outline = path(for: tile, inset: 1.5)
+            outline.lineWidth = 3
+            outline.stroke()
         }
         if let hovered {
+            NSColor.white.withAlphaComponent(0.14).setFill()
+            path(for: hovered).fill()
             NSColor.white.setStroke()
-            let path = NSBezierPath(rect: hovered.rect.insetBy(dx: 1, dy: 1))
-            path.lineWidth = 2
-            path.stroke()
+            let outline = path(for: hovered, inset: 1)
+            outline.lineWidth = 2
+            outline.stroke()
         }
     }
 
-    private func drawLabel(for tile: Tile) {
+    /// Draws everything that does not follow the mouse into one image.
+    private func renderMap() -> NSImage? {
+        guard bounds.width >= 1, bounds.height >= 1 else { return nil }
+        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        let width = Int((bounds.width * scale).rounded(.up)), height = Int((bounds.height * scale).rounded(.up))
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        // Top-left origin, in points, like the view.
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: scale, y: -scale)
+        context.translateBy(x: -bounds.minX, y: -bounds.minY)
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let dark = isDark
+            let cushions = !inLiveResize
+            for tile in tiles {
+                drawTile(tile, in: context, dark: dark, cushion: cushions)
+            }
+            drawLegend(dark: dark)
+        }
+        NSGraphicsContext.current = previous
+        guard let image = context.makeImage() else { return nil }
+        return NSImage(cgImage: image, size: bounds.size)
+    }
+
+    /// A soft light from the top left and a darker rim: each file looks
+    /// like a little cushion (as in SequoiaView and GrandPerspective).
+    private static let cushion: CGGradient? = CGGradient(
+        colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+        colorComponents: [1, 1, 1, TreemapPalette.highlight,
+                          1, 1, 1, 0,
+                          0, 0, 0, TreemapPalette.shadow * 0.35,
+                          0, 0, 0, TreemapPalette.shadow],
+        locations: [0, 0.45, 0.75, 1], count: 4)
+    /// Folders: a gentle light from above, so their frames read as raised.
+    private static let folderShade: CGGradient? = CGGradient(
+        colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+        colorComponents: [1, 1, 1, 0.10, 1, 1, 1, 0, 0, 0, 0, 0.10],
+        locations: [0, 0.5, 1], count: 3)
+
+    private func drawTile(_ tile: Tile, in context: CGContext, dark: Bool, cushion: Bool) {
         let rect = tile.rect
-        guard rect.width >= 40 else { return }
-        let folderWithStrip = tile.node.isDirectory && !tile.node.children.isEmpty
-        if folderWithStrip {
-            guard rect.height >= 34 else { return }
-            draw("\(tile.node.name)  \(Self.size(tile.node.size))",
-                 in: CGRect(x: rect.minX + 4, y: rect.minY + 1, width: rect.width - 8, height: 14), bold: true)
-        } else if rect.height >= 16 {
-            draw(tile.node.name, in: CGRect(x: rect.minX + 4, y: rect.minY + 2, width: rect.width - 8, height: 14), bold: false)
+        let base = fill(for: tile, dark: dark)
+        let shape = path(for: tile)
+        NSColor(srgbRed: base.red, green: base.green, blue: base.blue, alpha: 1).setFill()
+        shape.fill()
+        if cushion, rect.width >= 5, rect.height >= 5 {
+            context.saveGState()
+            shape.addClip()
+            if tile.node.isDirectory {
+                if let gradient = Self.folderShade {
+                    context.drawLinearGradient(gradient, start: CGPoint(x: rect.minX, y: rect.minY),
+                                               end: CGPoint(x: rect.minX, y: rect.maxY), options: [])
+                }
+            } else if let gradient = Self.cushion {
+                // In the tile's own unit square, so the light is an ellipse that fits it.
+                context.translateBy(x: rect.minX, y: rect.minY)
+                context.scaleBy(x: rect.width, y: rect.height)
+                context.drawRadialGradient(gradient, startCenter: CGPoint(x: 0.36, y: 0.3), startRadius: 0,
+                                           endCenter: CGPoint(x: 0.5, y: 0.5), endRadius: 0.75,
+                                           options: [.drawsAfterEndLocation])
+            }
+            context.restoreGState()
+        }
+        if tile.node.isDirectory, rect.width >= 4, rect.height >= 4 {
+            NSColor.black.withAlphaComponent(dark ? 0.45 : 0.16).setStroke()
+            let outline = path(for: tile, inset: 0.25)
+            outline.lineWidth = 0.5
+            outline.stroke()
+        }
+        drawLabel(for: tile, on: base)
+    }
+
+    private func drawLabel(for tile: Tile, on background: TreemapRGB) {
+        let rect = tile.rect
+        let label = TreemapPalette.label(on: background)
+        let color = NSColor(srgbRed: label.red, green: label.green, blue: label.blue, alpha: 1)
+        if tile.node.isDirectory, !tile.node.children.isEmpty {
+            guard tile.hasHeader else { return }
+            drawLine(name: tile.node.name, size: Self.size(tile.node.size),
+                     in: CGRect(x: rect.minX + 5, y: rect.minY + 1, width: rect.width - 10, height: 13),
+                     color: color, weight: .semibold)
+        } else if rect.width >= 36, rect.height >= 16 {
+            let line = CGRect(x: rect.minX + 4, y: rect.minY + 2, width: rect.width - 8, height: 13)
             if rect.height >= 30 {
-                draw(Self.size(tile.node.size), in: CGRect(x: rect.minX + 4, y: rect.minY + 15, width: rect.width - 8, height: 14), bold: false)
+                guard let name = fitted(tile.node.name, weight: .medium, in: line.width) else { return }
+                draw(name, in: line, color: color, weight: .medium)
+                let size = Self.size(tile.node.size)
+                if width(of: size, weight: .regular) <= line.width {
+                    draw(size, in: line.offsetBy(dx: 0, dy: 13), color: color.withAlphaComponent(0.8), weight: .regular)
+                }
+            } else {
+                // One line only: name and size side by side, as far as they fit.
+                drawLine(name: tile.node.name, size: Self.size(tile.node.size), in: line, color: color, weight: .medium)
             }
         }
     }
 
-    private func draw(_ text: String, in rect: CGRect, bold: Bool) {
+    private func width(of text: String, weight: NSFont.Weight) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: Self.font(weight)]).width)
+    }
+
+    /// The name as it fits, shortened cleanly, or nil for no label at all.
+    private func fitted(_ name: String, weight: NSFont.Weight, in available: CGFloat) -> String? {
+        TreemapGeometry.shortened(name, fitting: available) { self.width(of: $0, weight: weight) }
+    }
+
+    /// A name with its size on the right. The size is never cut: it goes
+    /// when there is no room for both names and size.
+    private func drawLine(name: String, size: String, in rect: CGRect, color: NSColor, weight: NSFont.Weight) {
+        let sizeWidth = width(of: size, weight: .regular)
+        let room = rect.width - sizeWidth - 6
+        if let shown = fitted(name, weight: weight, in: room) {
+            draw(shown, in: CGRect(x: rect.minX, y: rect.minY, width: room, height: rect.height), color: color, weight: weight)
+            draw(size, in: CGRect(x: rect.maxX - sizeWidth, y: rect.minY, width: sizeWidth, height: rect.height),
+                 color: color.withAlphaComponent(0.8), weight: .regular)
+        } else if let shown = fitted(name, weight: weight, in: rect.width) {
+            draw(shown, in: rect, color: color, weight: weight)
+        }
+    }
+
+    private static func font(_ weight: NSFont.Weight) -> NSFont {
+        .systemFont(ofSize: 10, weight: weight)
+    }
+
+    /// Draws text already shortened to fit `rect`.
+    private func draw(_ text: String, in rect: CGRect, color: NSColor, weight: NSFont.Weight) {
+        guard rect.width >= 8 else { return }
         let style = NSMutableParagraphStyle()
-        style.lineBreakMode = .byTruncatingMiddle
+        style.lineBreakMode = .byClipping
         (text as NSString).draw(in: rect, withAttributes: [
-            .font: NSFont.systemFont(ofSize: 10, weight: bold ? .semibold : .regular),
-            .foregroundColor: NSColor.black.withAlphaComponent(0.85),
+            .font: Self.font(weight),
+            .foregroundColor: color.withAlphaComponent(color.alphaComponent * 0.9),
             .paragraphStyle: style
         ])
+    }
+
+    /// The kinds in the map, largest first, as far as they fit.
+    private func drawLegend(dark: Bool) {
+        let height = footerHeight
+        guard height > 0, !legend.isEmpty else { return }
+        let font = NSFont.systemFont(ofSize: 10)
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
+        var x = bounds.minX + 2
+        let y = bounds.maxY - height
+        for entry in legend {
+            let name = entry.kind?.displayName ?? NSLocalizedString("Smaller items", comment: "Treemap legend: merged small entries")
+            let base = entry.kind.map { TreemapPalette.color(for: $0, dark: dark) } ?? TreemapPalette.mergedColor(dark: dark)
+            let textWidth = (name as NSString).size(withAttributes: attributes).width
+            guard x + 13 + textWidth <= bounds.maxX - 2 else { break }
+            let swatch = CGRect(x: x, y: y + (height - 9) / 2 + 1, width: 9, height: 9)
+            NSColor(srgbRed: base.red, green: base.green, blue: base.blue, alpha: 1).setFill()
+            NSBezierPath(roundedRect: swatch, xRadius: 2, yRadius: 2).fill()
+            NSColor.black.withAlphaComponent(dark ? 0.4 : 0.15).setStroke()
+            let ring = NSBezierPath(roundedRect: swatch.insetBy(dx: 0.25, dy: 0.25), xRadius: 2, yRadius: 2)
+            ring.lineWidth = 0.5
+            ring.stroke()
+            (name as NSString).draw(at: CGPoint(x: x + 13, y: y + (height - font.boundingRectForFont.height) / 2 + 1), withAttributes: attributes)
+            x += 13 + textWidth + 12
+        }
     }
 
     static func size(_ bytes: Int64) -> String {
