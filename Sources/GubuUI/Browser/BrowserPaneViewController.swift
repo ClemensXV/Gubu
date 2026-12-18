@@ -287,7 +287,20 @@ public final class BrowserPaneViewController: NSViewController {
     public override func viewDidAppear() {
         super.viewDidAppear()
         view.window?.makeFirstResponder(tableView)
+        listPanner.update()
+        iconPanner.update()
     }
+
+    public override func viewDidDisappear() {
+        super.viewDidDisappear()
+        listPanner.stop()
+        iconPanner.stop()
+    }
+
+    /// Dragging with the middle mouse button moves the list and the icons
+    /// around, as it moves a zoomed preview.
+    private lazy var listPanner = MiddleDragPanner(view: scrollView) { [weak self] in self?.scrollView }
+    private lazy var iconPanner = MiddleDragPanner(view: iconScrollView) { [weak self] in self?.iconScrollView }
 
     deinit {
         if let monitor = searchKeyMonitor {
@@ -1316,6 +1329,29 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     #if DEBUG
+    /// Test runs: drags with the middle mouse button over the shown list or
+    /// icons, `distance` points up the screen, through the event queue as a
+    /// real drag goes. `done` gets how far the content scrolled.
+    public func testMiddleDrag(by distance: CGFloat, done: @escaping (CGFloat) -> Void) {
+        let scroll = model.settings.mode == .icon ? iconScrollView : scrollView
+        guard let window = view.window else { return done(0) }
+        let start = scroll.convert(NSPoint(x: scroll.bounds.midX, y: scroll.bounds.midY), to: nil)
+        let before = scroll.contentView.bounds.origin.y
+        let steps: [(NSEvent.EventType, CGFloat)] = [(.otherMouseDown, 0), (.otherMouseDragged, distance / 2), (.otherMouseDragged, distance), (.otherMouseUp, distance)]
+        for (type, offset) in steps {
+            guard let event = NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: start.x, y: start.y + offset), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ), let middle = event.cgEvent else { continue }
+            middle.setIntegerValueField(.mouseEventButtonNumber, value: 2)
+            if let posted = NSEvent(cgEvent: middle) { NSApp.postEvent(posted, atStart: false) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            done(scroll.contentView.bounds.origin.y - before)
+        }
+    }
+
     /// Test runs: the tile size the icon view lays out, and whether the
     /// first selected tile is in view.
     public var testIconLayout: (tile: NSSize, selectionVisible: Bool) {

@@ -292,7 +292,17 @@ func runInterfaceTests(_ driver: AppDriver) {
         driver.send("iconSize", values)
         return driver.waitForLine(after: before) { $0.hasPrefix("[iconSize]") }
     }
+    // The middle mouse button drags the list and the icons around.
+    func middleDrag(_ distance: Int) -> String? {
+        let before = driver.mark
+        driver.send("middleDrag", ["by": "\(distance)"])
+        return driver.waitForLine(after: before) { $0.hasPrefix("[middleDrag]") }
+    }
+    let listDrag = middleDrag(120)
+    check(listDrag == "[middleDrag] 120", "dragging up with the middle mouse button moves the list up by as much (\(listDrag ?? "no answer"))")
     _ = iconSize(["mode": "icon", "size": "60"])
+    let iconDrag = middleDrag(90)
+    check(iconDrag == "[middleDrag] 90", "and the icons (\(iconDrag ?? "no answer"))")
     // A tile far down, scrolled into view; zooming must keep it there.
     select("icon60.txt")
     _ = expect("a tile far down is selected") { $0.active.selected == ["icon60.txt"] }

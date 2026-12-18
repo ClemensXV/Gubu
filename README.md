@@ -48,6 +48,8 @@ was called Hippo before.
 
 ### Browsing
 
+- Dragging with the middle mouse button moves the file list and the icons
+  around, as it moves a zoomed preview.
 - Select with the mouse as in Finder: drag from an empty spot (beside a
   name, or below the last file) to draw a selection frame; with ⌘ it toggles
   the files it touches, with ⇧ it adds them. Dragging a name or icon still

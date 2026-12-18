@@ -93,7 +93,7 @@ final class CSVTableSource: NSObject, NSTableViewDataSource, NSTableViewDelegate
 }
 
 /// Drag with the middle mouse button (pressing the wheel) to move a zoomed
-/// preview around, as with a hand tool.
+/// preview, the file list or the icons around, as with a hand tool.
 @MainActor
 final class MiddleDragPanner {
     private weak var view: NSView?
@@ -104,6 +104,14 @@ final class MiddleDragPanner {
     init(view: NSView, scrollView: @escaping () -> NSScrollView?) {
         self.view = view
         self.scrollView = scrollView
+    }
+
+    /// Stops listening, for a view that is gone for now.
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if last != nil { NSCursor.pop() }
+        last = nil
     }
 
     /// Call from viewDidMoveToWindow.
@@ -122,7 +130,7 @@ final class MiddleDragPanner {
     private func handle(_ event: NSEvent) -> Bool {
         switch event.type {
         case .otherMouseDown:
-            guard let view, !view.isHiddenOrHasHiddenAncestor,
+            guard let view, view.window === event.window, !view.isHiddenOrHasHiddenAncestor,
                   view.bounds.contains(view.convert(event.locationInWindow, from: nil)),
                   scrollView() != nil else { return false }
             last = event.locationInWindow
