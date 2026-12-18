@@ -5,7 +5,7 @@ All shots are built from the made-up files of `Scripts/make-demo-folder.py`
 
 | File | What it shows |
 |---|---|
-| `hero-light`, `hero-dark` | Top of the README (GitHub picks one by the reader's mode): `Aurora` with Git letters and a terminal under it, `Photos` as thumbnails. |
+| `overview-light`, `overview-dark` | Top of the README (GitHub picks one by the reader's mode): `Aurora` with Git letters and a terminal under it, `Photos` as thumbnails. |
 | `preview-light` | `Data/sales-2026.csv` as a table, `3D/Ring.stl` in 3D. |
 | `compare-light` | `Compare/settings-old.yaml` against `settings-new.yaml`. |
 | `code-dark` | `Aurora/Sources/Aurora` with M and A letters, `Station.swift` with syntax colors, `Archives/Aurora-1.0.zip` as a tree. |
@@ -20,7 +20,7 @@ both.
   its own settings: Cloud Drives and Tags hidden in the sidebar, four saved
   servers with `example` addresses, and two small disk images mounted as
   “Projects SSD” and “Photo Archive”. Personal volumes ejected first.
-  Two saved workspaces, “Aurora” and “Photo Sorting”; the hero shots open
+  Two saved workspaces, “Aurora” and “Photo Sorting”; the overview shots open
   “Aurora” from the sidebar, so the tabs before it show as the unsaved
   entry. Network is moved to the end of the sidebar.
 - The terminal runs a demo shell (`SHELL` set for the copy, a `ZDOTDIR`

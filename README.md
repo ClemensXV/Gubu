@@ -13,8 +13,8 @@ The name comes from *ngubu*, the hippo in Lingala, spoken in Kinshasa. Gubu
 was called Hippo before.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.png">
-  <img src="docs/screenshots/hero-light.png" alt="Gubu with two panes: a project folder with Git status and a terminal under it on the left, photos as thumbnails with a large preview on the right">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
+  <img src="docs/screenshots/overview-light.png" alt="Gubu with two panes: a project folder with Git status and a terminal under it on the left, photos as thumbnails with a large preview on the right">
 </picture>
 
 ## Why Gubu
