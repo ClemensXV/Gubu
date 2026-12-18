@@ -79,8 +79,9 @@ extension MainWindowController {
         styleShareWithAIItem(item)
     }
 
-    /// Off: a plain sparkles button. On: pressed in, in the accent colour,
-    /// with “AI” beside the symbol, so it shows at a glance.
+    /// Off: a plain sparkles button among the others. On: a lit button of
+    /// its own with “AI” in the accent colour beside the symbol, so it shows
+    /// at a glance.
     private func styleShareWithAIItem(_ item: NSToolbarItem) {
         guard let button = item.view as? NSButton else { return }
         let on = isSharingWithAI
@@ -88,8 +89,8 @@ extension MainWindowController {
         button.state = on ? .on : .off
         let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: item.label)
         if on {
-            let configuration = NSImage.SymbolConfiguration(paletteColors: [.gubuAccent])
-            button.image = symbol?.withSymbolConfiguration(configuration)
+            button.image = symbol
+            button.contentTintColor = .gubuAccent
             button.attributedTitle = NSAttributedString(
                 string: NSLocalizedString("AI", comment: "Toolbar button title while sharing with AI is on"),
                 attributes: [.foregroundColor: NSColor.gubuAccent, .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)]
@@ -97,6 +98,7 @@ extension MainWindowController {
             button.imagePosition = .imageLeading
         } else {
             button.image = symbol
+            button.contentTintColor = nil
             button.title = ""
             button.imagePosition = .imageOnly
         }
@@ -233,6 +235,13 @@ extension MainWindowController {
 
     // MARK: Steering
 
+    /// The path with every link resolved, as realpath(3) gives it.
+    private static func realPath(_ path: String) -> String {
+        guard let resolved = realpath(path, nil) else { return path }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
     /// The visible tab of a side if it shows a folder of this Mac; a new tab
     /// at `folder` otherwise (results, servers and archives cannot show one).
     private func aiLocalPane(_ side: Int, opening folder: URL) -> BrowserPaneViewController {
@@ -307,12 +316,11 @@ extension MainWindowController {
                 side = other
             }
         }
-        let parent = URL(fileURLWithPath: parentPath, isDirectory: true)
+        // The listing names items by the folder's real path (/private/tmp,
+        // not /tmp), so the selection does too.
+        let parent = URL(fileURLWithPath: Self.realPath(parentPath), isDirectory: true)
         let target = aiLocalPane(side, opening: parent)
-        // Selections match the listing's own URLs, which start with the
-        // folder exactly as the pane names it.
-        let base = target.model.directory.standardizedFileURL == parent.standardizedFileURL ? target.model.directory : parent
-        let selection = urls.map { base.appendingPathComponent($0.lastPathComponent, isDirectory: $0.hasDirectoryPath) }
+        let selection = urls.map { parent.appendingPathComponent($0.lastPathComponent, isDirectory: $0.hasDirectoryPath) }
         target.reveal(selection)
         if preview { aiTabs(side).showPreviewTab() }
 

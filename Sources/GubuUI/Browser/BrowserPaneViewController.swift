@@ -1330,8 +1330,9 @@ public final class BrowserPaneViewController: NSViewController {
         rememberedSelections[parent] = selection
         if parent.standardizedFileURL == model.directory.standardizedFileURL {
             applySelection(selection, scroll: true)
-            // applySelection is quiet; the preview should follow.
-            onSelectionChanged?()
+            // applySelection is quiet; the status line and the preview
+            // should follow.
+            updateStatus()
         } else {
             model.navigate(to: parent)
         }
