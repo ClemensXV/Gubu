@@ -2554,6 +2554,13 @@ await runItemOperationBuildingBlockTests()
 await runItemOperationTests()
 await runRemoteTransferTests()
 runDropRuleTests()
+await runTransferEdgeTests()
+
+// The grid over real volumes mounts disk images and takes a minute; it runs
+// when asked for (Scripts/volume-test.sh).
+if CommandLine.arguments.contains("--volumes") {
+    await runCrossVolumeTests()
+}
 
 // MARK: - Summary
 

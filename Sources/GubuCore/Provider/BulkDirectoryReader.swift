@@ -114,7 +114,7 @@ enum BulkDirectoryReader {
                 record += length
             }
         }
-        return Listing(entries: result, resolvedPath: String(cString: resolved), device: info.st_dev)
+        return Listing(entries: result, resolvedPath: resolved.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }, device: info.st_dev)
     }
 
     /// Reads one record. Attributes are packed in the order of their bits,

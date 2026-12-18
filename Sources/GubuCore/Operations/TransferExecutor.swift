@@ -78,7 +78,9 @@ public struct TransferExecutor: Sendable {
     // MARK: - One entry
 
     private func perform(_ entry: PlannedTransfer, kind: TransferKind, session: Session) throws {
-        guard FileManager.default.fileExists(atPath: entry.source.path) else {
+        // The item itself, not what a link points to: a link to nowhere is
+        // still there to be copied or moved.
+        guard Self.itemExists(entry.source) else {
             throw TransferError.sourceMissing(entry.source)
         }
 
@@ -240,6 +242,14 @@ public struct TransferExecutor: Sendable {
     private func copyTree(_ source: URL, _ destination: URL, session: Session) throws {
         if session.isCancelled() { throw TransferError.cancelled }
 
+        // The copy is written into a fresh place, so a name that is taken
+        // there belongs to a sibling: "Report.txt" beside "report.txt" on a
+        // volume that tells the two apart, copied to one that does not.
+        // Writing on would put one file over the other without a word.
+        if Self.itemExists(destination) {
+            throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: destination.path])
+        }
+
         let manager = FileManager.default
         let keys: Set<URLResourceKey> = [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey]
         let values = try source.resourceValues(forKeys: keys)
@@ -311,6 +321,13 @@ public struct TransferExecutor: Sendable {
     }
 
     // MARK: - Helpers
+
+    /// Whether there is an item at `url`; a link counts as itself, wherever
+    /// it points.
+    static func itemExists(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0
+    }
 
     /// Files (not folders) inside a folder, at any depth.
     static func fileCount(in folder: URL) -> Int {
