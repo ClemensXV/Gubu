@@ -33,10 +33,12 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   path bar take drops the same way. A side that loses its last tab opens a fresh one in your home folder.
   Tabs come back after a relaunch; a folder that is gone opens its nearest
   existing parent.
-- **Workspaces**: save the tabs of both sides under a name (the + row
+- **Workspaces**: save the tabs of both sides under a name (New Workspace…
   under Workspaces in the sidebar, or Window › Save Tabs as Workspace…)
   and open them again with one click in the sidebar or from Window ›
-  Workspaces. Right-click one to save the current tabs into
+  Workspaces. The tabs open before stay at the end of the section, unsaved
+  and in gray: a click brings them back, the save button next to them
+  keeps them under a name. They are gone when Gubu quits. Right-click one to save the current tabs into
   it, rename or delete it.
 - Folder history: hold or right-click Back or Forward for the folders in
   that direction, and Go › Recent Folders lists the last 20 folders you

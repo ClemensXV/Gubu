@@ -282,6 +282,9 @@ public final class MainWindowController: NSWindowController {
         sidebarViewController.onSaveWorkspace = { [weak self] in
             self?.saveTabsAsWorkspace(nil)
         }
+        sidebarViewController.onSaveUnsavedWorkspace = { [weak self] workspace in
+            self?.askToSave(workspace)
+        }
         sidebarViewController.onTagged = { [weak self] in
             self?.allPanes.forEach { $0.model.reload() }
         }
@@ -2013,8 +2016,20 @@ public final class MainWindowController: NSWindowController {
         )
     }
 
-    /// Replaces the tabs on both sides with the workspace's tabs.
+    /// Replaces the tabs on both sides with the workspace's tabs. The tabs
+    /// open before are kept as the one unsaved entry under Workspaces (until
+    /// saved or Gubu quits), unless a saved workspace holds them already.
     public func openWorkspace(_ workspace: Workspace) {
+        var previous = currentWorkspace(named: "")
+        previous.name = previous.suggestedName
+        let saved = workspaceStore.load()
+        if previous.hasSameTabs(as: workspace) {
+            // Nothing would change; keep the entry as it is.
+        } else if saved.contains(where: { $0.hasSameTabs(as: previous) }) {
+            sidebarViewController.unsavedWorkspace = nil
+        } else {
+            sidebarViewController.unsavedWorkspace = previous
+        }
         leftTabs.replaceTabs(with: workspace.leftTabs, activeTab: workspace.leftActiveTab)
         rightTabs.replaceTabs(with: workspace.rightTabs, activeTab: workspace.rightActiveTab)
         activatePane(workspace.activePane == 1 ? 1 : 0)
@@ -2022,14 +2037,22 @@ public final class MainWindowController: NSWindowController {
     }
 
     @objc func saveTabsAsWorkspace(_ sender: Any?) {
+        askToSave(currentWorkspace(named: ""), placeholder: activePane.model.displayName)
+    }
+
+    /// Asks for a name and saves the workspace under it. The unsaved entry
+    /// in the sidebar comes with its suggested name filled in, and goes
+    /// once it is saved.
+    private func askToSave(_ workspace: Workspace, placeholder: String? = nil) {
         guard let window else { return }
+        let isUnsaved = sidebarViewController.unsavedWorkspace == workspace
         let alert = NSAlert()
         alert.messageText = NSLocalizedString("Save Tabs as Workspace", comment: "Save workspace alert title")
         alert.informativeText = NSLocalizedString("The tabs on both sides are saved under this name. Pick the workspace in the sidebar or in Window › Workspaces to open them again. Using an existing name replaces its tabs.", comment: "Save workspace alert message")
         alert.addButton(withTitle: NSLocalizedString("Save", comment: "Alert button"))
         alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-        let field = NSTextField(string: "")
-        field.placeholderString = activePane.model.displayName
+        let field = NSTextField(string: isUnsaved ? workspace.name : "")
+        field.placeholderString = placeholder ?? workspace.suggestedName
         field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
@@ -2037,7 +2060,11 @@ public final class MainWindowController: NSWindowController {
             guard let self, response == .alertFirstButtonReturn else { return }
             var name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if name.isEmpty { name = field.placeholderString ?? "Workspace" }
-            self.workspaceStore.add(self.currentWorkspace(named: name))
+            var saved = workspace
+            saved.id = UUID()
+            saved.name = name
+            self.workspaceStore.add(saved)
+            if isUnsaved { self.sidebarViewController.unsavedWorkspace = nil }
         }
     }
 

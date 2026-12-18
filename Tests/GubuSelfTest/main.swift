@@ -2339,6 +2339,16 @@ do {
     store.delete(first.id)
     check(store.load().map(\.name) == ["Photos"], "deleting removes only that workspace")
 
+    let unsaved = Workspace(name: "", leftTabs: [PaneState(path: "/Users/x/Aurora"), PaneState(path: "/tmp")], rightTabs: [PaneState(path: "/Users/x/Photos")], leftActiveTab: 0)
+    check(unsaved.suggestedName == "Aurora + Photos", "unsaved tabs are named after the folders of the active tabs")
+    check(Workspace(name: "", leftTabs: [PaneState(path: "/a/Same")], rightTabs: [PaneState(path: "/b/Same")]).suggestedName == "Same", "the same folder name is not repeated")
+    check(Workspace(name: "", leftTabs: [PaneState(path: "/")], rightTabs: [PaneState(path: "/tmp")]).suggestedName == "/ + tmp", "the root folder keeps its slash")
+    var renamed = unsaved
+    renamed.name = "Other"
+    renamed.leftActiveTab = 1
+    check(unsaved.hasSameTabs(as: renamed), "the same folders in the same tabs count as the same tabs")
+    check(!unsaved.hasSameTabs(as: Workspace(name: "", leftTabs: [PaneState(path: "/tmp")], rightTabs: [PaneState(path: "/Users/x/Photos")])), "other folders are other tabs")
+
     let deep = dir.appendingPathComponent("a/b").path
     check(FolderFallback.existingFolder(for: deep) == (deep as NSString).standardizingPath, "an existing folder stays")
     check(FolderFallback.existingFolder(for: deep + "/gone/too") == (deep as NSString).standardizingPath, "a missing folder falls back to its nearest parent")

@@ -1003,3 +1003,7 @@
 "“%1$@” could not be set to always open with %2$@." = "„%1$@“ konnte nicht so eingestellt werden, dass es immer mit %2$@ geöffnet wird.";
 
 "Save the tabs of both sides as a workspace, to open them again with one click" = "Die Tabs beider Seiten als Arbeitsbereich sichern, um sie mit einem Klick wieder zu öffnen";
+"Save as Workspace" = "Als Arbeitsbereich sichern";
+"Save these tabs as a workspace" = "Diese Tabs als Arbeitsbereich sichern";
+"Not saved: the tabs open before the last workspace (%@). Click to open them again; the save button keeps them." = "Nicht gesichert: die Tabs vor dem letzten Arbeitsbereich (%@). Klicken öffnet sie wieder, der Sichern-Knopf behält sie.";
+"New Workspace…" = "Neuer Arbeitsbereich …";

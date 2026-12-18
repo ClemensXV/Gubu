@@ -44,6 +44,14 @@ public final class SidebarViewController: NSViewController {
     public var onUpdateWorkspace: ((Workspace) -> Void)?
     /// Asked to save the current tabs as a new workspace (the + row).
     public var onSaveWorkspace: (() -> Void)?
+    /// Asked to save the unsaved tab set under a name.
+    public var onSaveUnsavedWorkspace: ((Workspace) -> Void)?
+    /// The tabs that were open before the last workspace was opened, shown
+    /// at the end of Workspaces until they are saved or Gubu quits.
+    public var unsavedWorkspace: Workspace? {
+        didSet { if unsavedWorkspace != oldValue { reloadFavorites() } }
+    }
+    private var unsavedWorkspaceRowID: UUID?
     /// The row under the workspaces that saves the open tabs as a new one.
     private var addWorkspaceRowID: UUID?
     /// Workspaces section rows by favorite id.
@@ -221,7 +229,12 @@ public final class SidebarViewController: NSViewController {
             }
             // The + row stays last, whatever order the workspaces have.
             if key == "workspaces" {
-                let add = Favorite(kind: .smart, name: NSLocalizedString("Save Tabs as Workspace…", comment: "Window menu item"), symbol: "plus")
+                if let unsaved = unsavedWorkspace {
+                    let row = Favorite(kind: .smart, name: unsaved.name, symbol: "clock.arrow.circlepath")
+                    unsavedWorkspaceRowID = row.id
+                    favorite.children = (favorite.children ?? []) + [row]
+                }
+                let add = Favorite(kind: .smart, name: NSLocalizedString("New Workspace…", comment: "Sidebar row under Workspaces that saves the open tabs as a new one"), symbol: "plus")
                 addWorkspaceRowID = add.id
                 favorite.children = (favorite.children ?? []) + [add]
             }
@@ -469,6 +482,7 @@ public final class SidebarViewController: NSViewController {
     private func workspacesSection() -> Favorite {
         workspaceRows = [:]
         addWorkspaceRowID = nil
+        unsavedWorkspaceRowID = nil
         let workspaces = workspaceStore.load()
         let children = workspaces.map { workspace -> Favorite in
             let favorite = Favorite(kind: .smart, name: workspace.name, symbol: "rectangle.split.2x1")
@@ -680,6 +694,11 @@ extension SidebarViewController: NSMenuDelegate {
         onEject?(url)
     }
 
+    @objc fileprivate func saveUnsavedPressed(_ sender: NSButton) {
+        guard let unsaved = unsavedWorkspace else { return }
+        onSaveUnsavedWorkspace?(unsaved)
+    }
+
     @objc fileprivate func ejectButtonPressed(_ sender: NSButton) {
         guard let path = sender.identifier?.rawValue else { return }
         if path.hasPrefix("bookmark:") {
@@ -740,7 +759,8 @@ extension SidebarViewController: NSMenuDelegate {
     }
 
     public func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
-        guard let node = item as? FavoriteNode, !isRecents(node), node.favorite.id != addWorkspaceRowID else { return nil }
+        guard let node = item as? FavoriteNode, !isRecents(node),
+              node.favorite.id != addWorkspaceRowID, node.favorite.id != unsavedWorkspaceRowID else { return nil }
         let pasteboardItem = NSPasteboardItem()
         if roots.contains(where: { $0 === node }) {
             pasteboardItem.setString("section|" + node.key, forType: .gubuFavorite)
@@ -974,7 +994,8 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         let connected = isConnected(node)
         let ejectable = !node.isSection && !node.isGroup && (node.url.map(Self.isEjectable) == true || connected)
         let isHeader = node.isSection
-        let identifier = NSUserInterfaceItemIdentifier(isHeader ? "group" : (ejectable ? "volume" : "row"))
+        let isUnsaved = node.favorite.id == unsavedWorkspaceRowID
+        let identifier = NSUserInterfaceItemIdentifier(isHeader ? "group" : (ejectable ? "volume" : (isUnsaved ? "unsaved" : "row")))
         let cell: NSTableCellView
         if let existing = outlineView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
             cell = existing
@@ -1016,6 +1037,25 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
                 ])
                 trailing = eject.leadingAnchor
             }
+            if isUnsaved {
+                let save = NSButton(
+                    image: NSImage(systemSymbolName: "square.and.arrow.down", accessibilityDescription: NSLocalizedString("Save as Workspace", comment: "Sidebar button that saves the unsaved tab set"))!,
+                    target: self, action: #selector(saveUnsavedPressed(_:))
+                )
+                save.isBordered = false
+                save.imagePosition = .imageOnly
+                save.contentTintColor = .secondaryLabelColor
+                save.symbolConfiguration = .init(pointSize: 11, weight: .regular)
+                save.translatesAutoresizingMaskIntoConstraints = false
+                save.toolTip = NSLocalizedString("Save these tabs as a workspace", comment: "Sidebar save button tooltip")
+                cell.addSubview(save)
+                NSLayoutConstraint.activate([
+                    save.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+                    save.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                    save.widthAnchor.constraint(equalToConstant: 18)
+                ])
+                trailing = save.leadingAnchor
+            }
 
             NSLayoutConstraint.activate([
                 imageView.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
@@ -1052,6 +1092,10 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         }
         if isRecents(node) {
             cell.toolTip = NSLocalizedString("The files you used last", comment: "Sidebar Recents tooltip")
+        }
+        if isUnsaved, let unsaved = unsavedWorkspace {
+            cell.textField?.textColor = .secondaryLabelColor
+            cell.toolTip = String(format: NSLocalizedString("Not saved: the tabs open before the last workspace (%@). Click to open them again; the save button keeps them.", comment: "Sidebar tooltip of the unsaved tab set; the folders"), unsaved.summary)
         }
         if node.favorite.id == addWorkspaceRowID {
             cell.textField?.textColor = .secondaryLabelColor
@@ -1098,6 +1142,11 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         if node.favorite.id == addWorkspaceRowID {
             outlineView.deselectAll(nil)
             onSaveWorkspace?()
+            return
+        }
+        if node.favorite.id == unsavedWorkspaceRowID, let unsaved = unsavedWorkspace {
+            outlineView.deselectAll(nil)
+            onOpenWorkspace?(unsaved)
             return
         }
         if isRecents(node) {

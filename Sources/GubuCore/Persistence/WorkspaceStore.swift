@@ -35,6 +35,28 @@ public struct Workspace: Codable, Equatable, Identifiable, Sendable {
         }
         return names(leftTabs) + "  |  " + names(rightTabs)
     }
+
+    /// Whether both hold the same folders in the same tabs, whatever their
+    /// names, histories and view settings.
+    public func hasSameTabs(as other: Workspace) -> Bool {
+        leftTabs.map(\.path) == other.leftTabs.map(\.path)
+            && rightTabs.map(\.path) == other.rightTabs.map(\.path)
+    }
+
+    /// A name made of the folders in the active tab of each side, such as
+    /// "Aurora + Photos", for tabs that have no name yet.
+    public var suggestedName: String {
+        func folder(_ tabs: [PaneState], _ active: Int) -> String? {
+            guard !tabs.isEmpty else { return nil }
+            let path = tabs[min(max(active, 0), tabs.count - 1)].path
+            let name = (path as NSString).lastPathComponent
+            return name.isEmpty || name == "/" ? path : name
+        }
+        let names = [folder(leftTabs, leftActiveTab), folder(rightTabs, rightActiveTab)].compactMap { $0 }
+        var unique: [String] = []
+        for name in names where !unique.contains(name) { unique.append(name) }
+        return unique.joined(separator: " + ")
+    }
 }
 
 extension AppPaths {
