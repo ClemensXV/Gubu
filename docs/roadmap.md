@@ -122,6 +122,10 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 
 Decided on 2026-12-18; not started.
 
+- [ ] Compare Files: send changes across, line by line. Each changed
+      block gets an arrow to copy it from left to right or from right to
+      left, as in a merge tool, with undo and a save for each side.
+      Next up.
 - [x] Sidebar: drop files on a folder in the sidebar to move or copy them
       there, with Finder's rules (⌥ copies, ⌘ moves, move on one disk,
       copy across disks). Today the sidebar only takes folders, as new
