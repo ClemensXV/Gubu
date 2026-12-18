@@ -112,8 +112,35 @@ final class SafetyNetController {
             if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
             return
         }
+        guard UserDefaults.standard.bool(forKey: Self.warningAcceptedKey) else {
+            confirmFirstUse(model, in: window)
+            return
+        }
+        switchOn(model)
+    }
+
+    private static let warningAcceptedKey = "Gubu.safetyNetWarningAccepted"
+
+    private func switchOn(_ model: BrowserModel) {
         protectedFolders[ObjectIdentifier(model)] = model.directory.standardizedFileURL
         model.isSafetyNetOn = true
+    }
+
+    /// The first time Safety Net is switched on, it says what Undo does and
+    /// that the feature is experimental; it switches on only when confirmed.
+    private func confirmFirstUse(_ model: BrowserModel, in window: NSWindow?) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = NSLocalizedString("Safety Net is experimental", comment: "First-use alert title")
+        alert.informativeText = NSLocalizedString("Safety Net is a first idea, still being tested.\n\nUndo puts the whole folder back to the moment you pressed Return. Anything changed there in the meantime from somewhere else (Gubu itself, another terminal, Finder or another app) is lost with it.", comment: "First-use alert text")
+        alert.addButton(withTitle: NSLocalizedString("Switch On", comment: "First-use alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Button"))
+        let handle: (NSApplication.ModalResponse) -> Void = { [weak self, weak model] response in
+            guard response == .alertFirstButtonReturn, let self, let model else { return }
+            UserDefaults.standard.set(true, forKey: Self.warningAcceptedKey)
+            self.switchOn(model)
+        }
+        if let window { alert.beginSheetModal(for: window, completionHandler: handle) } else { handle(alert.runModal()) }
     }
 
     static func isLocal(_ model: BrowserModel) -> Bool {

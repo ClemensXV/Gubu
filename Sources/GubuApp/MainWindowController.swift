@@ -1921,7 +1921,9 @@ public final class MainWindowController: NSWindowController {
     func testSafetyNet(_ action: String, text: String) -> [String: Any] {
         let terminal = activeTabs.terminals.last
         switch action {
-        case "on": if !activePane.model.isSafetyNetOn { safetyNet.toggle(activePane.model, in: nil) }
+        case "on":
+            UserDefaults.standard.set(true, forKey: "Gubu.safetyNetWarningAccepted")
+            if !activePane.model.isSafetyNetOn { safetyNet.toggle(activePane.model, in: nil) }
         case "off": if activePane.model.isSafetyNetOn { safetyNet.toggle(activePane.model, in: nil) }
         case "terminal": activeTabs.addTerminal()
         case "type": terminal?.testRun(text)

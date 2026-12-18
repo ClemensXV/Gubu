@@ -1066,3 +1066,8 @@
 "The AI connection could not start: %@" = "Die KI-Verbindung konnte nicht starten: %@";
 "off" = "aus";
 "on" = "ein";
+
+/* Safety Net, first-use warning */
+"Safety Net is experimental" = "Safety Net ist experimentell";
+"Safety Net is a first idea, still being tested.\n\nUndo puts the whole folder back to the moment you pressed Return. Anything changed there in the meantime from somewhere else (Gubu itself, another terminal, Finder or another app) is lost with it." = "Safety Net ist eine erste Idee und wird noch getestet.\n\nWiderrufen setzt den ganzen Ordner auf den Moment zurück, in dem du Return gedrückt hast. Was dort in der Zwischenzeit anderswo geändert wurde (in Gubu selbst, in einem anderen Terminal, im Finder oder in einer anderen App), geht dabei mit verloren.";
+"Switch On" = "Einschalten";
