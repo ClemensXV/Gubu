@@ -250,8 +250,11 @@ extension MainWindowController: NSMenuItemValidation {
             return !activePane.model.isSearchResults && activePane.model.canGoForward
         case #selector(goUp(_:)), #selector(goHome(_:)):
             return !activePane.model.isSearchResults
-        case #selector(quickLook(_:)), #selector(showInfo(_:)):
+        case #selector(quickLook(_:)):
             return !activePane.selectedItems.isEmpty
+        case #selector(showInfo(_:)):
+            // With nothing selected, Get Info is about the folder shown.
+            return !activePane.selectionOrFolderURLs.isEmpty
         default:
             return true
         }

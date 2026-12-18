@@ -366,6 +366,11 @@ final class TestingBridge: NSObject {
             }
             ScriptedDialogAnswers.log("[openWithKeys] \(destination.rawValue)")
 
+        case "infoTargets":
+            // What Get Info and Copy Path would act on in the active pane.
+            let names = controller.activePane.selectionOrFolderURLs.map(\.lastPathComponent).joined(separator: ",")
+            ScriptedDialogAnswers.log("[infoTargets] \(names)")
+
         case "openKeyRule":
             // Sets where `key` (command, option or both) opens a folder, as
             // the pop-up in the settings does; `to` is a destination's name.

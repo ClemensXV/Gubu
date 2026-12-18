@@ -17,6 +17,32 @@ public enum OpenWithMenu {
         application.deletingPathExtension().lastPathComponent
     }
 
+    /// The submenu that makes its application the one the file always
+    /// opens with, told apart by this identifier where the menu is filled.
+    public static let alwaysIdentifier = NSUserInterfaceItemIdentifier("alwaysOpenWith")
+
+    /// Makes `application` the one this file opens with from now on (this
+    /// file only, as Finder's Always Open With), then opens it. Says so if
+    /// macOS refuses.
+    public static func alwaysOpen(_ url: URL, with application: URL) {
+        NSWorkspace.shared.setDefaultApplication(at: application, toOpenFileAt: url) { error in
+            DispatchQueue.main.async {
+                if let error {
+                    let alert = NSAlert()
+                    alert.alertStyle = .warning
+                    alert.messageText = String(
+                        format: NSLocalizedString("“%1$@” could not be set to always open with %2$@.", comment: "Alert title; file name, application name"),
+                        url.lastPathComponent, displayName(for: application)
+                    )
+                    alert.informativeText = error.localizedDescription
+                    alert.runModal()
+                    return
+                }
+                open(url, with: application)
+            }
+        }
+    }
+
     /// Opens one file (or folder) with an explicit application.
     public static func open(_ url: URL, with application: URL) {
         let configuration = NSWorkspace.OpenConfiguration()

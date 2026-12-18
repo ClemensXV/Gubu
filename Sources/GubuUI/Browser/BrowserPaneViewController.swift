@@ -903,6 +903,17 @@ public final class BrowserPaneViewController: NSViewController {
         openWithMenu.delegate = self
         openWithItem.submenu = openWithMenu
         menu.addItem(openWithItem)
+        // As in Finder: with ⌥ held, Open With becomes Always Open With,
+        // which also makes the application the file's own from now on.
+        let alwaysTitle = NSLocalizedString("Always Open With", comment: "Context menu submenu, shown in place of Open With while ⌥ is held")
+        let alwaysItem = NSMenuItem(title: alwaysTitle, action: nil, keyEquivalent: "")
+        let alwaysMenu = NSMenu(title: alwaysTitle)
+        alwaysMenu.identifier = OpenWithMenu.alwaysIdentifier
+        alwaysMenu.delegate = self
+        alwaysItem.submenu = alwaysMenu
+        alwaysItem.isAlternate = true
+        alwaysItem.keyEquivalentModifierMask = [.option]
+        menu.addItem(alwaysItem)
         menu.addItem(withTitle: NSLocalizedString("Edit", comment: "Context menu item: open in external editor"), action: #selector(editSelectionAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Open in Other Pane", comment: "Context menu item"), action: #selector(openInOtherPane), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Open in New Tab in Other Pane", comment: "Context menu item"), action: #selector(openInNewTabInOtherPane), keyEquivalent: "")
@@ -918,6 +929,9 @@ public final class BrowserPaneViewController: NSViewController {
         let copyPath = menu.addItem(withTitle: NSLocalizedString("Copy Path", comment: "Context menu item"), action: #selector(copyPathAction), keyEquivalent: "")
         copyPath.isAlternate = true
         copyPath.keyEquivalentModifierMask = [.option]
+        // macOS gives Copy its symbol by itself; the item that stands in
+        // for it gets the same one, so the row does not lose its symbol.
+        copyPath.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
         menu.addItem(withTitle: NSLocalizedString("Paste", comment: "Context menu item"), action: #selector(paste(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("New Folder", comment: "Context menu item"), action: #selector(newFolderAction), keyEquivalent: "")
@@ -2439,17 +2453,27 @@ public final class BrowserPaneViewController: NSViewController {
         editSelection()
     }
 
+    /// What Copy Path and Get Info act on: the selection, or with nothing
+    /// selected the folder shown, as in Finder (a right-click on empty
+    /// space). Results lists, servers and archives are not a folder on disk.
+    public var selectionOrFolderURLs: [URL] {
+        let urls = selectedItems.map(\.url)
+        if !urls.isEmpty { return urls }
+        guard model.directory.isFileURL, !model.isRemote, !model.isArchive, !model.isSearchResults else { return [] }
+        return [model.directory]
+    }
+
     @objc func copyPathAction() {
-        let items = selectedItems
-        guard !items.isEmpty else { return }
-        let text = items.map { $0.url.path }.joined(separator: "\n")
+        let urls = selectionOrFolderURLs
+        guard !urls.isEmpty else { return }
+        let text = urls.map(\.path).joined(separator: "\n")
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
     }
 
     @objc func getInfoAction() {
-        let urls = selectedItems.map(\.url)
+        let urls = selectionOrFolderURLs
         guard !urls.isEmpty else { return }
         NotificationCenter.default.post(
             name: .gubuGetInfo,
@@ -2465,7 +2489,22 @@ public final class BrowserPaneViewController: NSViewController {
         OpenWithMenu.open(url, with: application)
     }
 
+    @objc func alwaysOpenWithApplication(_ sender: Any?) {
+        guard !model.isRemote, !model.isArchive else { NSSound.beep(); return }
+        guard let application = (sender as? NSMenuItem)?.representedObject as? URL,
+              let url = focusedItem?.url else { return }
+        OpenWithMenu.alwaysOpen(url, with: application)
+    }
+
+    @objc func chooseAlwaysOpenWithApplication(_ sender: Any?) {
+        chooseOpenWithApplication(always: true)
+    }
+
     @objc func chooseOpenWithApplication(_ sender: Any?) {
+        chooseOpenWithApplication(always: false)
+    }
+
+    private func chooseOpenWithApplication(always: Bool) {
         guard !model.isRemote, !model.isArchive else { NSSound.beep(); return }
         guard let url = focusedItem?.url else { return }
         let panel = NSOpenPanel()
@@ -2480,7 +2519,11 @@ public final class BrowserPaneViewController: NSViewController {
         panel.canChooseDirectories = false
         panel.begin { response in
             guard response == .OK, let application = panel.url else { return }
-            OpenWithMenu.open(url, with: application)
+            if always {
+                OpenWithMenu.alwaysOpen(url, with: application)
+            } else {
+                OpenWithMenu.open(url, with: application)
+            }
         }
     }
 
@@ -4313,10 +4356,11 @@ extension BrowserPaneViewController: NSMenuDelegate {
             empty.isEnabled = false
             return
         }
+        let always = menu.identifier == OpenWithMenu.alwaysIdentifier
         for application in OpenWithMenu.applications(for: url) {
             let entry = NSMenuItem(
                 title: OpenWithMenu.displayName(for: application),
-                action: #selector(openWithApplication(_:)),
+                action: always ? #selector(alwaysOpenWithApplication(_:)) : #selector(openWithApplication(_:)),
                 keyEquivalent: ""
             )
             entry.target = self
@@ -4327,7 +4371,7 @@ extension BrowserPaneViewController: NSMenuDelegate {
         menu.addItem(.separator())
         let other = NSMenuItem(
             title: NSLocalizedString("Other…", comment: "Open With submenu item"),
-            action: #selector(chooseOpenWithApplication(_:)),
+            action: always ? #selector(chooseAlwaysOpenWithApplication(_:)) : #selector(chooseOpenWithApplication(_:)),
             keyEquivalent: ""
         )
         other.target = self

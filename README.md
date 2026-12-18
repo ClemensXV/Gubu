@@ -158,6 +158,11 @@ was called Hippo before.
   Warp, kitty, WezTerm or Alacritty, whichever are installed.
 - Cut, copy and paste, compatible with Finder's clipboard. In the path field
   ⌘C / ⌘V / ⌘X work on the text.
+- In the context menu, ⌥ turns Open With into Always Open With (the file
+  opens with that application from then on), Copy into Copy Path and Move to
+  Trash into Delete Immediately.
+- Copy Path and Get Info act on the folder shown when nothing is selected
+  (a right-click on empty space).
 - Copy Path from any item or path-bar segment, one path per line for several
   items.
 - Edit in an external editor (⌘E): TextEdit by default, any app in Settings.

@@ -540,4 +540,20 @@ func runInterfaceTests(_ driver: AppDriver) {
         $0.openTabs == beforeRule.openTabs + 1 && shows(insideFolder)($0) && $0.otherOpenTabs == beforeRule.otherOpenTabs
     }
     check(openKeyRule("command", "newTabInOtherPane")?.contains("command=newTabInOtherPane") == true, "and the key goes back to its standard")
+
+    // With nothing selected, Get Info and Copy Path are about the folder
+    // shown, as a right-click on empty space means it.
+    func infoTargets() -> String? {
+        let before = driver.mark
+        driver.send("infoTargets")
+        return driver.waitForLine(after: before) { $0.hasPrefix("[infoTargets]") }
+    }
+    activate(0)
+    check(driver.navigate(to: left) != nil, "the left pane shows its folder for Get Info")
+    select("KeysOne")
+    _ = expect("a folder is selected for Get Info") { $0.active.selected == ["KeysOne"] }
+    check(infoTargets() == "[infoTargets] KeysOne", "Get Info and Copy Path act on the selection (\(infoTargets() ?? "no answer"))")
+    select("no such item anywhere")
+    _ = expect("nothing is selected") { $0.active.selected.isEmpty }
+    check(infoTargets() == "[infoTargets] \(left.lastPathComponent)", "with nothing selected they act on the folder shown (\(infoTargets() ?? "no answer"))")
 }

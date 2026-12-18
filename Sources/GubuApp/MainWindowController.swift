@@ -1788,7 +1788,7 @@ public final class MainWindowController: NSWindowController {
     }
 
     @objc func showInfo(_ sender: Any?) {
-        presentInfo(for: activePane.selectedItems.map(\.url))
+        presentInfo(for: activePane.selectionOrFolderURLs)
     }
 
     @objc func calculateFolderSizes(_ sender: Any?) {

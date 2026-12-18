@@ -40,7 +40,10 @@ extension BrowserPaneViewController: NSMenuItemValidation {
             return !model.isRemote && !model.isArchive && selectedItems.count == 1 && selectedItems[0].isDirectory
         }
         if menuItem.action == #selector(copyPathAction) {
-            return !model.isArchive && !selectedItems.isEmpty
+            return !model.isArchive && !selectionOrFolderURLs.isEmpty
+        }
+        if menuItem.action == #selector(getInfoAction) {
+            return !selectionOrFolderURLs.isEmpty
         }
         guard model.isRemote || model.isArchive else { return true }
         if model.isArchive, menuItem.action == #selector(copy(_:)) {

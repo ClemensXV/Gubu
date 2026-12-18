@@ -999,3 +999,5 @@
 "Open a folder with a key held:" = "Ordner mit gehaltener Taste öffnen:";
 "Open a folder with %@ held" = "Ordner mit gehaltener Taste %@ öffnen";
 "Where a folder opens when this key is held while you double-click it, click it in the sidebar or the path bar, click Back, Forward or Enclosing Folder, or press Return. A key a shortcut layout uses with Return keeps that command." = "Wo ein Ordner geöffnet wird, wenn diese Taste gehalten wird, während du ihn doppelklickst, in der Seitenleiste oder Pfadleiste anklickst, auf Zurück, Vorwärts oder Übergeordneter Ordner klickst oder den Zeilenschalter drückst. Eine Taste, die ein Tastaturlayout zusammen mit dem Zeilenschalter belegt, behält diesen Befehl.";
+"Always Open With" = "Immer öffnen mit";
+"“%1$@” could not be set to always open with %2$@." = "„%1$@“ konnte nicht so eingestellt werden, dass es immer mit %2$@ geöffnet wird.";
