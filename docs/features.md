@@ -231,6 +231,16 @@ into the pane's current folder. A folder can't be dropped into itself.
   diff with the changed characters highlighted. It opens in the two preview
   areas, with scrolling kept in sync, or in a window if you prefer that in
   Settings.
+- **Copy blocks across**, like a merge tool: each block of differences has
+  an arrow (beside the line numbers in the preview areas, in the gap
+  between the sides in the window) that copies it into the other file. The
+  comparison is recalculated and stays where it is scrolled. Changes stay
+  in memory until you save that side (its Save button, or ⌘S with the
+  keyboard in it); ⌘Z and ⇧⌘Z undo and redo each copied block. Closing the
+  comparison or comparing other files with unsaved changes asks first.
+  Saving replaces the file in one step and keeps its permissions, line
+  endings and encoding; a file another app changed in the meantime is only
+  overwritten after asking. Read-only files get no working arrows.
 - **Compare Folders** (⇧⌘B) compares the selected folders (one selected on
   each side, or two in one pane), or else the folders both panes show,
   recursively. Files with the same size and date are compared byte by byte.

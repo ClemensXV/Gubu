@@ -137,6 +137,9 @@ Decided on 2026-12-18; not started.
       a checkmark per section, to choose which sections are shown.
 - [x] Sidebar: a Recents entry as in Finder, listing the files used
       last.
+- [x] Compare Files: copy a block of differences to the other side
+      (arrows per block), save each side, undo and redo, ask before
+      unsaved changes are dropped.
 
 ## Ideas 💡
 
