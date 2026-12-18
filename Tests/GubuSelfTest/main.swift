@@ -829,6 +829,21 @@ do {
         "changed files are marked different"
     )
 
+    // Same size and date, different bytes: still a difference.
+    let stamp = Date(timeIntervalSince1970: 1_700_000_000)
+    for (side, text) in [(left, "a"), (right, "b")] {
+        let file = side.appendingPathComponent("same-stamp.txt")
+        try Data(text.utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: file.path)
+    }
+    let stamped = try comparator.compare(left: left, right: right)
+    check(
+        stamped.entries.first(where: { $0.relativePath == "same-stamp.txt" })?.status == .different,
+        "files with equal size and date but other bytes are different"
+    )
+    try FileManager.default.removeItem(at: left.appendingPathComponent("same-stamp.txt"))
+    try FileManager.default.removeItem(at: right.appendingPathComponent("same-stamp.txt"))
+
     let sync = FolderSync()
     let leftToRight = sync.copy(
         result.entries.filter { $0.left != nil },

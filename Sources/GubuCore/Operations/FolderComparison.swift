@@ -64,9 +64,9 @@ public struct FolderComparisonResult: Sendable {
 /// Recursively compares two folders by relative path.
 ///
 /// Directories that exist on both sides are not differences by themselves;
-/// their children are. Files compare by size and modification time (within two
-/// seconds), which is the fast check a file manager needs before resorting to
-/// byte comparison. Package descendants are not walked; a package compares as
+/// their children are. Files differ when their size or modification time
+/// (beyond two seconds) differs; when both match, their bytes are compared
+/// too, so an edit that kept size and date is still found. Package descendants are not walked; a package compares as
 /// one item.
 public struct FolderComparator: Sendable {
     public init() {}
@@ -141,6 +141,8 @@ public struct FolderComparator: Sendable {
                     status = .different
                 } else if lhs.size != rhs.size || !Self.sameDate(lhs.modified, rhs.modified) {
                     status = .different
+                } else if !Self.sameContents(lhs.url, rhs.url) {
+                    status = .different
                 } else {
                     status = nil
                     sameCount += 1
@@ -167,6 +169,24 @@ public struct FolderComparator: Sendable {
 
     private static func normalized(_ path: String) -> String {
         path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
+    }
+
+    /// Reads both files side by side and stops at the first difference.
+    /// A file that can't be read counts as different.
+    static func sameContents(_ lhs: URL, _ rhs: URL) -> Bool {
+        guard let a = try? FileHandle(forReadingFrom: lhs),
+              let b = try? FileHandle(forReadingFrom: rhs) else { return false }
+        defer {
+            try? a.close()
+            try? b.close()
+        }
+        let chunk = 1 << 20
+        while true {
+            let left = (try? a.read(upToCount: chunk)) ?? nil
+            let right = (try? b.read(upToCount: chunk)) ?? nil
+            if left != right { return false }
+            if left == nil || left?.isEmpty == true { return true }
+        }
     }
 
     private static func sameDate(_ lhs: Date?, _ rhs: Date?) -> Bool {
