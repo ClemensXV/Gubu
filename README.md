@@ -4,8 +4,8 @@
 
 **A dual-pane file manager for the Mac that moves files around without getting in the way.**
 
-Two panes, tabs on both sides, a preview under each one, and drag and drop
-that behaves like Finder's. Gubu is a native AppKit app written in Swift,
+Two panes, tabs on both sides, a preview and a terminal under each one, and
+drag and drop that behaves like Finder's. Gubu is a native AppKit app written in Swift,
 built on macOS's own frameworks, so it starts fast, stays fast with 100,000
 files in a folder, and feels at home on macOS.
 
@@ -14,7 +14,7 @@ was called Hippo before.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.png">
-  <img src="docs/screenshots/hero-light.png" alt="Gubu with two panes: a project folder with Git status and its README rendered in the preview on the left, photos as thumbnails with a large preview on the right">
+  <img src="docs/screenshots/hero-light.png" alt="Gubu with two panes: a project folder with Git status and a terminal under it on the left, photos as thumbnails with a large preview on the right">
 </picture>
 
 ## Why Gubu
@@ -24,6 +24,9 @@ was called Hippo before.
 - **A preview under every pane.** Text with line numbers, rendered Markdown,
   images, video, PDFs, CSV tables, JSON, 3D models, the contents of an
   archive, or two files compared line by line, right where you are, without opening a window.
+- **A terminal built in.** Open a shell in the pane's folder as a tab next to
+  the preview (⇧⌘T). It keeps running while the area is closed, and files
+  dropped on it type in their paths.
 - **Finder-grade drag and drop.** Drop onto a folder, use ⌥ to copy, ⌘ to
   move, ⌥⌘ to make an alias. Moves stay moves on one disk, and copies
   happen across disks.
