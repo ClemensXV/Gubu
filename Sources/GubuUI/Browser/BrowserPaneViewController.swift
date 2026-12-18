@@ -2969,6 +2969,15 @@ final class ActivatingTableView: NSTableView {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard event.clickCount == 1, flags.isSubset(of: [.command, .shift]), !isOnItem(point) else {
             let start = NSEvent.mouseLocation
+            // The click that brings Gubu forward: the app may become active
+            // only a moment later, and until then the table ignores clicks on
+            // a name or icon. Select the row here so the first click counts.
+            if (window as? ClickThroughWindow)?.isDeliveringActivatingClick == true,
+               event.clickCount == 1, flags.isEmpty, clickedRow >= 0,
+               !selectedRowIndexes.contains(clickedRow),
+               delegate?.tableView?(self, shouldSelectRow: clickedRow) != false {
+                selectRowIndexes([clickedRow], byExtendingSelection: false)
+            }
             super.mouseDown(with: event)
             if event.clickCount == 1, flags.isEmpty, wasOnlySelected, isOnName(point),
                hypot(NSEvent.mouseLocation.x - start.x, NSEvent.mouseLocation.y - start.y) < 4,
