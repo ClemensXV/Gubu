@@ -24,8 +24,8 @@ final class PaneDialogs {
 /// the next questions of file operations, consumed in order instead of
 /// showing an alert. Each question and its answer is printed. Conflicts:
 /// `merge`, `keepBoth`, `replace`, `skip`, `cancel`, with a trailing `!`
-/// for "apply to all"; merge files: `keepNewer`, `replace`, `keepBoth`,
-/// `skip`, `cancel`; yes/no questions: `yes`, `no`.
+/// for "apply to all"; merge files (asked one by one): `keepNewer`,
+/// `replace`, `keepBoth`, `skip`, `cancel`, also with `!`; yes/no questions: `yes`, `no`.
 @MainActor
 public enum ScriptedDialogAnswers {
     public static var pending: [String] = []
@@ -148,31 +148,62 @@ extension PaneDialogs: TransferQuestions {
         return TransferConflictAnswer(choices[response], applyToAll: alert.suppressionButton?.state == .on)
     }
 
-    /// Asked once per merge: what to do with files that exist in both folders.
-    func mergeFilePolicy(forFilesInBoth shared: [URL]) -> MergeFilePolicy? {
+    /// Merging folders: what to do with one file that exists in both, asked
+    /// for each such file, with a checkbox to answer all remaining ones.
+    func mergeFileAnswer(for file: URL, existing: URL, index: Int, count: Int) -> MergeFileAnswer? {
         #if DEBUG
-        if let word = ScriptedDialogAnswers.next("merge files \(shared.map(\.lastPathComponent))") {
-            return ["keepNewer": .keepNewer, "replace": .replace, "keepBoth": .keepBoth, "skip": .skip][word]
+        if let word = ScriptedDialogAnswers.next("merge file \(file.lastPathComponent)") {
+            let all = word.hasSuffix("!")
+            let key = all ? String(word.dropLast()) : word
+            guard let policy = ["keepNewer": MergeFilePolicy.keepNewer, "replace": .replace, "keepBoth": .keepBoth, "skip": .skip][key] else { return nil }
+            return MergeFileAnswer(policy, applyToAll: all)
         }
         #endif
         let alert = NSAlert()
-        alert.messageText = shared.count == 1
-            ? String(format: NSLocalizedString("“%@” exists in both folders.", comment: "Merge alert title; file name"), shared[0].lastPathComponent)
-            : String(format: NSLocalizedString("%ld files exist in both folders.", comment: "Merge alert title; count"), shared.count)
-        let names = shared.prefix(5).map { "• " + $0.lastPathComponent }.joined(separator: "\n")
-        alert.informativeText = names + (shared.count > 5 ? "\n…" : "") + "\n\n"
-            + NSLocalizedString("Keep Newer keeps whichever version was changed last.", comment: "Merge alert text")
+        alert.messageText = String(
+            format: NSLocalizedString("“%@” exists in both folders.", comment: "Merge alert title; file name"),
+            file.lastPathComponent
+        )
+        func dated(_ url: URL) -> String {
+            let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            var parts: [String] = []
+            if let date = values?.contentModificationDate {
+                parts.append(DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .short))
+            }
+            if let size = values?.fileSize {
+                parts.append(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+            }
+            return parts.joined(separator: ", ")
+        }
+        var text = String(
+            format: NSLocalizedString("Being copied: %1$@\nAlready there: %2$@", comment: "Merge alert text; date and size of each version"),
+            dated(file), dated(existing)
+        )
+        let folder = existing.deletingLastPathComponent().lastPathComponent
+        text = String(format: NSLocalizedString("In “%@”.", comment: "Merge alert text; folder name"), folder) + "\n" + text
+        if count > 1 {
+            text += "\n\n" + String(
+                format: NSLocalizedString("File %1$ld of %2$ld found in both folders.", comment: "Merge alert text; index and count"),
+                index + 1, count
+            )
+        }
+        text += "\n\n" + NSLocalizedString("Keep Newer keeps whichever version was changed last.", comment: "Merge alert text")
+        alert.informativeText = text
         let choices: [(String, MergeFilePolicy)] = [
             (NSLocalizedString("Keep Newer", comment: "Merge alert button"), .keepNewer),
-            (NSLocalizedString("Replace All", comment: "Merge alert button"), .replace),
+            (NSLocalizedString("Replace", comment: "Conflict alert button"), .replace),
             (NSLocalizedString("Keep Both", comment: "Conflict alert button"), .keepBoth),
             (NSLocalizedString("Skip", comment: "Conflict alert button"), .skip)
         ]
         for (title, _) in choices { alert.addButton(withTitle: title) }
         alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        if count - index > 1 {
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = NSLocalizedString("Apply to all remaining files", comment: "Merge alert checkbox")
+        }
         let response = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
         guard response >= 0, response < choices.count else { return nil }
-        return choices[response].1
+        return MergeFileAnswer(choices[response].1, applyToAll: alert.suppressionButton?.state == .on)
     }
 
     /// After Esc during a move: true to undo the part that already moved.

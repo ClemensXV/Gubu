@@ -17,6 +17,18 @@ public enum TransferConflictPolicy: Sendable {
 }
 
 /// What a merge does with a file that exists in both folders.
+/// The answer for one file found in both merged folders.
+public struct MergeFileAnswer: Sendable, Equatable {
+    public let policy: MergeFilePolicy
+    /// Use the same answer for the remaining files without asking.
+    public let applyToAll: Bool
+
+    public init(_ policy: MergeFilePolicy, applyToAll: Bool = false) {
+        self.policy = policy
+        self.applyToAll = applyToAll
+    }
+}
+
 public enum MergeFilePolicy: Sendable {
     /// The more recently modified one stays (Finder's merge).
     case keepNewer
@@ -80,12 +92,14 @@ public struct FileTransfer: Sendable {
         policy: TransferConflictPolicy,
         policies: [URL: TransferConflictPolicy] = [:],
         mergeFiles: MergeFilePolicy = .keepNewer,
+        mergeFileChoices: [URL: MergeFilePolicy] = [:],
         isCancelled: @escaping @Sendable () -> Bool = { false },
         progress: @escaping @Sendable (TransferProgress) -> Void = { _ in }
     ) async -> TransferOutcome {
         let plan = TransferPlanner().plan(
             sources: sources, to: destination, kind: kind,
-            policy: policy, policies: policies, mergeFiles: mergeFiles
+            policy: policy, policies: policies, mergeFiles: mergeFiles,
+            mergeFileChoices: mergeFileChoices
         )
         return await Task.detached(priority: .userInitiated) {
             TransferExecutor().execute(plan, kind: kind, isCancelled: isCancelled, progress: progress)

@@ -7,13 +7,15 @@ import GubuCore
 final class ScriptedTransferAnswers: TransferQuestions {
     var conflictAnswers: [TransferConflictAnswer?] = []
     var mergeAnswer: MergeFilePolicy? = .keepNewer
+    /// Answers for the merge files in order; when empty, `mergeAnswer` for all.
+    var mergeAnswers: [MergeFileAnswer] = []
     var undoMoveAnswer = false
     var undoCopyAnswer = false
     /// Runs when a conflict question comes, before it is answered.
     var onConflict: ((TransferConflictQuestion) -> Void)?
 
     private(set) var conflicts: [TransferConflictQuestion] = []
-    private(set) var mergeQuestions: [[URL]] = []
+    private(set) var mergeQuestions: [URL] = []
     private(set) var undoMoveQuestions = 0
     private(set) var undoCopyQuestions = 0
     private(set) var notices: [OperationNotice] = []
@@ -28,9 +30,10 @@ final class ScriptedTransferAnswers: TransferQuestions {
         return conflictAnswers.removeFirst()
     }
 
-    func mergeFilePolicy(forFilesInBoth shared: [URL]) -> MergeFilePolicy? {
-        mergeQuestions.append(shared)
-        return mergeAnswer
+    func mergeFileAnswer(for file: URL, existing: URL, index: Int, count: Int) -> MergeFileAnswer? {
+        mergeQuestions.append(file)
+        if !mergeAnswers.isEmpty { return mergeAnswers.removeFirst() }
+        return mergeAnswer.map { MergeFileAnswer($0, applyToAll: true) }
     }
 
     func undoCancelledMove(_ outcome: TransferOutcome, total: Int) -> Bool {
@@ -241,10 +244,31 @@ func runCopyMoveOperationTests() async {
         check(s.answers.conflicts.first?.canMerge == true && s.answers.conflicts.last?.canMerge == false, "Merge is offered for the folder, not for the file")
         check(read(s.dst.appendingPathComponent("note.txt")) == "old note" && read(s.dst.appendingPathComponent("note copy.txt")) == "new note",
               "Merge for all never replaces a file on its own")
-        check(s.answers.mergeQuestions.count == 1 && Set(s.answers.mergeQuestions[0].map(\.lastPathComponent)) == ["x.txt", "y.txt"],
-              "the files found in both merged folders are asked about once, together")
+        check(s.answers.mergeQuestions.map(\.lastPathComponent) == ["x.txt"],
+              "Skip for all remaining files at the first merge file asks nothing more")
         check(read(s.dst.appendingPathComponent("F1/x.txt")) == "old x" && read(s.dst.appendingPathComponent("F2/y.txt")) == "old y" && read(s.dst.appendingPathComponent("F1/only-src.txt")) == "s",
               "Skip in the merge keeps the files in both, and the rest is merged")
+    }
+
+    // Each file found in both is asked about on its own.
+    do {
+        let s = scene(); defer { s.cleanUp() }
+        let folder = s.src.appendingPathComponent("F", isDirectory: true)
+        for name in ["a.txt", "b.txt", "c.txt", "d.txt"] {
+            write(folder.appendingPathComponent(name), "new " + name)
+            write(s.dst.appendingPathComponent("F/" + name), "old " + name)
+        }
+        s.answers.conflictAnswers = [TransferConflictAnswer(.merge)]
+        s.answers.mergeAnswers = [MergeFileAnswer(.replace), MergeFileAnswer(.skip), MergeFileAnswer(.keepBoth, applyToAll: true)]
+        var records: [FileOperationRecord] = []
+        _ = await perform(operation(s, [folder], kind: .copy), records: &records)
+        let target = s.dst.appendingPathComponent("F")
+        check(s.answers.mergeQuestions.count == 3, "merge files are asked one by one until Apply to all")
+        let first = s.answers.mergeQuestions.first?.lastPathComponent ?? ""
+        let second = s.answers.mergeQuestions.dropFirst().first?.lastPathComponent ?? ""
+        check(read(target.appendingPathComponent(first)) == "new " + first, "Replace for one merge file replaces only that file")
+        check(read(target.appendingPathComponent(second)) == "old " + second, "Skip for one merge file keeps only that file")
+        check(names(target).count == 6, "Keep Both for the remaining files keeps both versions of the last two")
     }
 
     // A merge without shared files asks nothing more; Cancel at the merge

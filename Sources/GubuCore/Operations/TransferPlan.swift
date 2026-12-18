@@ -60,11 +60,14 @@ public struct TransferPlanner: Sendable {
         kind: TransferKind,
         policy: TransferConflictPolicy,
         policies: [URL: TransferConflictPolicy] = [:],
-        mergeFiles: MergeFilePolicy = .keepNewer
+        mergeFiles: MergeFilePolicy = .keepNewer,
+        mergeFileChoices: [URL: MergeFilePolicy] = [:]
     ) -> TransferPlan {
         var plan = TransferPlan()
+        // Answers given for single files of a merge, by source path.
+        let choices = Dictionary(mergeFileChoices.map { ($0.key.standardizedFileURL.path, $0.value) }, uniquingKeysWith: { a, _ in a })
         for source in sources {
-            add(source, to: destination, policy: policies[source] ?? policy, mergeFiles: mergeFiles, into: &plan, topLevel: true)
+            add(source, to: destination, policy: policies[source] ?? policy, mergeFiles: mergeFiles, choices: choices, into: &plan, topLevel: true)
         }
         return plan
     }
@@ -74,6 +77,7 @@ public struct TransferPlanner: Sendable {
         to destination: URL,
         policy effective: TransferConflictPolicy,
         mergeFiles: MergeFilePolicy,
+        choices: [String: MergeFilePolicy],
         into plan: inout TransferPlan,
         topLevel: Bool
     ) {
@@ -90,12 +94,12 @@ public struct TransferPlanner: Sendable {
                     plan.mergedFolders.append(source)
                     let children = (try? manager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)) ?? []
                     for child in children where child.lastPathComponent != ".DS_Store" {
-                        add(child, to: target, policy: .merge, mergeFiles: mergeFiles, into: &plan, topLevel: false)
+                        add(child, to: target, policy: .merge, mergeFiles: mergeFiles, choices: choices, into: &plan, topLevel: false)
                     }
                     return
                 }
                 // A file on one side: the merge's file rule decides.
-                switch mergeFiles {
+                switch choices[source.standardizedFileURL.path] ?? mergeFiles {
                 case .replace: policy = .replace
                 case .keepBoth: policy = .keepBoth
                 case .skip: policy = .skip

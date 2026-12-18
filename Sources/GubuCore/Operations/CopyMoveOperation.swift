@@ -32,9 +32,10 @@ public struct TransferConflictAnswer: Sendable, Equatable {
 public protocol TransferQuestions: OperationNoticing {
     /// One conflict. `nil` cancels the whole transfer.
     func resolve(_ conflict: TransferConflictQuestion) -> TransferConflictAnswer?
-    /// Merging folders: what to do with the files found in both, asked once
-    /// per transfer. `nil` cancels.
-    func mergeFilePolicy(forFilesInBoth shared: [URL]) -> MergeFilePolicy?
+    /// Merging folders: what to do with one file found in both, asked for
+    /// each such file in turn (`index` of `count`) until an answer applies
+    /// to all remaining ones. `nil` cancels.
+    func mergeFileAnswer(for file: URL, existing: URL, index: Int, count: Int) -> MergeFileAnswer?
     /// After a cancelled move: true puts everything back.
     func undoCancelledMove(_ outcome: TransferOutcome, total: Int) -> Bool
     /// After a cancelled copy: true moves what was copied to the Trash.
@@ -58,6 +59,7 @@ public final class CopyMoveOperation {
         public let kind: TransferKind
         public let policies: [URL: TransferConflictPolicy]
         public let mergeFiles: MergeFilePolicy
+        public let mergeFileChoices: [URL: MergeFilePolicy]
         public let isCancelled: @Sendable () -> Bool
         public let progress: @Sendable (TransferProgress) -> Void
     }
@@ -74,6 +76,7 @@ public final class CopyMoveOperation {
             policy: .replace,
             policies: execution.policies,
             mergeFiles: execution.mergeFiles,
+            mergeFileChoices: execution.mergeFileChoices,
             isCancelled: execution.isCancelled,
             progress: execution.progress
         )
@@ -97,6 +100,8 @@ public final class CopyMoveOperation {
     public private(set) var pending: [URL] = []
     public private(set) var policies: [URL: TransferConflictPolicy] = [:]
     public private(set) var mergeFiles: MergeFilePolicy = .keepNewer
+    /// Answers given for single files of a merge; the rest follow `mergeFiles`.
+    public private(set) var mergeFileChoices: [URL: MergeFilePolicy] = [:]
 
     private let questions: TransferQuestions
     private let queue: TransferQueue
@@ -160,21 +165,32 @@ public final class CopyMoveOperation {
         for (url, policy) in answers {
             policies[url] = policy
         }
-        // Merging folders: ask once what happens to files found on both sides.
+        // Merging folders: ask about each file found on both sides, until an
+        // answer is to apply to all remaining ones.
         var mergeFiles: MergeFilePolicy = .keepNewer
-        let merged = answers.filter { $0.value == .merge }.map(\.key)
-        if !merged.isEmpty {
-            let shared = merged.flatMap {
-                FileTransfer.mergeFileConflicts(source: $0, target: destination.appendingPathComponent($0.lastPathComponent))
+        var mergeFileChoices: [URL: MergeFilePolicy] = [:]
+        let merged = conflicts.filter { answers[$0] == .merge }
+        var shared: [(file: URL, existing: URL)] = []
+        for folder in merged {
+            let target = destination.appendingPathComponent(folder.lastPathComponent)
+            let folderPath = folder.standardizedFileURL.path
+            for file in FileTransfer.mergeFileConflicts(source: folder, target: target) {
+                let relative = String(file.standardizedFileURL.path.dropFirst(folderPath.count + 1))
+                shared.append((file, target.appendingPathComponent(relative)))
             }
-            if !shared.isEmpty {
-                guard let choice = questions.mergeFilePolicy(forFilesInBoth: shared) else { return false }
-                mergeFiles = choice
+        }
+        for (index, pair) in shared.enumerated() {
+            guard let answer = questions.mergeFileAnswer(for: pair.file, existing: pair.existing, index: index, count: shared.count) else { return false }
+            if answer.applyToAll {
+                mergeFiles = answer.policy
+                break
             }
+            mergeFileChoices[pair.file] = answer.policy
         }
         self.pending = pending
         self.policies = policies
         self.mergeFiles = mergeFiles
+        self.mergeFileChoices = mergeFileChoices
         return true
     }
 
@@ -269,6 +285,7 @@ public final class CopyMoveOperation {
             kind: kind,
             policies: policies,
             mergeFiles: mergeFiles,
+            mergeFileChoices: mergeFileChoices,
             isCancelled: { token.isCancelled },
             progress: { value in
                 Task { @MainActor in
