@@ -1277,6 +1277,14 @@ do {
     _ = try await performer.perform(fileRecord, forward: true)
     check(FileManager.default.fileExists(atPath: secondFile.path), "redoing a new file makes it again")
     if let trashURL = fileUndo.pairs.first?.target { try? FileManager.default.removeItem(at: trashURL) }
+    let newFolder = try NewFolder.create(in: root)
+    let newFolder2 = try NewFolder.create(in: root)
+    var isDir: ObjCBool = false
+    check(newFolder.lastPathComponent == "New Folder" && newFolder2.lastPathComponent == "New Folder 2"
+          && FileManager.default.fileExists(atPath: newFolder.path, isDirectory: &isDir) && isDir.boolValue,
+          "new folders are called New Folder, then New Folder 2")
+    try? FileManager.default.removeItem(at: newFolder)
+    try? FileManager.default.removeItem(at: newFolder2)
     try? FileManager.default.removeItem(at: firstFile)
     try? FileManager.default.removeItem(at: secondFile)
 } catch {

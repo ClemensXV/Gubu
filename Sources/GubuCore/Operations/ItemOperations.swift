@@ -291,10 +291,16 @@ public enum NewFile {
 
     /// The first free name in `directory`.
     public static func destination(in directory: URL) -> URL {
+        freeName(baseName, extension: pathExtension, in: directory)
+    }
+
+    /// "base.ext", else "base 2.ext", "base 3.ext", … whichever is free.
+    public static func freeName(_ baseName: String, extension ext: String, in directory: URL) -> URL {
         var index = 1
         while true {
             let base = index == 1 ? baseName : "\(baseName) \(index)"
-            let url = directory.appendingPathComponent(base).appendingPathExtension(pathExtension)
+            var url = directory.appendingPathComponent(base, isDirectory: ext.isEmpty)
+            if !ext.isEmpty { url = url.appendingPathExtension(ext) }
             if !FileManager.default.fileExists(atPath: url.path) { return url }
             index += 1
         }
@@ -312,6 +318,19 @@ public enum NewFile {
     public static func create(in directory: URL) throws -> URL {
         let url = destination(in: directory)
         try write(at: url)
+        return url
+    }
+}
+
+/// A folder named "New Folder" ("New Folder 2", …), for the user to name
+/// in place.
+public enum NewFolder {
+    public static let baseName = NSLocalizedString("New Folder", comment: "Name of a new folder")
+
+    /// Makes a new empty folder in `directory` and returns it.
+    public static func create(in directory: URL) throws -> URL {
+        let url = NewFile.freeName(baseName, extension: "", in: directory)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
         return url
     }
 }

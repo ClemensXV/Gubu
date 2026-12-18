@@ -375,7 +375,7 @@ can be changed in Settings ▸ Keyboard Shortcuts.
 | Switch Pane Focus | Tab / ⇧Tab |
 | Cut / Copy / Paste / Move Item Here | ⌘X / ⌘C / ⌘V / ⌥⌘V |
 | Copy / Move to Other Pane | ⌃⌘C / ⌃⌘M |
-| New Folder / with Selection | ⇧⌘N / ⌃⌘N |
+| New Folder (named in place) / with Selection | ⇧⌘N / ⌃⌘N |
 | New File (an empty .txt, named in place) | ⌥⌘N |
 | Make Alias | ⌃⌘A |
 | Rename in place (or click a selected name again) / Batch Rename | ↩ / ⌥⌘R |

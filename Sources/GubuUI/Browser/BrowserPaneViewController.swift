@@ -2038,6 +2038,19 @@ public final class BrowserPaneViewController: NSViewController {
             NSSound.beep()
             return
         }
+        // Locally as in Finder: "New Folder" appears and is named in place.
+        if !model.isRemote, model.directory.isFileURL {
+            do {
+                let url = try NewFolder.create(in: model.directory)
+                onOperation?(FileOperationRecord(kind: .createDirectory, pairs: [.init(source: url, target: url)]))
+                selectedURLCache = [url]
+                pendingInlineRename = url
+                model.reload()
+            } catch {
+                present(error: error, title: NSLocalizedString("Could not create the folder", comment: "Alert title"))
+            }
+            return
+        }
         let operation = NewFolderOperation(
             in: model.directory,
             provider: model.isRemote ? model.fileProvider : LocalFileProvider(),
