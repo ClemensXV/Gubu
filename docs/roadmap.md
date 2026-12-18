@@ -131,6 +131,8 @@ Decided on 2026-12-18; not started.
 - [ ] Sidebar: right-click a section title (the top level: Favorites,
       Locations, Cloud Drives, Network, Tags, Workspaces) for a menu with
       a checkmark per section, to choose which sections are shown.
+- [ ] Sidebar: a Recents entry as in Finder, listing the files used
+      last.
 
 ## Ideas 💡
 
