@@ -278,6 +278,11 @@ final class TestingBridge: NSObject {
             // What a click on Open in Window in the Preview tab lands on.
             ScriptedDialogAnswers.log("[previewTabButton] \(controller.activeTabs.testPreviewTabButtonHit())")
 
+        case "previewState":
+            // What the active side's preview area shows (Quick Look or not)
+            // and whether the keyboard stayed in the list.
+            ScriptedDialogAnswers.log("[previewState] \(controller.activeTabs.testPreviewState())")
+
         case "middleDrag":
             // Drags with the middle mouse button in the active pane, `by`
             // points up the screen; answers with that distance if the view

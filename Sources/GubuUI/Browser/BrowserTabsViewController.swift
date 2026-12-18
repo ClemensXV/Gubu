@@ -919,6 +919,15 @@ public final class BrowserTabsViewController: NSViewController {
         let hit = (content.superview ?? content).hitTest(center)
         return hit === button ? "button" : String(describing: hit.map { type(of: $0) })
     }
+
+    /// Test runs: what the preview area shows, and whether the keyboard
+    /// stayed in the file list.
+    public func testPreviewState() -> String {
+        setPreviewVisible(true)
+        let responder = view.window?.firstResponder as? NSView
+        let inList = responder.map { $0.isDescendant(of: activePane.view) } ?? false
+        return "file=\(preview.url?.lastPathComponent ?? "-") quickLook=\(preview.showsQuickLook) focusInList=\(inList)"
+    }
     #endif
 
     private func updateOpenInWindowButton() {
