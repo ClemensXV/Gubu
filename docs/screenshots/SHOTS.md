@@ -20,6 +20,9 @@ both.
   its own settings: Cloud Drives and Tags hidden in the sidebar, four saved
   servers with `example` addresses, and two small disk images mounted as
   “Projects SSD” and “Photo Archive”. Personal volumes ejected first.
+  Two saved workspaces, “Aurora” and “Photo Sorting”; the hero shots open
+  “Aurora” from the sidebar, so the tabs before it show as the unsaved
+  entry. Network is moved to the end of the sidebar.
 - Light shots use a custom theme like Gubu's with a light appearance.
 - Window 1352 × 847 points on a Retina display, captured without the
   pointer by `screencapture -l <window id> -o`, then given a soft shadow.
