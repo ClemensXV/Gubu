@@ -642,6 +642,7 @@ public final class MainWindowController: NSWindowController {
             controller.onChange = { [weak self] in self?.applyShortcuts() }
             shortcutsWindowController = controller
         }
+        shortcutsWindowController?.window?.place(onScreenOf: window)
         shortcutsWindowController?.present()
     }
 
@@ -679,6 +680,23 @@ public final class MainWindowController: NSWindowController {
             twin.allowsKeyEquivalentWhenHidden = true
             menu.insertItem(twin, at: menu.index(of: item) + 1)
         }
+    }
+
+    // MARK: - About
+
+    /// The standard About panel, on the display of this window: AppKit
+    /// centers it on the display that was clicked last.
+    @objc func showAbout(_ sender: Any?) {
+        let shown = Set(NSApp.windows.filter(\.isVisible).map(ObjectIdentifier.init))
+        NSApp.orderFrontStandardAboutPanel(sender)
+        // The panel is the window that came up, or the About window that
+        // was open already.
+        guard let panel = NSApp.windows.first(where: {
+            $0.isVisible && !shown.contains(ObjectIdentifier($0))
+        }) ?? NSApp.windows.first(where: {
+            $0.isVisible && $0.className.contains("About")
+        }), panel !== window else { return }
+        panel.place(onScreenOf: window, evenIfVisible: true)
     }
 
     // MARK: - Settings
@@ -724,6 +742,7 @@ public final class MainWindowController: NSWindowController {
 
         let appSettings = AppSettingsStore.shared.settings
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1"
+        settingsWindowController?.window?.place(onScreenOf: window)
         settingsWindowController?.present(
             showHidden: activePane.model.settings.showHidden,
             foldersFirst: activePane.model.settings.sort.foldersFirst,
@@ -895,6 +914,7 @@ public final class MainWindowController: NSWindowController {
             }
             folderCompareController = controller
         }
+        folderCompareController?.window?.place(onScreenOf: window)
         folderCompareController?.present(left: left, right: right)
     }
 
@@ -972,6 +992,7 @@ public final class MainWindowController: NSWindowController {
         if fileCompareController == nil {
             fileCompareController = FileCompareWindowController()
         }
+        fileCompareController?.window?.place(onScreenOf: window)
         fileCompareController?.present(left: files.left, right: files.right)
     }
 
@@ -1030,6 +1051,7 @@ public final class MainWindowController: NSWindowController {
             self?.textViewers.removeAll { $0 === closed }
         }
         textViewers.append(viewer)
+        viewer.window?.place(onScreenOf: window)
         viewer.present(url)
     }
 
@@ -1776,6 +1798,7 @@ public final class MainWindowController: NSWindowController {
             }
             searchWindowController = controller
         }
+        searchWindowController?.window?.place(onScreenOf: window)
         searchWindowController?.present(
             scope: root,
             recursive: recursive,
@@ -1821,6 +1844,7 @@ public final class MainWindowController: NSWindowController {
         if infoWindowController == nil {
             infoWindowController = InfoWindowController()
         }
+        infoWindowController?.window?.place(onScreenOf: window)
         infoWindowController?.showInfo(for: urls)
     }
 
@@ -1830,6 +1854,7 @@ public final class MainWindowController: NSWindowController {
         if activityWindowController == nil {
             activityWindowController = ActivityWindowController()
         }
+        activityWindowController?.window?.place(onScreenOf: window)
         activityWindowController?.present()
     }
 

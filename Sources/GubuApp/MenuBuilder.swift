@@ -30,7 +30,7 @@ public enum MenuBuilder {
         let item = NSMenuItem()
         let menu = NSMenu(title: "Gubu")
 
-        menu.addItem(withTitle: NSLocalizedString("About Gubu", comment: "App menu item"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        menu.addItem(makeItem(NSLocalizedString("About Gubu", comment: "App menu item"), #selector(MainWindowController.showAbout(_:)), "", [], target))
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("Settings…", comment: "App menu item"), #selector(MainWindowController.showSettings(_:)), ",", [.command], target))
         let nextLayout = makeItem(NSLocalizedString("Next Shortcut Layout", comment: "App menu item"), #selector(MainWindowController.useNextShortcutLayout(_:)), "l", [.command, .option, .control], target)

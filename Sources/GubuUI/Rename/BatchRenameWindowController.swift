@@ -61,6 +61,7 @@ public final class BatchRenameWindowController: NSWindowController {
         if let parent, let window {
             parent.beginSheet(window)
         } else {
+            window?.place(onScreenOf: nil, evenIfVisible: true)
             window?.makeKeyAndOrderFront(nil)
         }
         window?.makeFirstResponder(templateField)
