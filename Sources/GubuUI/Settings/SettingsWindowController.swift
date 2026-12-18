@@ -46,6 +46,7 @@ public final class SettingsWindowController: NSWindowController {
     private let viewerPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let terminalPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let terminalTabsButton = NSButton(checkboxWithTitle: NSLocalizedString("Open in a new tab", comment: "Settings checkbox"), target: nil, action: nil)
+    private let firstClickButton = NSButton(checkboxWithTitle: NSLocalizedString("First click into Gubu also works in the sidebar, tabs and buttons", comment: "Settings checkbox"), target: nil, action: nil)
     private let sequentialTransfersButton = NSButton(checkboxWithTitle: NSLocalizedString("Copy and move one after another", comment: "Settings checkbox"), target: nil, action: nil)
     private let terminalConfirmButton = NSButton(checkboxWithTitle: NSLocalizedString("Ask before running scripts", comment: "Settings checkbox"), target: nil, action: nil)
     private let comparePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -323,6 +324,10 @@ public final class SettingsWindowController: NSWindowController {
         terminalConfirmButton.action = #selector(terminalConfirmChanged(_:))
         terminalConfirmButton.state = TerminalSettings.shared.confirmsRun ? .on : .off
         terminalConfirmButton.toolTip = NSLocalizedString("Show the command and ask before Run in Terminal starts a script", comment: "Settings tooltip")
+        firstClickButton.target = self
+        firstClickButton.action = #selector(firstClickChanged(_:))
+        firstClickButton.state = ClickThroughWindow.firstClickEverywhere ? .on : .off
+        firstClickButton.toolTip = NSLocalizedString("Off, as in Finder: coming from another app, a click on a file selects it at once, while a click on the sidebar, a tab or a button only brings Gubu forward. On: those react to the first click too.", comment: "Settings tooltip")
         sequentialTransfersButton.target = self
         sequentialTransfersButton.action = #selector(sequentialTransfersChanged(_:))
         sequentialTransfersButton.state = TransferQueue.shared.isSequential ? .on : .off
@@ -351,6 +356,7 @@ public final class SettingsWindowController: NSWindowController {
             showHiddenButton,
             foldersFirstButton,
             sequentialTransfersButton,
+            firstClickButton,
             trashRow,
             shortcutsButton,
             importFavoritesButton,
@@ -448,6 +454,10 @@ public final class SettingsWindowController: NSWindowController {
 
     @objc private func terminalTabsChanged(_ sender: NSButton) {
         TerminalSettings.shared.opensTabs = sender.state == .on
+    }
+
+    @objc private func firstClickChanged(_ sender: NSButton) {
+        ClickThroughWindow.firstClickEverywhere = sender.state == .on
     }
 
     @objc private func sequentialTransfersChanged(_ sender: NSButton) {

@@ -2947,7 +2947,7 @@ private final class ThemedRowView: NSTableRowView {
 /// A table that makes its pane active on every click, including clicks on an
 /// already selected row. Without this, clicking a row in a pane that is not
 /// active leaves commands (copy, trash, paste) pointed at the other pane.
-final class ActivatingTableView: NSTableView {
+final class ActivatingTableView: NSTableView, FirstClickTarget {
     var onContextMenu: (() -> Void)?
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
@@ -3170,7 +3170,7 @@ enum MenuKeyRouting {
 
 /// Collection view that reports activation, open-on-double-click and Space
 /// the same way the table does.
-private final class BrowserCollectionView: NSCollectionView {
+private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
     /// A double-click on a tile, with the point in this view.
     var onDoubleClick: ((NSPoint) -> Void)?
 
@@ -3339,7 +3339,8 @@ private final class IconItemView: NSCollectionViewItem {
         view.toolTip = badgeTip.map { "\(name) — \($0)" } ?? name
     }
 
-    /// The inactive pane must not show a cursor at all.
+    /// In the inactive pane the selection stays, drawn in quiet gray as in
+    /// the list.
     var hidesSelection = false {
         didSet { updateBackground() }
     }
@@ -3353,13 +3354,15 @@ private final class IconItemView: NSCollectionViewItem {
     }
 
     private func updateBackground() {
-        let selected = (isSelected || highlightState == .forSelection) && !hidesSelection
+        let selected = isSelected || highlightState == .forSelection
         let dropTarget = highlightState == .asDropTarget
         view.layer?.cornerRadius = 6
         view.layer?.backgroundColor = dropTarget
             ? NSColor.gubuAccent.withAlphaComponent(0.25).cgColor
             : selected
-                ? NSColor.selectedContentBackgroundColor.withAlphaComponent(0.22).cgColor
+                ? (hidesSelection
+                    ? NSColor.unemphasizedSelectedContentBackgroundColor.cgColor
+                    : NSColor.selectedContentBackgroundColor.withAlphaComponent(0.22).cgColor)
                 : NSColor.clear.cgColor
         view.layer?.borderWidth = dropTarget ? 2 : 0
         view.layer?.borderColor = NSColor.gubuAccent.cgColor
