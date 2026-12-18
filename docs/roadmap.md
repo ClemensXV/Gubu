@@ -62,7 +62,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
       iCloud Drive show up through their sync folders, but none of them
       has been tried with a real account yet: listing, the cloud marks,
       Download Now / Remove Download, copying in and out.
-- [ ] First public release on GitHub (0.2.0)
+- [x] First public release on GitHub (0.2.0)
 - [ ] Apple Developer Program (99 € a year): needed to notarize the app
       (no Gatekeeper warning for direct downloads), for TestFlight and for the
       Mac App Store. Until then testers open it with Open Anyway (README ›
