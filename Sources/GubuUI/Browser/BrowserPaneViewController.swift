@@ -1189,11 +1189,31 @@ public final class BrowserPaneViewController: NSViewController {
             : String(format: NSLocalizedString("%@ items", comment: "Status bar item count; %@ is a formatted number"), number(count))
     }
 
+    /// Free space of the shown folder's volume. Asking a network share can
+    /// take a second, so the answer is fetched in the background and the
+    /// last one is shown meanwhile; it is asked again at most every few
+    /// seconds.
     private func availableCapacity() -> Int64? {
-        guard model.directory.isFileURL else { return nil }
-        let values = try? model.directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        return values?.volumeAvailableCapacityForImportantUsage
+        let directory = model.directory
+        guard directory.isFileURL else { return nil }
+        let cached = capacityCache
+        if cached?.directory != directory || Date().timeIntervalSince(cached?.asked ?? .distantPast) > 5 {
+            capacityCache = (directory, Date(), cached?.directory == directory ? cached?.free : nil)
+            Task { [weak self] in
+                let free = await Task.detached(priority: .utility) {
+                    (try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+                        .volumeAvailableCapacityForImportantUsage
+                }.value
+                guard let self, self.model.directory == directory else { return }
+                let changed = self.capacityCache?.free != free
+                self.capacityCache = (directory, self.capacityCache?.asked ?? Date(), free)
+                if changed { self.updateStatus() }
+            }
+        }
+        return capacityCache?.directory == directory ? capacityCache?.free : nil
     }
+
+    private var capacityCache: (directory: URL, asked: Date, free: Int64?)?
 
     private func syncSortDescriptors() {
         let descriptor = NSSortDescriptor(

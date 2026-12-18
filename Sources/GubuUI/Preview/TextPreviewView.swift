@@ -163,6 +163,7 @@ public final class TextPreviewView: NSView {
     public func show(_ url: URL?) {
         if comparison != nil { endComparisonDisplay() }
         self.url = url
+        pendingScroll = nil
         guard let url else {
             pathLabel.stringValue = ""
             showMessage(NSLocalizedString("Select a file to preview it.", comment: "Text preview message"), bytes: nil)
@@ -176,10 +177,20 @@ public final class TextPreviewView: NSView {
     public func reload() {
         let plainOrigin = plainScroll.contentView.bounds.origin
         let richOrigin = richScroll.contentView.bounds.origin
+        // Text loads in the background: the scroll position is put back
+        // once it is shown.
+        pendingScroll = (plainOrigin, richOrigin)
         load()
-        plainScroll.contentView.scroll(to: plainOrigin)
+        restorePendingScroll()
+    }
+
+    private var pendingScroll: (plain: NSPoint, rich: NSPoint)?
+
+    private func restorePendingScroll() {
+        guard let origins = pendingScroll else { return }
+        plainScroll.contentView.scroll(to: origins.plain)
         plainScroll.reflectScrolledClipView(plainScroll.contentView)
-        richScroll.contentView.scroll(to: richOrigin)
+        richScroll.contentView.scroll(to: origins.rich)
         richScroll.reflectScrolledClipView(richScroll.contentView)
     }
 
@@ -494,8 +505,23 @@ public final class TextPreviewView: NSView {
             loadPDF(url)
             return
         }
+        // Reading the file can take a moment on a network share or in
+        // iCloud: do it off the main thread so the selection shows at once.
+        loadedFile = nil
+        Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<TextPreview.Result, Error> in
+                Result { try TextPreview.load(url) }
+            }.value
+            guard let self, self.url == url, self.comparison == nil else { return }
+            self.showText(result, url: url)
+            self.restorePendingScroll()
+            self.pendingScroll = nil
+        }
+    }
+
+    private func showText(_ result: Result<TextPreview.Result, Error>, url: URL) {
         do {
-            switch try TextPreview.load(url) {
+            switch try result.get() {
             case .text(let loaded):
                 loadedFile = loaded
                 editButton.isHidden = false
