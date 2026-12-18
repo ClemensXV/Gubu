@@ -894,6 +894,14 @@ public final class BrowserTabsViewController: NSViewController {
         preview.syncComparisonScroll(to: offset)
     }
 
+    /// What the preview area shows while it is open and in front.
+    public var previewedURL: URL? {
+        isPreviewVisible && selectedTerminal == nil ? preview.url : nil
+    }
+
+    /// A terminal is in front in the bottom area.
+    public var showsTerminal: Bool { isPreviewVisible && selectedTerminal != nil }
+
     public func togglePreview() {
         setPreviewVisible(!isPreviewVisible)
     }

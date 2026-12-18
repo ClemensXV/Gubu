@@ -320,6 +320,14 @@ public enum MenuBuilder {
         workspacesItem.submenu = workspacesMenu
         menu.addItem(workspacesItem)
         menu.addItem(.separator())
+        let shareItem = makeItem(NSLocalizedString("Share with AI", comment: "Window menu item; a checkmark shows it is on"), #selector(MainWindowController.toggleShareWithAI(_:)), "", [], target)
+        shareItem.toolTip = NSLocalizedString("Let AI tools such as Claude Code see the folder and selection of the visible tab in each pane of this window and steer them. They cannot change files here.", comment: "Window menu item tooltip")
+        menu.addItem(shareItem)
+        let setupItem = makeItem(NSLocalizedString("Copy Claude Code Setup Command", comment: "Window menu item"), #selector(MainWindowController.copyClaudeCodeSetupCommand(_:)), "", [], target)
+        setupItem.toolTip = NSLocalizedString("Copy the terminal command that connects Claude Code to Gubu, for every folder", comment: "Window menu item tooltip")
+        menu.addItem(setupItem)
+        menu.addItem(makeItem(NSLocalizedString("New AI Access Token…", comment: "Window menu item"), #selector(MainWindowController.resetAIAccessToken(_:)), "", [], target))
+        menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("Bring All to Front", comment: "Window menu item"), action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         NSApp.windowsMenu = menu
         item.submenu = menu

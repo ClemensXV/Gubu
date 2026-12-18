@@ -67,7 +67,9 @@ final class TestingBridge: NSObject {
         "addTerminal:",
         "invertSelection:",
         "deleteImmediately:",
-        "useNextShortcutLayout:"
+        "useNextShortcutLayout:",
+        "toggleShareWithAI:",
+        "copyClaudeCodeSetupCommand:"
     ]
 
     init(controller: MainWindowController) {

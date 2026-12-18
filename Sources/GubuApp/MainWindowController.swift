@@ -9,8 +9,8 @@ import GubuUI
 @MainActor
 public final class MainWindowController: NSWindowController {
     private let sidebarViewController: SidebarViewController
-    private let leftTabs: BrowserTabsViewController
-    private let rightTabs: BrowserTabsViewController
+    let leftTabs: BrowserTabsViewController
+    let rightTabs: BrowserTabsViewController
     private let rootSplit: NSSplitViewController
     private let panesSplit: NSSplitViewController
     private let stateStore: WindowStateStore
@@ -32,7 +32,7 @@ public final class MainWindowController: NSWindowController {
     private let shortcuts = ShortcutStore()
 
     private(set) var isSinglePane = false
-    private var activePaneIndex = 0
+    private(set) var activePaneIndex = 0
     /// Swallows Tab so focus cycles between the two file panes only.
     nonisolated(unsafe) private var tabKeyMonitor: Any?
 
@@ -2730,7 +2730,7 @@ public final class MainWindowController: NSWindowController {
 extension MainWindowController: NSToolbarDelegate {
     private static let identifiers: [NSToolbarItem.Identifier] = [
         .init("undo"), .init("redo"), .flexibleSpace,
-        .init("singlePane"), .init("newFolder"), .init("trash"), .init("hidden")
+        .init("singlePane"), .init("newFolder"), .init("trash"), .init("hidden"), shareWithAIItem
     ]
 
     public func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -2749,6 +2749,7 @@ extension MainWindowController: NSToolbarDelegate {
         if identifier == .flexibleSpace || identifier == .space {
             return nil
         }
+        if identifier == Self.shareWithAIItem { return makeShareWithAIItem() }
         let item = NSToolbarItem(itemIdentifier: identifier)
         switch identifier.rawValue {
         case "undo":

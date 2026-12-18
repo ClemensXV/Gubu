@@ -21,7 +21,8 @@ public final class MCPListener: @unchecked Sendable {
         self.server = server
     }
 
-    /// Listens on `port` of the loopback address.
+    /// Listens on `port` of the loopback address. Call `start` and `stop`
+    /// on the main queue.
     public func start(port: UInt16) throws {
         stop()
         let parameters = NWParameters.tcp
@@ -38,9 +39,11 @@ public final class MCPListener: @unchecked Sendable {
             case .cancelled: mapped = .stopped
             default: return
             }
-            if case .failed = mapped { listener.cancel() }
-            let handler = self?.onStateChange
-            DispatchQueue.main.async { handler?(mapped) }
+            DispatchQueue.main.async {
+                // A listener that was replaced in the meantime says nothing.
+                guard let self, self.listener === listener else { return }
+                self.onStateChange?(mapped)
+            }
         }
         listener.newConnectionHandler = { [weak self] connection in
             self?.accept(connection)

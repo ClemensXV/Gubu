@@ -80,6 +80,9 @@ extension MainWindowController: NSMenuItemValidation {
         case #selector(toggleTransferQueue(_:)):
             menuItem.state = TransferQueue.shared.isSequential ? .on : .off
             return true
+        case #selector(toggleShareWithAI(_:)):
+            menuItem.state = isSharingWithAI ? .on : .off
+            return true
         case #selector(makeListTextBigger(_:)), #selector(makeListTextSmaller(_:)), #selector(resetListTextSize(_:)):
             return validateSizeItem(menuItem)
         case #selector(openSelection(_:)):
