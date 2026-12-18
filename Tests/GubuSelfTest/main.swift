@@ -626,6 +626,17 @@ do {
     let macItems = parser.items(from: macListing, base: base, showHidden: true)
     check(macItems.map(\.name).sorted() == ["folder", "server file.txt"], "listings with full paths and \"?\" link counts (macOS sftp-server) are read")
 
+    do {
+        let calendar = Calendar.current
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 3))!
+        let recent = UnixListingParser.parseRecentDate("Dec 18 02:34", now: now)
+        check(recent.map { calendar.dateComponents([.year, .month, .day, .hour, .minute], from: $0) }
+              == DateComponents(year: 2026, month: 12, day: 18, hour: 2, minute: 34),
+              "remote dates without a year keep their day and time")
+        let lastYear = UnixListingParser.parseRecentDate("Dec 30 10:00", now: calendar.date(from: DateComponents(year: 2027, month: 1, day: 5))!)
+        check(lastYear.map { calendar.component(.year, from: $0) } == 2026, "remote dates without a year are never in the future")
+    }
+
     let ftpListing = """
     lrwxrwxrwx    1 0        0               8 Aug 20  2004 CRYPTO.README -> .message
     -rw-r--r--    1 0        0           17864 Oct 23  2003 MISSING-FILES

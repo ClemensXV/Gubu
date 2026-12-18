@@ -238,12 +238,25 @@ public struct UnixListingParser: Sendable {
 
     private static func parseDate(_ text: String) -> Date? {
         if text.contains(":") {
-            guard let date = shortDateFormatter.date(from: text) else { return nil }
-            let calendar = Calendar.current
-            let year = calendar.component(.year, from: Date())
-            return calendar.date(bySetting: .year, value: year, of: date) ?? date
+            return parseRecentDate(text, now: Date())
         }
         return longDateFormatter.date(from: text)
+    }
+
+    /// "Dec 18 02:34": ls leaves the year out for the last six months, so
+    /// it is this year, or last year when that would be in the future.
+    /// (Calendar's date(bySetting: .year) jumps to the next 1 January.)
+    public static func parseRecentDate(_ text: String, now: Date) -> Date? {
+        guard let parsed = shortDateFormatter.date(from: text) else { return nil }
+        let calendar = Calendar.current
+        var parts = calendar.dateComponents([.month, .day, .hour, .minute], from: parsed)
+        parts.year = calendar.component(.year, from: now)
+        guard let date = calendar.date(from: parts) else { return nil }
+        if date > now.addingTimeInterval(86_400) {
+            parts.year = (parts.year ?? 0) - 1
+            return calendar.date(from: parts)
+        }
+        return date
     }
 }
 
