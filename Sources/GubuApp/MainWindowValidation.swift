@@ -133,6 +133,13 @@ extension MainWindowController: NSMenuItemValidation {
             return !activePane.model.isRemote
                 && !activePane.model.isArchive
                 && !activePane.selectedItems.isEmpty
+        case #selector(deleteImmediately(_:)):
+            return editingTextView?.isEditable != true && !terminalHasFocus
+                && !activePane.model.isRemote && !activePane.model.isArchive && !activePane.selectedItems.isEmpty
+        case #selector(shareSelection(_:)):
+            return activePane.canShareSelection
+        case #selector(invertSelection(_:)):
+            return editingTextView?.isEditable != true && !terminalHasFocus
         case #selector(toggleRemoteFolderSizes(_:)):
             menuItem.state = FolderSizer.isAutomaticForRemote ? .on : .off
             return FolderSizer.isAutomatic

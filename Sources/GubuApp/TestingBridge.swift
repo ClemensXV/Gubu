@@ -64,7 +64,10 @@ final class TestingBridge: NSObject {
         "discardGitChanges:",
         "duplicateSelection:",
         "extractHere:",
-        "addTerminal:"
+        "addTerminal:",
+        "invertSelection:",
+        "deleteImmediately:",
+        "useNextShortcutLayout:"
     ]
 
     init(controller: MainWindowController) {

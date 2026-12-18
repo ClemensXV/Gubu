@@ -72,6 +72,7 @@ was called Hippo before.
   that direction, and Go › Recent Folders lists the last 20 folders you
   opened, across tabs and launches.
 - Select by Pattern (+) and Deselect by Pattern (−): `*.jpg; IMG_2024*`.
+  Invert Selection (*) selects everything else.
 - **Treemap.** Select a folder and click the large Show Treemap area in the preview (or
   right-click › Show Treemap): every file and folder becomes a rectangle sized
   by the space it takes. Hover for name, size and share; click an item to
@@ -113,6 +114,10 @@ was called Hippo before.
 
 - New folder, rename, duplicate, move to Trash (with confirmation), reveal in
   Finder, open in Terminal, Open With, Get Info and Quick Look.
+- Delete Immediately (⌥⌘⌫, or the third button when Move to Trash asks)
+  deletes past the Trash; it is final and not undone.
+- Share… (File menu or right-click) sends the selected files with AirDrop,
+  Mail, Messages and the other services of the Mac.
 - Get Info calculates a file's MD5, SHA-1, SHA-256 or SHA-512 checksum on
   request and says whether it matches a checksum you copied.
 - Terminal: Open in Terminal (⌃⌘T) opens the selected or current folder, and
@@ -288,6 +293,10 @@ into the pane's current folder. A folder can't be dropped into itself.
   open, ⌦ delete, F5 refresh) and save your own layouts under a name;
   changes go straight into the layout in use. Taking a key that is already
   used offers to move it.
+- Next Shortcut Layout (⌃⌥⌘L) goes through the layouts one by one, for a
+  laptop keyboard here and one with real F-keys there; a short message
+  names the layout and goes away by itself. That key is the same in all
+  layouts.
 - Command palette (⌘P): type part of any menu command's name, or the
   first letters of its words, and run it with Return. It shows each
   command's keys and lists the commands you ran last first.
@@ -412,11 +421,12 @@ where the layouts Classic Commander and Windows and Linux are too.
 | Rename in place (or click a selected name again) / Batch Rename | ↩ / ⌥⌘R |
 | Duplicate | ⌘D |
 | Open / Edit | ⌘O or ⌘↓ / ⌘E |
-| Move to Trash / Empty Trash | ⌘⌫ / ⇧⌘⌫ |
+| Move to Trash / Delete Immediately / Empty Trash | ⌘⌫ / ⌥⌘⌫ / ⇧⌘⌫ |
 | Reveal in Finder | ⇧⌘R |
 | Open in Terminal / Run in Terminal | ⌃⌘T / — |
 | Back / Forward / Enclosing Folder | ⌘[ / ⌘] / ⌘↑ |
 | Select / Deselect by Pattern | + / − (in the file list) |
+| Invert Selection | ⌃⌘I, or * in the file list |
 | Home / Go to Folder | ⇧⌘H / ⇧⌘G |
 | Desktop / Documents / Downloads | ⇧⌘D / ⇧⌘O / ⌥⌘L |
 | Applications / Utilities / iCloud Drive | ⇧⌘A / ⇧⌘U / ⇧⌘I |
@@ -437,6 +447,7 @@ where the layouts Classic Commander and Windows and Linux are too.
 | Activity | ⌥⌘A |
 | Cancel a running transfer | Esc |
 | Command Palette | ⌘P |
+| Next Shortcut Layout | ⌃⌥⌘L |
 | Settings | ⌘, |
 
 ## Adding a language

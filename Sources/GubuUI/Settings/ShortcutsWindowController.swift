@@ -232,6 +232,12 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
         fatalError("init(coder:) is not supported")
     }
 
+    /// Shows the layout in use again, after it was changed from outside.
+    public func refresh() {
+        guard window?.isVisible == true else { return }
+        reloadAll()
+    }
+
     public func present() {
         reloadAll()
         showWindow(nil)

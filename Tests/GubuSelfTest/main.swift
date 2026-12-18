@@ -2099,6 +2099,38 @@ do {
     check(resolved["goBack:"]?.count == 1, "its other key stays")
 }
 
+// MARK: - Switching layouts with a key
+
+do {
+    let suite = "GubuSelfTest.nextLayout.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = ShortcutStore(defaults: defaults, storageKey: "s")
+    check(store.currentLayout == .preset(.standard), "the layout in use starts as Gubu Default")
+    check(store.useNextLayout() == .preset(.classicCommander) && store.preset == .classicCommander, "the next layout is the next ready-made one")
+    check(store.useNextLayout() == .preset(.windowsLinux), "and then the one after")
+    check(store.useNextLayout() == .preset(.standard), "after the last layout comes the first")
+
+    let own = KeyboardShortcut(key: "j", modifiers: [.option])
+    store.set(own, forID: "refresh:")
+    check(store.useNextLayout() == nil && store.preset == .standard, "unsaved keys are not thrown away by switching")
+    store.saveLayout(named: "Desk")
+    check(store.layoutChoices.last == .saved("Desk") && store.currentLayout == .saved("Desk"), "a saved layout is one of the choices")
+    check(store.useNextLayout() == .preset(.standard), "from a saved layout the round starts again")
+    for _ in 0..<3 { store.useNextLayout() }
+    check(store.currentLayout == .saved("Desk") && store.shortcut(forID: "refresh:", builtIn: nil) == own, "the round reaches the saved layout with its keys")
+
+    // The key that switches is the same in every layout.
+    let switchKey = KeyboardShortcut(key: "k", modifiers: [.control, .option])
+    let builtIn = KeyboardShortcut(key: "l", modifiers: [.control, .option, .command])
+    store.set(switchKey, forID: ShortcutStore.nextLayoutCommandID)
+    check(!store.hasUnsavedChanges, "the switching key is no change to a layout")
+    store.useNextLayout()
+    check(store.shortcut(forID: ShortcutStore.nextLayoutCommandID, builtIn: builtIn) == switchKey, "the switching key stays when the layout changes")
+    store.reset(id: ShortcutStore.nextLayoutCommandID)
+    check(store.shortcut(forID: ShortcutStore.nextLayoutCommandID, builtIn: builtIn) == builtIn, "and can go back to its default")
+}
+
 // MARK: - Command palette
 
 do {

@@ -517,6 +517,30 @@ public final class MainWindowController: NSWindowController {
         return result
     }
 
+    // MARK: - Switching the shortcut layout
+
+    /// Switches to the next layout and says which one it is, in a message
+    /// that goes away by itself.
+    @objc func useNextShortcutLayout(_ sender: Any?) {
+        guard let window else { return }
+        let detail = NSLocalizedString("Shortcut Layout", comment: "Small print above the layout's name when switching layouts")
+        guard let next = shortcuts.useNextLayout() else {
+            NSSound.beep()
+            HUDMessage.show(
+                NSLocalizedString("Save your changed keys first", comment: "Message when the layout cannot be switched"),
+                detail: NSLocalizedString("Settings ▸ Keyboard Shortcuts ▸ Save As…", comment: "Where to save changed keys"),
+                over: window
+            )
+            return
+        }
+        applyShortcuts()
+        shortcutsWindowController?.refresh()
+        #if DEBUG
+        if case .preset(let preset) = next { ScriptedDialogAnswers.log("[layout] \(preset.rawValue)") }
+        #endif
+        HUDMessage.show(next.title, detail: detail, over: window)
+    }
+
     // MARK: - Command palette
 
     private lazy var commandPalette: CommandPaletteController = {
@@ -1648,7 +1672,10 @@ public final class MainWindowController: NSWindowController {
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window?.windowNumber ?? 0,
             context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0
         ) else { return false }
-        return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+        // ⌘ keys go to the menu bar itself; all others take the way they
+        // take from the file list.
+        if modifiers.contains(.command) { return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false }
+        return MenuKeyRouting.performMenuKey(event)
     }
 
     /// Invokes a whitelisted selector on the active pane or the controller.
@@ -2304,6 +2331,20 @@ public final class MainWindowController: NSWindowController {
         // ⌘⌫ in a terminal deletes the line there, never files.
         if terminalHasFocus { return }
         activePane.performMoveToTrash()
+    }
+
+    @objc public func deleteImmediately(_ sender: Any?) {
+        if terminalHasFocus { return }
+        activePane.performDeleteImmediately()
+    }
+
+    @objc public func shareSelection(_ sender: Any?) {
+        activePane.performShare()
+    }
+
+    @objc public func invertSelection(_ sender: Any?) {
+        if terminalHasFocus { return }
+        activePane.invertSelection()
     }
 
     @objc public func copyToOtherPane(_ sender: Any?) {

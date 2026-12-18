@@ -6,8 +6,15 @@ import Foundation
 public protocol ItemOperationQuestions: OperationNoticing {
     /// Move these items to the Trash?
     func confirmTrash(_ items: [FileItem]) -> Bool
+    /// Move these items to the Trash, delete them at once, or neither?
+    /// Without an answer of its own this is `confirmTrash`.
+    func trashChoice(_ items: [FileItem]) -> TrashChoice
     /// Their volume has no Trash: delete them for good?
     func confirmPermanentDelete(_ items: [FileItem]) -> Bool
+    /// Delete these items at once, past the Trash? Asked for the command
+    /// Delete Immediately. Without an answer of its own this is
+    /// `confirmPermanentDelete`.
+    func confirmDeleteImmediately(_ items: [FileItem]) -> Bool
     /// Delete these server items for good?
     func confirmRemoteDelete(_ items: [FileItem]) -> Bool
     /// The name for a new folder; `nil` cancels.
@@ -18,10 +25,30 @@ public protocol ItemOperationQuestions: OperationNoticing {
     func show(_ error: Error)
 }
 
+/// The answers to "Move to the Trash?".
+public enum TrashChoice: Sendable, Equatable {
+    case trash
+    /// Past the Trash: final, and not undone.
+    case deleteImmediately
+    case cancel
+}
+
+public extension ItemOperationQuestions {
+    func trashChoice(_ items: [FileItem]) -> TrashChoice {
+        confirmTrash(items) ? .trash : .cancel
+    }
+
+    func confirmDeleteImmediately(_ items: [FileItem]) -> Bool {
+        confirmPermanentDelete(items)
+    }
+}
+
 // MARK: - Trash
 
 /// Moves local items to the Trash after a yes. On a volume without a Trash
-/// it asks for deleting them for good instead, once.
+/// it asks for deleting them for good instead, once. With `immediately`,
+/// or when the answer to the Trash question is Delete Immediately, the
+/// items are deleted for good: nothing to undo.
 @MainActor
 public final class TrashOperation {
     public let items: [FileItem]
@@ -33,16 +60,19 @@ public final class TrashOperation {
     private let volumeHasTrash: (URL) -> Bool
     private let activity: ActivityLog
     private var expectsNoTrash = false
+    private var deletesForGood: Bool
     private var activityID: UUID?
 
     public init(
         items: [FileItem],
+        immediately: Bool = false,
         questions: ItemOperationQuestions,
         provider: FileProvider = LocalFileProvider(),
         volumeHasTrash: @escaping (URL) -> Bool = { LocalFileProvider.volumeHasTrash(for: $0) },
         activity: ActivityLog = .shared
     ) {
         self.items = items
+        self.deletesForGood = immediately
         self.questions = questions
         self.provider = provider
         self.volumeHasTrash = volumeHasTrash
@@ -55,15 +85,28 @@ public final class TrashOperation {
         // A volume without a Trash (many network shares): say that deleting
         // is final there and ask for that, instead of failing item by item.
         expectsNoTrash = items.allSatisfy { !volumeHasTrash($0.url) }
-        if expectsNoTrash {
+        if deletesForGood {
+            guard questions.confirmDeleteImmediately(items) else { return false }
+        } else if expectsNoTrash {
             guard questions.confirmPermanentDelete(items) else { return false }
         } else {
-            guard questions.confirmTrash(items) else { return false }
+            switch questions.trashChoice(items) {
+            case .trash: break
+            case .deleteImmediately: deletesForGood = true
+            case .cancel: return false
+            }
         }
-        let title = FileOperationRecord(
-            kind: .trash,
-            pairs: items.map { .init(source: $0.url, target: $0.url) }
-        ).title
+        let title: String
+        if deletesForGood {
+            title = items.count == 1
+                ? String(format: NSLocalizedString("Delete “%@”", comment: "Activity title; file name"), items[0].name)
+                : String(format: NSLocalizedString("Delete %ld items", comment: "Activity title; item count"), items.count)
+        } else {
+            title = FileOperationRecord(
+                kind: .trash,
+                pairs: items.map { .init(source: $0.url, target: $0.url) }
+            ).title
+        }
         let detail = items.count == 1
             ? items[0].url.deletingLastPathComponent().path
             : String(format: NSLocalizedString("%ld items", comment: "Item count"), items.count)
@@ -75,7 +118,15 @@ public final class TrashOperation {
         var pairs: [FileOperationRecord.Pair] = []
         var failures: [String] = []
         var withoutTrash: [FileItem] = []
-        for item in items {
+        for item in items where deletesForGood {
+            do {
+                try await provider.delete(item.url)
+            } catch {
+                failures.append("\(item.url.lastPathComponent): \(error.localizedDescription)")
+                questions.show(error)
+            }
+        }
+        for item in items where !deletesForGood {
             do {
                 let trashed = try await provider.trash(item.url)
                 pairs.append(.init(source: item.url, target: trashed))

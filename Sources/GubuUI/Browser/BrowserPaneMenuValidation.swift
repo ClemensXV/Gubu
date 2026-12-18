@@ -30,6 +30,12 @@ extension BrowserPaneViewController: NSMenuItemValidation {
         if menuItem.action == #selector(removeCloudDownloadAction) {
             return canRemoveCloudDownload
         }
+        if menuItem.action == #selector(shareAction) {
+            return canShareSelection
+        }
+        if menuItem.action == #selector(deleteImmediatelyAction) {
+            return !model.isRemote && !model.isArchive && !selectedItems.isEmpty
+        }
         if menuItem.action == #selector(showTreemapAction) {
             return !model.isRemote && !model.isArchive && selectedItems.count == 1 && selectedItems[0].isDirectory
         }

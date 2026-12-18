@@ -52,6 +52,9 @@ func runItemOperationBuildingBlockTests() async {
 @MainActor
 final class ScriptedItemAnswers: ItemOperationQuestions {
     var trashAnswer = true
+    /// The third answer to the Trash question: delete at once.
+    var trashChoiceAnswer: TrashChoice?
+    var immediateAnswer = true
     var permanentAnswers: [Bool] = []
     var remoteDeleteAnswer = true
     var folderName: String? = "untitled folder"
@@ -62,6 +65,12 @@ final class ScriptedItemAnswers: ItemOperationQuestions {
     private(set) var notices: [OperationNotice] = []
 
     func confirmTrash(_ items: [FileItem]) -> Bool { asked.append("trash \(items.map(\.name))"); return trashAnswer }
+    func trashChoice(_ items: [FileItem]) -> TrashChoice {
+        guard let trashChoiceAnswer else { return confirmTrash(items) ? .trash : .cancel }
+        asked.append("trash \(items.map(\.name))")
+        return trashChoiceAnswer
+    }
+    func confirmDeleteImmediately(_ items: [FileItem]) -> Bool { asked.append("immediately \(items.map(\.name))"); return immediateAnswer }
     func confirmPermanentDelete(_ items: [FileItem]) -> Bool {
         asked.append("permanent \(items.map(\.name))")
         return permanentAnswers.isEmpty ? false : permanentAnswers.removeFirst()
@@ -164,6 +173,34 @@ func runItemOperationTests() async {
         check(names(dir).isEmpty && names(provider.trashFolder) == ["a.txt", "b.txt"], "both items are in the Trash")
         check(records.count == 1 && records[0].kind == .trash && records[0].pairs.map(\.target.lastPathComponent) == ["a.txt", "b.txt"], "trashing leaves an undo record with the Trash places")
         check(log.entries.first?.status == .completed && log.entries.first?.detail == "2 items", "trashing is completed in Activity")
+    }
+    // Delete Immediately as the answer to the Trash question: deleted,
+    // not trashed, nothing to undo.
+    do {
+        let (dir, provider, answers, log) = setUp(["a.txt", "b.txt"])
+        answers.trashChoiceAnswer = .deleteImmediately
+        let op = TrashOperation(items: [fileItem(dir.appendingPathComponent("a.txt"))], questions: answers, provider: provider, volumeHasTrash: { _ in true }, activity: log)
+        var records: [FileOperationRecord] = []
+        op.onRecord = { records.append($0) }
+        check(op.prepare(), "Delete Immediately in the Trash question goes ahead")
+        await op.run()
+        check(answers.asked == ["trash [\"a.txt\"]"], "it is one question, with no second one after it")
+        check(names(dir) == ["b.txt"] && names(provider.trashFolder).isEmpty, "the item is deleted, not in the Trash")
+        check(records.isEmpty && log.entries.first?.status == .completed && log.entries.first?.title == "Delete “a.txt”", "it leaves no undo record and says Delete in Activity")
+    }
+    // The command Delete Immediately asks its own question.
+    do {
+        let (dir, provider, answers, log) = setUp(["a.txt", "b.txt"])
+        let items = ["a.txt", "b.txt"].map { fileItem(dir.appendingPathComponent($0)) }
+        answers.immediateAnswer = false
+        check(!TrashOperation(items: items, immediately: true, questions: answers, provider: provider, volumeHasTrash: { _ in true }, activity: log).prepare()
+              && names(dir) == ["a.txt", "b.txt"] && log.entries.isEmpty, "no to Delete Immediately keeps everything")
+        answers.immediateAnswer = true
+        let op = TrashOperation(items: items, immediately: true, questions: answers, provider: provider, volumeHasTrash: { _ in true }, activity: log)
+        check(op.prepare(), "yes to Delete Immediately goes ahead")
+        await op.run()
+        check(answers.asked == ["immediately [\"a.txt\", \"b.txt\"]", "immediately [\"a.txt\", \"b.txt\"]"], "it never asks the Trash question")
+        check(names(dir).isEmpty && names(provider.trashFolder).isEmpty && log.entries.first?.title == "Delete 2 items", "both items are deleted for good")
     }
     // A volume without a Trash: one question, for deleting for good, then deleted.
     do {

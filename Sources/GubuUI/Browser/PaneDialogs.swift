@@ -293,6 +293,50 @@ extension PaneDialogs: ItemOperationQuestions {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
+    /// The same question with a third answer, set apart from the other
+    /// two and red: delete at once, past the Trash.
+    func trashChoice(_ items: [FileItem]) -> TrashChoice {
+        #if DEBUG
+        if let word = ScriptedDialogAnswers.next("move to Trash \(items.map(\.name))") {
+            return word == "yes" ? .trash : (word == "delete" ? .deleteImmediately : .cancel)
+        }
+        #endif
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = items.count == 1
+            ? String(format: NSLocalizedString("Move “%@” to the Trash?", comment: "Confirmation title; %@ is the item name"), items[0].name)
+            : String(format: NSLocalizedString("Move %ld items to the Trash?", comment: "Confirmation title"), items.count)
+        alert.informativeText = NSLocalizedString("You can restore deleted items from the Trash. Delete Immediately is final and cannot be undone.", comment: "Trash confirmation text")
+        alert.addButton(withTitle: NSLocalizedString("Move to Trash", comment: "Alert button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        alert.buttons.last?.keyEquivalent = "\u{1b}"
+        let delete = alert.addButton(withTitle: NSLocalizedString("Delete Immediately", comment: "Alert button: delete past the Trash"))
+        delete.hasDestructiveAction = true
+        delete.toolTip = NSLocalizedString("Delete for good, without the Trash. This cannot be undone.", comment: "Alert button tooltip")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return .trash
+        case .alertThirdButtonReturn: return .deleteImmediately
+        default: return .cancel
+        }
+    }
+
+    /// For the command Delete Immediately.
+    func confirmDeleteImmediately(_ items: [FileItem]) -> Bool {
+        #if DEBUG
+        if let word = ScriptedDialogAnswers.next("delete immediately \(items.map(\.name))") { return word == "yes" }
+        #endif
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = items.count == 1
+            ? String(format: NSLocalizedString("Delete “%@” immediately?", comment: "Confirmation title; %@ is the item name"), items[0].name)
+            : String(format: NSLocalizedString("Delete %ld items immediately?", comment: "Confirmation title"), items.count)
+        alert.informativeText = NSLocalizedString("They do not go to the Trash. This cannot be undone.", comment: "Delete immediately confirmation text")
+        alert.addButton(withTitle: NSLocalizedString("Delete", comment: "Alert button")).hasDestructiveAction = true
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        alert.buttons.last?.keyEquivalent = "\u{1b}"
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     /// For volumes without a Trash: deleting is final and has to be confirmed.
     func confirmPermanentDelete(_ items: [FileItem]) -> Bool {
         #if DEBUG

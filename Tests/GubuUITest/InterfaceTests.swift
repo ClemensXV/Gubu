@@ -244,4 +244,41 @@ func runInterfaceTests(_ driver: AppDriver) {
     let listed = driver.waitForLine(after: beforePalette) { $0.hasPrefix("[palette]") }
     check(listed?.hasPrefix("[palette] Duplicate") == true, "the command palette finds a command by part of its name (\(listed ?? "no answer"))")
     check(waitUntil { fm.fileExists(atPath: left.appendingPathComponent("key1 copy.txt").path) }, "and Return runs it")
+
+    // MARK: Invert selection, delete immediately
+
+    select("key*")
+    let keyFiles = driver.report()?.active.selected ?? []
+    let everything = driver.report()?.active.first ?? []
+    invoke("invertSelection:")
+    _ = expect("Invert Selection selects exactly what was not selected") {
+        !keyFiles.isEmpty && Set($0.active.selected) == Set(everything).subtracting(keyFiles)
+    }
+    invoke("invertSelection:")
+    _ = expect("and again brings the selection back") { Set($0.active.selected) == Set(keyFiles) }
+
+    // Delete Immediately as the third answer of the Trash question.
+    select("key1 copy.txt")
+    _ = expect("a file is selected to be deleted") { $0.active.selected == ["key1 copy.txt"] }
+    answers("delete")
+    invoke("moveToTrash:")
+    check(waitUntil { !fm.fileExists(atPath: left.appendingPathComponent("key1 copy.txt").path) }, "Delete Immediately in the Trash question deletes the file")
+    select("key2.txt")
+    _ = expect("another file is selected") { $0.active.selected == ["key2.txt"] }
+    answers("yes")
+    invoke("deleteImmediately:")
+    check(waitUntil { !fm.fileExists(atPath: left.appendingPathComponent("key2.txt").path) }, "the command Delete Immediately deletes after a yes")
+
+    // MARK: Next shortcut layout
+
+    let beforeSwitch = driver.mark
+    invoke("useNextShortcutLayout:")
+    let switched = driver.waitForLine(after: beforeSwitch) { $0.hasPrefix("[layout]") }
+    check(switched == "[layout] classicCommander", "Next Shortcut Layout switches to the next layout (\(switched ?? "no answer"))")
+    select("key1.txt")
+    _ = expect("a file is selected for the layout's key") { $0.active.selected == ["key1.txt"] }
+    try? fm.removeItem(at: right.appendingPathComponent("key1.txt"))
+    press(f5)
+    check(waitUntil { fm.fileExists(atPath: right.appendingPathComponent("key1.txt").path) }, "and its keys work at once")
+    driver.send("shortcutPreset", ["name": "standard"])
 }

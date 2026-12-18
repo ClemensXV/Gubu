@@ -755,7 +755,13 @@ public final class BrowserPaneViewController: NSViewController {
         menu.addItem(withTitle: NSLocalizedString("Batch Rename…", comment: "Context menu item"), action: #selector(batchRenameAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Compress", comment: "Context menu item"), action: #selector(compressAction), keyEquivalent: "")
         menu.addItem(.separator())
+        menu.addItem(withTitle: NSLocalizedString("Share…", comment: "Context menu item"), action: #selector(shareAction), keyEquivalent: "")
+        menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("Move to Trash", comment: "Context menu item"), action: #selector(moveToTrashAction), keyEquivalent: "")
+        let deleteNow = menu.addItem(withTitle: NSLocalizedString("Delete Immediately…", comment: "Context menu item"), action: #selector(deleteImmediatelyAction), keyEquivalent: "")
+        // As in Finder: shown in place of Move to Trash while ⌥ is held.
+        deleteNow.isAlternate = true
+        deleteNow.keyEquivalentModifierMask = [.option]
         menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("Reveal in Finder", comment: "Context menu item"), action: #selector(revealInFinderAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Open in Terminal", comment: "Context menu item"), action: #selector(openInTerminalAction), keyEquivalent: "")
@@ -1521,6 +1527,39 @@ public final class BrowserPaneViewController: NSViewController {
         return matched.count
     }
 
+    /// Selects what was not selected and the other way round.
+    public func invertSelection() {
+        let all = rows.compactMap { row -> URL? in
+            if case .item(let item) = row { return item.url }
+            return nil
+        }
+        applySelection(Set(all).subtracting(selectedItems.map(\.url)), scroll: false)
+        updateStatus()
+        activate()
+    }
+
+    /// Whether the selection can go to AirDrop, Mail and the like: files
+    /// on this Mac.
+    public var canShareSelection: Bool {
+        !model.isRemote && !model.isArchive && !selectedItems.isEmpty && selectedItems.allSatisfy { $0.url.isFileURL }
+    }
+
+    /// Opens the system's share menu for the selection, at its first item.
+    @objc func shareAction() {
+        guard canShareSelection else { NSSound.beep(); return }
+        let picker = NSSharingServicePicker(items: selectedItems.map(\.url))
+        if model.settings.mode == .icon, let path = collectionView.selectionIndexPaths.sorted().first,
+           let frame = collectionView.layoutAttributesForItem(at: path)?.frame {
+            picker.show(relativeTo: frame.intersection(collectionView.visibleRect), of: collectionView, preferredEdge: .maxY)
+        } else if tableView.selectedRow >= 0 {
+            let row = tableView.rect(ofRow: tableView.selectedRow).intersection(tableView.visibleRect)
+            picker.show(relativeTo: row.isEmpty ? tableView.visibleRect : row, of: tableView, preferredEdge: .maxY)
+        } else {
+            picker.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        }
+    }
+    public func performShare() { shareAction() }
+
     public var selectedItems: [FileItem] {
         if model.settings.mode == .icon {
             let sections = iconSections
@@ -2257,7 +2296,13 @@ public final class BrowserPaneViewController: NSViewController {
         compressSelection()
     }
 
-    @objc func moveToTrashAction() {
+    @objc func moveToTrashAction() { trashSelection(immediately: false) }
+
+    /// Deletes the selection for good, past the Trash, after a yes.
+    @objc func deleteImmediatelyAction() { trashSelection(immediately: true) }
+    public func performDeleteImmediately() { deleteImmediatelyAction() }
+
+    private func trashSelection(immediately: Bool) {
         guard !model.isArchive else { NSSound.beep(); return }
         let items = selectedItems
         guard !items.isEmpty else { return }
@@ -2266,7 +2311,7 @@ public final class BrowserPaneViewController: NSViewController {
             deleteRemoteSelection(items)
             return
         }
-        let operation = TrashOperation(items: items, questions: dialogs)
+        let operation = TrashOperation(items: items, immediately: immediately, questions: dialogs)
         guard operation.prepare() else { return }
         operation.onRecord = { self.onOperation?($0) }
         Task {
@@ -3169,24 +3214,53 @@ private final class SelectionFrameView: NSView {
 /// offers ⌘ keys to the menu before the focused view, so otherwise the
 /// list would use ⌥J as type-select.
 @MainActor
-enum MenuKeyRouting {
-    /// "+" and "−" open Select by Pattern and Deselect by Pattern, as in
-    /// two-pane commanders.
+public enum MenuKeyRouting {
+    /// "+" and "−" open Select by Pattern and Deselect by Pattern, and "*"
+    /// inverts the selection, as in two-pane commanders.
     static func performPatternKey(_ event: NSEvent, from sender: Any) -> Bool {
         guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return false }
         switch event.characters {
         case "+": return NSApp.sendAction(Selector(("selectByPattern:")), to: nil, from: sender)
         case "-": return NSApp.sendAction(Selector(("deselectByPattern:")), to: nil, from: sender)
+        case "*": return NSApp.sendAction(Selector(("invertSelection:")), to: nil, from: sender)
         default: return false
         }
     }
 
-    static func performMenuKey(_ event: NSEvent) -> Bool {
+    /// Offers a key without ⌘ to the menu bar. The menu item with exactly
+    /// this key runs; AppKit alone would also take an item that wants ⇧
+    /// as well, and so run Duplicate (⇧F5) for F5 where both have a key.
+    public static func performMenuKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control])
         let isFunctionKey = (event.charactersIgnoringModifiers?.unicodeScalars.first?.value).map { (0xF704...0xF70F).contains($0) } ?? false
         // ⌦ (key code 117) is a layout's key for Move to Trash.
         guard !flags.isEmpty || isFunctionKey || event.keyCode == 117, !flags.contains(.command) else { return false }
-        return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+        guard let mainMenu = NSApp.mainMenu else { return false }
+        if let item = exactItem(for: event, in: mainMenu) {
+            item.menu?.update()
+            guard item.isEnabled, let action = item.action else { return false }
+            return NSApp.sendAction(action, to: item.target, from: item)
+        }
+        return mainMenu.performKeyEquivalent(with: event)
+    }
+
+    /// The menu item whose key and modifiers are exactly the event's.
+    private static func exactItem(for event: NSEvent, in menu: NSMenu) -> NSMenuItem? {
+        guard var key = event.charactersIgnoringModifiers?.lowercased(), !key.isEmpty else { return nil }
+        if key == "\u{F728}" { key = "\u{7F}" }
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        func find(_ menu: NSMenu) -> NSMenuItem? {
+            for item in menu.items {
+                if let submenu = item.submenu {
+                    if let found = find(submenu) { return found }
+                } else if item.keyEquivalent == key,
+                          item.keyEquivalentModifierMask.intersection([.command, .shift, .option, .control]) == modifiers {
+                    return item
+                }
+            }
+            return nil
+        }
+        return find(menu)
     }
 }
 

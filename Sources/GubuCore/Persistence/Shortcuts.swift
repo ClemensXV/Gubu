@@ -278,7 +278,7 @@ public final class ShortcutStore: @unchecked Sendable {
     /// preset's, else the one it was built with.
     public func keys(forID id: String, builtIn: KeyboardShortcut?) -> [KeyboardShortcut] {
         queue.sync {
-            if let stored = loadMap()[id] { return stored.keys }
+            if let stored = effectiveMap()[id] { return stored.keys }
             return loadPreset().keys[id] ?? (builtIn.map { [$0] } ?? [])
         }
     }
@@ -294,7 +294,7 @@ public final class ShortcutStore: @unchecked Sendable {
     /// command without naming the command that had it before.
     public func resolvedKeys(for items: [(id: String, builtIn: KeyboardShortcut?)]) -> [String: [KeyboardShortcut]] {
         queue.sync {
-            let map = loadMap()
+            let map = effectiveMap()
             let preset = loadPreset().keys
             var taken = Set<KeyboardShortcut>()
             var result: [String: [KeyboardShortcut]] = [:]
@@ -315,7 +315,7 @@ public final class ShortcutStore: @unchecked Sendable {
     }
 
     public func isCustomized(id: String) -> Bool {
-        queue.sync { loadMap()[id] != nil }
+        queue.sync { effectiveMap()[id] != nil }
     }
 
     /// Gives a menu item its own key; `nil` removes its shortcuts.
@@ -328,6 +328,12 @@ public final class ShortcutStore: @unchecked Sendable {
         var unique: [KeyboardShortcut] = []
         for key in keys where !unique.contains(key) { unique.append(key) }
         queue.sync {
+            if Self.layoutIndependentIDs.contains(id) {
+                var map = loadGlobalMap()
+                map[id] = Stored(Array(unique.prefix(2)))
+                saveGlobal(map)
+                return
+            }
             var map = loadMap()
             map[id] = Stored(Array(unique.prefix(2)))
             save(map)
@@ -338,11 +344,69 @@ public final class ShortcutStore: @unchecked Sendable {
     /// Back to the preset's or built-in key for this item.
     public func reset(id: String) {
         queue.sync {
+            if Self.layoutIndependentIDs.contains(id) {
+                var map = loadGlobalMap()
+                map.removeValue(forKey: id)
+                saveGlobal(map)
+                return
+            }
             var map = loadMap()
             map.removeValue(forKey: id)
             save(map)
             saveActiveLayout()
         }
+    }
+
+    // MARK: - Switching layouts
+
+    /// The command that switches to the next layout. Its key belongs to no
+    /// layout: it has to stay the same in all of them, or the first press
+    /// would take away the key for the second.
+    public static let nextLayoutCommandID = "useNextShortcutLayout:"
+    static let layoutIndependentIDs: Set<String> = [nextLayoutCommandID]
+
+    /// A layout to choose: a ready-made one or one saved under a name.
+    public enum LayoutChoice: Equatable, Sendable {
+        case preset(ShortcutPreset)
+        case saved(String)
+
+        public var title: String {
+            switch self {
+            case .preset(let preset): return preset.title
+            case .saved(let name): return name
+            }
+        }
+    }
+
+    /// Every layout, in the order the shortcuts window lists them.
+    public var layoutChoices: [LayoutChoice] {
+        ShortcutPreset.allCases.map(LayoutChoice.preset) + layoutNames.map(LayoutChoice.saved)
+    }
+
+    /// The layout in use.
+    public var currentLayout: LayoutChoice {
+        if let name = activeLayoutName { return .saved(name) }
+        return .preset(preset)
+    }
+
+    public func use(_ choice: LayoutChoice) {
+        switch choice {
+        case .preset(let preset): setPreset(preset)
+        case .saved(let name): useLayout(named: name)
+        }
+    }
+
+    /// Switches to the layout after the one in use, and from the last to
+    /// the first. Returns it, or `nil` if keys were changed and not saved
+    /// under a name yet: switching would throw them away.
+    @discardableResult
+    public func useNextLayout() -> LayoutChoice? {
+        guard !hasUnsavedChanges else { return nil }
+        let choices = layoutChoices
+        let index = choices.firstIndex(of: currentLayout) ?? -1
+        let next = choices[(index + 1) % choices.count]
+        use(next)
+        return next
     }
 
     // MARK: - Named layouts
@@ -469,6 +533,25 @@ public final class ShortcutStore: @unchecked Sendable {
             migrated[ShortcutCommand(rawValue: key)?.menuID ?? key] = value
         }
         return migrated
+    }
+
+    /// Keys that hold in every layout (see `layoutIndependentIDs`).
+    private var globalKey: String { storageKey + ".allLayouts" }
+
+    private func loadGlobalMap() -> [String: Stored] {
+        guard let data = defaults.data(forKey: globalKey),
+              let map = try? JSONDecoder().decode([String: Stored].self, from: data) else { return [:] }
+        return map
+    }
+
+    private func saveGlobal(_ map: [String: Stored]) {
+        guard let data = try? JSONEncoder().encode(map) else { return }
+        defaults.set(data, forKey: globalKey)
+    }
+
+    /// The user's own keys: those of the layout, and those for all layouts.
+    private func effectiveMap() -> [String: Stored] {
+        loadMap().merging(loadGlobalMap()) { _, global in global }
     }
 
     private func save(_ map: [String: Stored]) {
