@@ -511,9 +511,7 @@ public final class BrowserPaneViewController: NSViewController {
 
     private func configureCollectionView() {
         let layout = NSCollectionViewFlowLayout()
-        layout.itemSize = NSSize(width: 104, height: 104)
-        layout.minimumInteritemSpacing = 8
-        layout.minimumLineSpacing = 12
+        applyIconMetrics(to: layout)
         layout.sectionInset = NSEdgeInsets(top: 8, left: 12, bottom: 12, right: 12)
         layout.headerReferenceSize = NSSize(width: 0, height: 26)
 
@@ -541,6 +539,11 @@ public final class BrowserPaneViewController: NSViewController {
         collectionView.onQuickLook = { [weak self] in self?.performQuickLook() }
         collectionView.onContextMenu = { [weak self] in self?.updateContextMenuItems() }
         collectionView.onOpen = { [weak self] in self?.openSelection() }
+        collectionView.onZoomScroll = { [weak self] event in self?.zoomIcons(scroll: event) }
+        collectionView.onMagnify = { [weak self] event in self?.zoomIcons(magnify: event) }
+        observers.add(NotificationCenter.default.addObserver(forName: .gubuIconSizeDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.iconSizeDidChange() }
+        })
 
         // Double-clicks come from the click count in mouseDown: a double-click
         // gesture recognizer would hold back every single click until the
@@ -1215,6 +1218,124 @@ public final class BrowserPaneViewController: NSViewController {
         listTextSize = CGFloat(size)
         tableView.rowHeight = (22 * listTextSize / CGFloat(ListTextSize.standard)).rounded()
         tableView.reloadData()
+    }
+
+    // MARK: - Icon size
+
+    /// The pane shows icons, so ⌘+ / ⌘− / ⌘0 size the icons, not the list text.
+    public var showsIcons: Bool { model.settings.mode == .icon }
+
+    /// Tile layout for the global icon size.
+    private var iconMetrics: IconSize.Metrics { IconSize.metrics(for: IconSizeStore.shared.current) }
+
+    /// The metrics the icon view was last laid out with, to skip work when
+    /// a zoom step does not change a whole point.
+    private var appliedIconMetrics: IconSize.Metrics?
+
+    /// The point under the pointer of the zoom gesture in this pane, kept
+    /// in place while the size changes; nil zooms around the selection.
+    private var pendingZoomAnchor: NSPoint?
+
+    private func applyIconMetrics(to layout: NSCollectionViewFlowLayout) {
+        let metrics = iconMetrics
+        appliedIconMetrics = metrics
+        layout.itemSize = NSSize(width: metrics.tileWidth, height: metrics.tileHeight)
+        layout.minimumInteritemSpacing = CGFloat(metrics.interitemSpacing)
+        layout.minimumLineSpacing = CGFloat(metrics.lineSpacing)
+    }
+
+    /// ⌥ and the scroll wheel, or two fingers on a trackpad: up makes the
+    /// icons bigger, at the same rate the preview zooms.
+    private func zoomIcons(scroll event: NSEvent) {
+        let size = IconSize.afterScroll(
+            IconSizeStore.shared.current,
+            deltaY: Double(event.scrollingDeltaY),
+            precise: event.hasPreciseScrollingDeltas
+        )
+        setIconSize(size, around: collectionView.convert(event.locationInWindow, from: nil))
+    }
+
+    /// Pinching on the trackpad.
+    private func zoomIcons(magnify event: NSEvent) {
+        let size = IconSize.afterMagnification(IconSizeStore.shared.current, magnification: Double(event.magnification))
+        setIconSize(size, around: collectionView.convert(event.locationInWindow, from: nil))
+    }
+
+    private func setIconSize(_ size: Double, around point: NSPoint) {
+        pendingZoomAnchor = point
+        IconSizeStore.shared.set(size)
+        pendingZoomAnchor = nil
+    }
+
+    /// Follows a new global icon size: the layout changes in place, without
+    /// reloading the folder, and the visible tiles resize. The tile under
+    /// the pointer (or the selection, or the first visible tile) stays
+    /// where it was on screen.
+    private func iconSizeDidChange() {
+        guard let layout = collectionView.collectionViewLayout as? NSCollectionViewFlowLayout,
+              iconMetrics != appliedIconMetrics else { return }
+        let anchor = iconScrollView.isHidden ? nil : iconZoomAnchor(at: pendingZoomAnchor)
+        applyIconMetrics(to: layout)
+        let metrics = iconMetrics
+        for item in collectionView.visibleItems() {
+            (item as? IconItemView)?.apply(metrics)
+        }
+        guard let anchor else { return }
+        collectionView.layoutSubtreeIfNeeded()
+        iconScrollView.layoutSubtreeIfNeeded()
+        guard let frame = layout.layoutAttributesForItem(at: anchor.path)?.frame else { return }
+        let clip = iconScrollView.contentView
+        let y = frame.minY + anchor.fraction * frame.height - anchor.offset
+        let wanted = NSRect(origin: NSPoint(x: clip.bounds.minX, y: y), size: clip.bounds.size)
+        clip.scroll(to: clip.constrainBoundsRect(wanted).origin)
+        iconScrollView.reflectScrolledClipView(clip)
+    }
+
+    /// The tile to keep in place: its index path, the height within the
+    /// tile (0 top, 1 bottom) of the anchor point, and that point's distance
+    /// from the top of the visible area.
+    private func iconZoomAnchor(at point: NSPoint?) -> (path: IndexPath, fraction: CGFloat, offset: CGFloat)? {
+        let visible = collectionView.visibleRect
+        let visiblePaths = collectionView.indexPathsForVisibleItems().sorted()
+        func frame(_ path: IndexPath) -> NSRect? { collectionView.layoutAttributesForItem(at: path)?.frame }
+
+        if let point, visible.contains(point) {
+            // The tile under the pointer, or the nearest one beside it.
+            let nearest = visiblePaths.compactMap { path in frame(path).map { (path, $0) } }
+                .min { abs($0.1.midY - point.y) + abs($0.1.midX - point.x) < abs($1.1.midY - point.y) + abs($1.1.midX - point.x) }
+            if let (path, tile) = nearest, tile.height > 0 {
+                let fraction = min(max((point.y - tile.minY) / tile.height, 0), 1)
+                return (path, fraction, tile.minY + fraction * tile.height - visible.minY)
+            }
+        }
+        let selected = collectionView.selectionIndexPaths.sorted().first { path in
+            frame(path)?.intersects(visible) == true
+        }
+        guard let path = selected ?? visiblePaths.first, let tile = frame(path) else { return nil }
+        return (path, 0.5, tile.midY - visible.minY)
+    }
+
+    #if DEBUG
+    /// Test runs: the tile size the icon view lays out, and whether the
+    /// first selected tile is in view.
+    public var testIconLayout: (tile: NSSize, selectionVisible: Bool) {
+        let tile = (collectionView.collectionViewLayout as? NSCollectionViewFlowLayout)?.itemSize ?? .zero
+        let visible = collectionView.selectionIndexPaths.sorted().first.flatMap { path in
+            collectionView.layoutAttributesForItem(at: path)?.frame
+        }.map { collectionView.visibleRect.intersects($0) } ?? false
+        return (tile, visible)
+    }
+    #endif
+
+    /// One step bigger (step > 0), smaller (< 0) or back to the standard
+    /// size (0), for ⌘+ / ⌘− / ⌘0 while the active pane shows icons.
+    public static func stepIconSize(_ step: Int) {
+        let store = IconSizeStore.shared
+        switch step {
+        case 1...: store.set(IconSize.bigger(than: store.current))
+        case ..<0: store.set(IconSize.smaller(than: store.current))
+        default: store.set(IconSize.standard)
+        }
     }
 
     public func applyTheme(_ theme: Theme) {
@@ -3338,9 +3459,38 @@ private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
         super.mouseDragged(with: event)
     }
 
+    /// ⌥ with the scroll wheel or a two-finger scroll: zoom the icons.
+    var onZoomScroll: ((NSEvent) -> Void)?
+    /// A pinch on the trackpad: zoom the icons.
+    var onMagnify: ((NSEvent) -> Void)?
+
+    /// A ⌥-scroll gesture is under way. Its remaining events (the momentum
+    /// after lifting the fingers, or the rest after ⌥ is let go) neither
+    /// zoom nor scroll, until a new gesture or a wheel click begins.
+    private var isZoomScrolling = false
+
     override func scrollWheel(with event: NSEvent) {
         renameClick.cancel()
+        if event.modifierFlags.contains(.option), let onZoomScroll {
+            if event.momentumPhase.isEmpty { onZoomScroll(event) }
+            isZoomScrolling = true
+            return
+        }
+        if isZoomScrolling {
+            let startsAnew = event.phase.contains(.began) || event.phase.contains(.mayBegin)
+                || (event.phase.isEmpty && event.momentumPhase.isEmpty)
+            guard startsAnew else {
+                if event.momentumPhase.contains(.ended) { isZoomScrolling = false }
+                return
+            }
+            isZoomScrolling = false
+        }
         super.scrollWheel(with: event)
+    }
+
+    override func magnify(with event: NSEvent) {
+        guard let onMagnify else { return super.magnify(with: event) }
+        onMagnify(event)
     }
 
     /// As in the list: a right-click on a tile outside the selection selects
@@ -3386,6 +3536,18 @@ private final class IconItemView: NSCollectionViewItem {
     private let iconView = NSImageView()
     private let nameLabel = NSTextField(labelWithString: "")
     private let badgeView = NSView()
+    private var iconWidth: NSLayoutConstraint?
+    private var iconHeight: NSLayoutConstraint?
+    private var iconTop: NSLayoutConstraint?
+
+    /// The icon's side and its distance from the top, from the global icon
+    /// size. Only constraints change, so resizing a visible tile is cheap.
+    func apply(_ metrics: IconSize.Metrics) {
+        _ = view
+        iconWidth?.constant = CGFloat(metrics.icon)
+        iconHeight?.constant = CGFloat(metrics.icon)
+        iconTop?.constant = CGFloat(metrics.iconTop)
+    }
 
     override func loadView() {
         let container = NSView()
@@ -3410,11 +3572,18 @@ private final class IconItemView: NSCollectionViewItem {
         container.addSubview(iconView)
         container.addSubview(nameLabel)
         container.addSubview(badgeView)
+        let metrics = IconSize.metrics(for: IconSize.standard)
+        let top = iconView.topAnchor.constraint(equalTo: container.topAnchor, constant: CGFloat(metrics.iconTop))
+        let width = iconView.widthAnchor.constraint(equalToConstant: CGFloat(metrics.icon))
+        let height = iconView.heightAnchor.constraint(equalToConstant: CGFloat(metrics.icon))
+        iconTop = top
+        iconWidth = width
+        iconHeight = height
         NSLayoutConstraint.activate([
-            iconView.topAnchor.constraint(equalTo: container.topAnchor, constant: 8),
+            top,
             iconView.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 60),
-            iconView.heightAnchor.constraint(equalToConstant: 60),
+            width,
+            height,
 
             nameLabel.topAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 4),
             nameLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 2),
@@ -3522,6 +3691,7 @@ extension BrowserPaneViewController: NSCollectionViewDataSource {
         }
         let file = iconSections[indexPath.section].items[indexPath.item]
         tile.hidesSelection = !isActivePane
+        tile.apply(iconMetrics)
         let status = gitStatus(for: file)
         tile.configure(
             name: file.name,

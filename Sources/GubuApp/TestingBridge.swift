@@ -240,6 +240,18 @@ final class TestingBridge: NSObject {
                 ScriptedDialogAnswers.log("[report] " + String(decoding: data, as: UTF8.self))
             }
 
+        case "iconSize":
+            // Shows the active pane as icons (`mode: list` back as a list),
+            // sets the global icon size if `size` is given, and answers with
+            // the size, the laid-out tile and whether the selection is in view.
+            let pane = controller.activePane
+            if let mode = payload.value("mode") { pane.model.settings.mode = mode == "list" ? .list : .icon }
+            if let size = payload.value("size").flatMap(Double.init) { IconSizeStore.shared.set(size) }
+            let layout = pane.testIconLayout
+            ScriptedDialogAnswers.log(String(format: "[iconSize] size=%.0f tile=%.0fx%.0f selectionVisible=%@",
+                                             IconSizeStore.shared.current, layout.tile.width, layout.tile.height,
+                                             layout.selectionVisible ? "yes" : "no"))
+
         case "quit":
             NSApp.terminate(nil)
 

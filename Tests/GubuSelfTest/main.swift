@@ -1614,6 +1614,46 @@ check(ListTextSize.clamped(99) == ListTextSize.maximum, "list text size has an u
 check(ListTextSize.bigger(than: ListTextSize.maximum) == ListTextSize.maximum, "bigger stops at the maximum")
 check(ListTextSize.smaller(than: 13) == 12, "smaller steps down by one point")
 
+// MARK: - Icon size
+
+do {
+    check(IconSize.clamped(1) == IconSize.minimum, "icon size has a lower bound")
+    check(IconSize.clamped(10_000) == IconSize.maximum, "icon size has an upper bound")
+    check(IconSize.clamped(.nan) == IconSize.standard, "a broken icon size falls back to the standard")
+    let standard = IconSize.metrics(for: IconSize.standard)
+    check(standard.icon == 60 && standard.tileWidth == 104 && standard.tileHeight == 104
+          && standard.iconTop == 8 && standard.interitemSpacing == 8 && standard.lineSpacing == 12,
+          "the standard icon size lays out the tiles exactly as before")
+    let big = IconSize.metrics(for: 240)
+    check(big.tileWidth == 284 && big.interitemSpacing == 16 && big.lineSpacing == 24, "tiles and spacing grow with the icons, spacing more slowly")
+    check(IconSize.metrics(for: 60.4).icon == 60, "icons are laid out in whole points")
+    check(IconSize.afterScroll(60, deltaY: 10, precise: true) > 60, "scrolling up makes the icons bigger")
+    check(IconSize.afterScroll(60, deltaY: -10, precise: true) < 60, "scrolling down makes them smaller")
+    check(abs(IconSize.afterScroll(60, deltaY: 1, precise: false) - IconSize.afterScroll(60, deltaY: 10, precise: true)) < 0.0001,
+          "one wheel line zooms as much as ten points of trackpad scrolling, as in the preview")
+    check(IconSize.afterScroll(IconSize.maximum, deltaY: 50, precise: false) == IconSize.maximum, "zooming stops at the maximum")
+    check(abs(IconSize.afterMagnification(100, magnification: 0.1) - 110) < 0.0001, "pinching scales by the gesture's magnification")
+    check(IconSize.afterMagnification(40, magnification: -0.9) == IconSize.minimum, "pinching stops at the minimum")
+    check(IconSize.bigger(than: 60) == 75 && IconSize.smaller(than: 75) == 60, "⌘+ and ⌘− step by a quarter")
+    let suite = "GubuSelfTest.iconSize.\(UUID().uuidString)"
+    if let defaults = UserDefaults(suiteName: suite) {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = IconSizeStore(defaults: defaults)
+        check(store.current == IconSize.standard, "without a stored size the icons have the standard size")
+        // Posted and delivered synchronously on this thread.
+        final class Counter: @unchecked Sendable { var value = 0 }
+        let notified = Counter()
+        let observer = NotificationCenter.default.addObserver(forName: .gubuIconSizeDidChange, object: store, queue: nil) { _ in notified.value += 1 }
+        store.set(128)
+        store.set(128)
+        NotificationCenter.default.removeObserver(observer)
+        check(notified.value == 1, "a change is announced once, an unchanged size not at all")
+        check(IconSizeStore(defaults: defaults).current == 128, "the icon size is remembered")
+        store.set(IconSize.standard)
+        check(defaults.object(forKey: "Gubu.iconSize") == nil, "the standard size is not stored")
+    }
+}
+
 // MARK: - Finder favorites import
 
 do {

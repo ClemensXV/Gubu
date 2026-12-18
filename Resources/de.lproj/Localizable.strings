@@ -974,3 +974,8 @@
 "Shortcut Layout" = "Tastenbelegung";
 "Save your changed keys first" = "Erst die geänderten Tasten sichern";
 "Settings ▸ Keyboard Shortcuts ▸ Save As…" = "Einstellungen ▸ Tastaturkurzbefehle ▸ Sichern unter …";
+"Bigger Icons" = "Symbole vergrößern";
+"Smaller Icons" = "Symbole verkleinern";
+"Make the icons bigger in every icon view; ⌥ with the scroll wheel or pinching zooms them too" = "Die Symbole in jeder Symbolansicht vergrößern; ⌥ mit dem Mausrad oder Zoomen mit zwei Fingern ändert sie ebenfalls";
+"Make the icons smaller in every icon view; ⌥ with the scroll wheel or pinching zooms them too" = "Die Symbole in jeder Symbolansicht verkleinern; ⌥ mit dem Mausrad oder Zoomen mit zwei Fingern ändert sie ebenfalls";
+"Back to the standard icon size" = "Zurück zur Standardgröße der Symbole";

@@ -20,6 +20,41 @@ extension MainWindowController: OtherPaneAvailability {
     ]
 }
 
+extension MainWindowController {
+    /// Bigger / Smaller / Actual Size act on the icons while the active pane
+    /// shows them (unless a PDF preview has the keyboard), on the list text
+    /// otherwise; title and tooltip say which.
+    fileprivate func validateSizeItem(_ menuItem: NSMenuItem) -> Bool {
+        let icons = activePane.showsIcons && !PreviewKeyZoom.hasFocus(in: window)
+        let icon = IconSizeStore.shared.current
+        let text = listTextSizeStore.current
+        switch menuItem.action {
+        case #selector(makeListTextBigger(_:)):
+            menuItem.title = icons
+                ? NSLocalizedString("Bigger Icons", comment: "View menu item: larger icons in the icon view")
+                : NSLocalizedString("Bigger Text", comment: "View menu item: larger list text")
+            menuItem.toolTip = icons
+                ? NSLocalizedString("Make the icons bigger in every icon view; ⌥ with the scroll wheel or pinching zooms them too", comment: "View menu item tooltip")
+                : nil
+            return icons ? icon < IconSize.maximum : text < ListTextSize.maximum
+        case #selector(makeListTextSmaller(_:)):
+            menuItem.title = icons
+                ? NSLocalizedString("Smaller Icons", comment: "View menu item: smaller icons in the icon view")
+                : NSLocalizedString("Smaller Text", comment: "View menu item: smaller list text")
+            menuItem.toolTip = icons
+                ? NSLocalizedString("Make the icons smaller in every icon view; ⌥ with the scroll wheel or pinching zooms them too", comment: "View menu item tooltip")
+                : nil
+            return icons ? icon > IconSize.minimum : text > ListTextSize.minimum
+        default:
+            menuItem.toolTip = icons
+                ? NSLocalizedString("Back to the standard icon size", comment: "View menu item tooltip")
+                : nil
+            if PreviewKeyZoom.hasFocus(in: window) { return true }
+            return icons ? icon != IconSize.standard : text != ListTextSize.standard
+        }
+    }
+}
+
 extension MainWindowController: NSMenuItemValidation {
     /// True while a field editor has focus. Menu key equivalents are disabled
     /// then, so plain Return/Backspace reach the text field instead of opening
@@ -45,12 +80,8 @@ extension MainWindowController: NSMenuItemValidation {
         case #selector(toggleTransferQueue(_:)):
             menuItem.state = TransferQueue.shared.isSequential ? .on : .off
             return true
-        case #selector(makeListTextBigger(_:)):
-            return listTextSizeStore.current < ListTextSize.maximum
-        case #selector(makeListTextSmaller(_:)):
-            return listTextSizeStore.current > ListTextSize.minimum
-        case #selector(resetListTextSize(_:)):
-            return listTextSizeStore.current != ListTextSize.standard || PreviewKeyZoom.hasFocus(in: window)
+        case #selector(makeListTextBigger(_:)), #selector(makeListTextSmaller(_:)), #selector(resetListTextSize(_:)):
+            return validateSizeItem(menuItem)
         case #selector(openSelection(_:)):
             return !isEditingText && !activePane.selectedItems.isEmpty
         case #selector(runInTerminal(_:)):

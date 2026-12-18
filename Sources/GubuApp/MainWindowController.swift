@@ -422,18 +422,25 @@ public final class MainWindowController: NSWindowController {
         rightTabs.applyListTextSize(listTextSizeStore.current)
     }
 
+    // While the active pane shows icons, the text size commands size the
+    // icons instead: the list text is not to be seen there. Their titles
+    // say so (see validateMenuItem).
+
     @objc func makeListTextBigger(_ sender: Any?) {
         if PreviewKeyZoom.zoom(1, in: window) { return }
+        if activePane.showsIcons { return BrowserPaneViewController.stepIconSize(1) }
         applyListTextSize(ListTextSize.bigger(than: listTextSizeStore.current))
     }
 
     @objc func makeListTextSmaller(_ sender: Any?) {
         if PreviewKeyZoom.zoom(-1, in: window) { return }
+        if activePane.showsIcons { return BrowserPaneViewController.stepIconSize(-1) }
         applyListTextSize(ListTextSize.smaller(than: listTextSizeStore.current))
     }
 
     @objc func resetListTextSize(_ sender: Any?) {
         if PreviewKeyZoom.zoom(0, in: window) { return }
+        if activePane.showsIcons { return BrowserPaneViewController.stepIconSize(0) }
         applyListTextSize(ListTextSize.standard)
     }
 

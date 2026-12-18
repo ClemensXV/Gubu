@@ -99,6 +99,10 @@ was called Hippo before.
 - Live refresh through FSEvents, rounded rows, an orange accent on the active
   pane, and a gray selection in the inactive one.
 - Bigger and smaller list text with ⌘+ / ⌘− / ⌘0.
+- Zoom the icon view with ⌥ and the scroll wheel (or a two-finger scroll),
+  or by pinching on the trackpad. The size is the same in every pane and
+  tab and is kept across launches; while the active pane shows icons,
+  ⌘+ / ⌘− / ⌘0 size the icons instead of the list text.
 - The Trash can show under Locations (Settings, off by default: macOS only
   lets Gubu see into it with Full Disk Access).
 - Sidebar sections: Favorites (import them from Finder in Settings),
@@ -441,7 +445,8 @@ where the layouts Classic Commander and Windows and Linux are too.
 | Connect to Server (SFTP, FTP, WebDAV, SMB) | ⌘K |
 | Git Commit / Stage / Unstage | ⌥⌘K / ⌃⌘S / ⇧⌃⌘S |
 | as List / as Icons | ⌘1 / ⌘2 |
-| Bigger / Smaller / Actual Text Size | ⌘+ / ⌘− / ⌘0 |
+| Bigger / Smaller / Actual Text Size (icon size in the icon view) | ⌘+ / ⌘− / ⌘0 |
+| Zoom the icon view | ⌥ + scroll wheel, or pinch |
 | Show Hidden Files | ⇧⌘. |
 | Show Sidebar / Single Pane / Swap Panes | ⌥⌘S / ⌘\ / ⇧⌘X |
 | Activity | ⌥⌘A |

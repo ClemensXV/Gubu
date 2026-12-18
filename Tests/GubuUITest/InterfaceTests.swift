@@ -281,4 +281,30 @@ func runInterfaceTests(_ driver: AppDriver) {
     press(f5)
     check(waitUntil { fm.fileExists(atPath: right.appendingPathComponent("key1.txt").path) }, "and its keys work at once")
     driver.send("shortcutPreset", ["name": "standard"])
+
+    // MARK: Icon size
+
+    let many = root.appendingPathComponent("many", isDirectory: true)
+    for index in 1...80 { write(many.appendingPathComponent(String(format: "icon%02d.txt", index)), "\(index)") }
+    check(driver.navigate(to: many) != nil, "a folder with many files opens")
+    func iconSize(_ values: [String: String]) -> String? {
+        let before = driver.mark
+        driver.send("iconSize", values)
+        return driver.waitForLine(after: before) { $0.hasPrefix("[iconSize]") }
+    }
+    _ = iconSize(["mode": "icon", "size": "60"])
+    // A tile far down, scrolled into view; zooming must keep it there.
+    select("icon60.txt")
+    _ = expect("a tile far down is selected") { $0.active.selected == ["icon60.txt"] }
+    let standard = iconSize([:])
+    check(standard == "[iconSize] size=60 tile=104x104 selectionVisible=yes", "the standard icon size keeps the old 104-point tiles (\(standard ?? "no answer"))")
+    let big = iconSize(["size": "200"])
+    check(big == "[iconSize] size=200 tile=244x244 selectionVisible=yes", "a bigger icon size grows the tiles and keeps the selection in view (\(big ?? "no answer"))")
+    press("+", 1)
+    let stepped = iconSize([:])
+    check(stepped == "[iconSize] size=250 tile=294x294 selectionVisible=yes", "⌘+ makes the icons bigger while the pane shows icons (\(stepped ?? "no answer"))")
+    press("0", 1)
+    let reset = iconSize([:])
+    check(reset?.hasPrefix("[iconSize] size=60 tile=104x104") == true, "⌘0 brings the standard icon size back (\(reset ?? "no answer"))")
+    _ = iconSize(["mode": "list"])
 }
