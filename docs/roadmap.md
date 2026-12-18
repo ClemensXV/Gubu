@@ -58,6 +58,10 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 - [x] Permission error dialogs (Full Disk Access shortcut)
 - [x] Release build, icon, versioning (0.1.0)
 - [x] Universal app for Apple silicon and Intel (`make-app.sh --universal`), macOS 14 or newer
+- [ ] Test the cloud drives. Dropbox, Google Drive, OneDrive, Box and
+      iCloud Drive show up through their sync folders, but none of them
+      has been tried with a real account yet: listing, the cloud marks,
+      Download Now / Remove Download, copying in and out.
 - [ ] First public release on GitHub (0.2.0)
 - [ ] Apple Developer Program (99 € a year): needed to notarize the app
       (no Gatekeeper warning for direct downloads), for TestFlight and for the
@@ -128,6 +132,18 @@ Not planned yet; to be designed before any work starts.
     with a cloud model.
   - Prior art: Windows Explorer AI actions / Copilot, Google Drive with Gemini,
     Cmdr (macOS), Nextcloud Assistant.
+
+- Feature ideas, collected 2026-12-18. None of these is decided; each is
+  to be looked at before any work starts.
+  - Archives beyond ZIP: pack as 7z or tar.gz and the like, with a
+    password where the format has one. Today Compress makes a ZIP only,
+    and archives open read-only.
+  - Symbolic links: make one from the selection (Make Alias exists).
+  - Saved searches: keep an Advanced Search under a name and open it again,
+    for example from the sidebar.
+  - S3 and Backblaze B2 as servers.
+  - Cloud services without their desktop client: sign in to Dropbox,
+    Google Drive, OneDrive or Box from Gubu itself (OAuth).
 
 - Gubu button in the bottom-left corner: clicking the hippo icon opens a
   menu with the special features (Compare Files, Compare Folders, preview
