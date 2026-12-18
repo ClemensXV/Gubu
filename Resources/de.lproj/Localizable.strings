@@ -1044,3 +1044,25 @@
 "“%@” can’t keep its encoding" = "„%@“ kann seine Kodierung nicht behalten";
 "The copied text has characters that Latin-1 can’t store. Save the file as UTF-8 instead?" = "Der kopierte Text enthält Zeichen, die Latin-1 nicht speichern kann. Die Datei stattdessen als UTF-8 sichern?";
 "Save as UTF-8" = "Als UTF-8 sichern";
+
+/* Share with AI (MCP server) */
+"AI" = "KI";
+"AI tools connected to Gubu see the visible tab of each pane and can steer them." = "Mit Gubu verbundene KI-Werkzeuge sehen den sichtbaren Tab jeder Seite und können sie steuern.";
+"AI tools get nothing from this window." = "KI-Werkzeuge bekommen nichts aus diesem Fenster.";
+"AI tools set up with the old token can no longer reach Gubu. Copy the setup command again and run it to connect Claude Code." = "KI-Werkzeuge mit dem alten Schlüssel erreichen Gubu dann nicht mehr. Kopiere den Einrichtungsbefehl erneut und führe ihn aus, um Claude Code zu verbinden.";
+"Copy Claude Code Setup Command" = "Einrichtungsbefehl für Claude Code kopieren";
+"Copy the terminal command that connects Claude Code to Gubu, for every folder" = "Den Terminal-Befehl kopieren, der Claude Code mit Gubu verbindet, für jeden Ordner";
+"Let AI tools such as Claude Code see the folder and selection of the visible tab in each pane of this window and steer them. They cannot change files here." = "KI-Werkzeuge wie Claude Code sehen Ordner und Auswahl des sichtbaren Tabs jeder Seite dieses Fensters und können sie steuern. Dateien ändern können sie hier nicht.";
+"Make a new AI access token?" = "Neuen KI-Zugangsschlüssel erstellen?";
+"New AI Access Token…" = "Neuer KI-Zugangsschlüssel …";
+"New Token" = "Neuer Schlüssel";
+"Not Sharing with AI" = "Nicht mit KI geteilt";
+"Paste it into a terminal and press Return, then start Claude Code. Turn on Share with AI to let it see this window." = "Füge ihn in ein Terminal ein und drücke den Zeilenschalter, dann starte Claude Code. Schalte „Mit KI teilen“ ein, damit es dieses Fenster sieht.";
+"Setup Command Copied" = "Einrichtungsbefehl kopiert";
+"Share with AI" = "Mit KI teilen";
+"Share with AI: let AI tools such as Claude Code see the visible tab of each pane and steer them. Click to start sharing. Set up Claude Code with Window ▸ Copy Claude Code Setup Command." = "Mit KI teilen: KI-Werkzeuge wie Claude Code sehen den sichtbaren Tab jeder Seite und können sie steuern. Klicken, um zu teilen. Claude Code einrichten mit Fenster ▸ Einrichtungsbefehl für Claude Code kopieren.";
+"Sharing with AI" = "Mit KI geteilt";
+"Sharing with AI: AI tools connected to Gubu see the folder and selection of the visible tab in each pane, and can open folders, select items and show files. They cannot change files here. Click to stop sharing." = "Mit KI geteilt: Mit Gubu verbundene KI-Werkzeuge sehen Ordner und Auswahl des sichtbaren Tabs jeder Seite und können Ordner öffnen, Objekte auswählen und Dateien zeigen. Dateien ändern können sie hier nicht. Klicken, um das Teilen zu beenden.";
+"The AI connection could not start: %@" = "Die KI-Verbindung konnte nicht starten: %@";
+"off" = "aus";
+"on" = "ein";

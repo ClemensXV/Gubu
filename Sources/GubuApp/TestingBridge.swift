@@ -67,7 +67,9 @@ final class TestingBridge: NSObject {
         "addTerminal:",
         "invertSelection:",
         "deleteImmediately:",
-        "useNextShortcutLayout:"
+        "useNextShortcutLayout:",
+        "toggleShareWithAI:",
+        "copyClaudeCodeSetupCommand:"
     ]
 
     init(controller: MainWindowController) {
@@ -139,11 +141,14 @@ final class TestingBridge: NSObject {
             // Writes the main window's content as a PNG, to look at a
             // change without bringing the test app forward.
             // `window: palette` takes the command palette instead,
-            // `window: sidebar` the sidebar alone.
+            // `window: sidebar` the sidebar alone, `window: frame` the
+            // window with its toolbar.
             let content: NSView?
             switch payload.value("window") {
             case "palette": content = controller.testCommandPalette.testContentView
             case "sidebar": content = controller.testSidebar.view
+            // The whole window with its toolbar.
+            case "frame": content = controller.window?.contentView?.superview
             default: content = controller.window?.contentView
             }
             guard let path = payload.value("path"), let view = content,

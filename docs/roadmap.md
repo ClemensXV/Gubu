@@ -136,11 +136,18 @@ Decided on 2026-12-18; not started.
       a checkmark per section, to choose which sections are shown.
 - [x] Sidebar: a Recents entry as in Finder, listing the files used
       last.
-- [ ] 🚧 Safety Net, on the branch `feature/safety-net` (not merged, to be
+- [ ] 🚧 Safety Net, on the branch `feature/ai` (not merged, to be
       tested): per folder tab, each Return in a Gubu terminal first keeps
       the folder as an APFS clone, so ⌘Z takes back what a command, a
       script or Claude Code did there. Empty steps are dropped; snapshots
       live as long as their terminal.
+- [ ] 🚧 Gubu as an MCP server for Claude Code (on branch
+      `feature/ai`, not merged): a “Share with AI” switch per
+      window; while it is on, an AI tool sees the visible tab of each pane
+      (folder, selection, preview) and can open folders, select items, show
+      a file in the preview, reveal an item in the other pane and refresh.
+      No tools that change files; Safety Net makes the AI's own changes
+      undoable.
 
 ## Ideas 💡
 
@@ -171,12 +178,6 @@ Not planned yet; to be designed before any work starts.
   - Command palette: also list what the menus only fill in when they
     open, that is saved servers, workspaces, recent folders, Open With
     and tags.
-
-- Gubu as an MCP server for Claude Code? Claude Code running in a
-  terminal tab could then ask Gubu which folder is open and what is
-  selected, and tell it to show a file in the preview or a folder on the
-  other side, with both panes' folders open to it. Note: what Claude
-  Code changes is not in Gubu's Undo.
 
 - Gubu button in the bottom-left corner: clicking the hippo icon opens a
   menu with the special features (Compare Files, Compare Folders, preview

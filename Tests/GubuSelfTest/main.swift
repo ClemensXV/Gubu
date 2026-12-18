@@ -3107,6 +3107,7 @@ await runRemoteTransferTests()
 runDropRuleTests()
 await runTransferEdgeTests()
 await runSafetyNetTests()
+await runMCPServerTests()
 
 // The grid over real volumes mounts disk images and takes a minute; it runs
 // when asked for (Scripts/volume-test.sh).

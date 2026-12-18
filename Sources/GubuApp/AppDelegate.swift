@@ -26,6 +26,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let controller = MainWindowController()
         mainWindowController = controller
+        AIShareService.shared.register(controller)
 
         NSApp.mainMenu = MenuBuilder.build(target: controller)
         controller.rebuildThemeMenu()

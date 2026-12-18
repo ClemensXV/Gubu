@@ -1317,14 +1317,22 @@ public final class BrowserPaneViewController: NSViewController {
     /// keeps the cursor stable across refreshes, sorting and view-mode changes.
     /// Opens the folder that holds `url` and selects it, without taking focus.
     public func reveal(_ url: URL) {
-        let parent = url.deletingLastPathComponent()
+        reveal([url])
+    }
+
+    /// Opens the folder that holds `urls` (all in one folder) and selects
+    /// them, without taking focus.
+    public func reveal(_ urls: [URL]) {
+        guard let parent = urls.first?.deletingLastPathComponent() else { return }
+        let selection = Set(urls)
         // Remembered for when the listing arrives (a new tab is still loading).
-        rememberedSelections[parent.standardizedFileURL] = [url]
-        rememberedSelections[parent] = [url]
+        rememberedSelections[parent.standardizedFileURL] = selection
+        rememberedSelections[parent] = selection
         if parent.standardizedFileURL == model.directory.standardizedFileURL {
-            applySelection([url], scroll: true)
-            // applySelection is quiet; the preview should follow.
-            onSelectionChanged?()
+            applySelection(selection, scroll: true)
+            // applySelection is quiet; the status line and the preview
+            // should follow.
+            updateStatus()
         } else {
             model.navigate(to: parent)
         }
