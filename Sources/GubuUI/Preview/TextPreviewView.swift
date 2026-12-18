@@ -65,8 +65,8 @@ public final class TextPreviewView: NSView {
     private var headerMinHeight: NSLayoutConstraint?
     private var headerCollapsed: NSLayoutConstraint?
     private var headerTop: NSLayoutConstraint?
-    /// Reload and the buttons added with `addHeaderButton`, for the pane
-    /// preview's tab: there they are not in the header.
+    /// The pane preview's controls, with the buttons added by
+    /// `addHeaderButton`, for its tab: there they are not in the header.
     public let tabButtons = NSStackView()
     private var statusLeading: NSLayoutConstraint?
     private var baseInset: CGFloat = 12
@@ -262,11 +262,10 @@ public final class TextPreviewView: NSView {
         treemapUpButton.action = #selector(treemapUpPressed(_:))
         treemapUpButton.isHidden = true
         // The pane preview gives its room to the content: the name sits at
-        // the right end of the status line, Reload and the added buttons go
-        // into the Preview tab (`tabButtons`), and the header takes no room
-        // while it has nothing to show.
+        // the right end of the status line, every control goes into the
+        // Preview tab (`tabButtons`), and the header takes no room.
         let headerViews: [NSView] = isCompact
-            ? [NSView(), languagePopup, wrapButton, modeControl, backButton, treemapUpButton, editButton]
+            ? [NSView()]
             : [pathLabel, NSView(), languagePopup, wrapButton, modeControl, backButton, treemapUpButton, editButton, reloadButton, extraButtons]
         let header = NSStackView(views: headerViews)
         header.orientation = .horizontal
@@ -275,9 +274,10 @@ public final class TextPreviewView: NSView {
         self.header = header
         if isCompact {
             tabButtons.orientation = .horizontal
-            tabButtons.spacing = 6
-            tabButtons.addArrangedSubview(reloadButton)
-            tabButtons.addArrangedSubview(extraButtons)
+            tabButtons.spacing = 8
+            for control in [reloadButton, extraButtons, editButton, backButton, treemapUpButton, modeControl, languagePopup, wrapButton] as [NSView] {
+                tabButtons.addArrangedSubview(control)
+            }
             pathLabel.alignment = .right
             pathLabel.textColor = .secondaryLabelColor
             pathLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)

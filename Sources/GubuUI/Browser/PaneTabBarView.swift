@@ -170,11 +170,34 @@ final class TabItemView: NSView, NSDraggingSource {
         accessory.removeFromSuperview()
         accessory.translatesAutoresizingMaskIntoConstraints = false
         addSubview(accessory)
-        NSLayoutConstraint.activate([
+        // The tab is as wide as its title and controls need. Both give way
+        // before the window would be made wider for them, the controls
+        // first: what does not fit is cut off at the tab's end.
+        layer?.masksToBounds = true
+        accessory.setContentCompressionResistancePriority(.init(490), for: .horizontal)
+        (accessory as? NSStackView)?.setClippingResistancePriority(.init(490), for: .horizontal)
+        accessory.setContentHuggingPriority(.required, for: .horizontal)
+        titleLabel.setContentCompressionResistancePriority(.init(499), for: .horizontal)
+        let narrow = widthAnchor.constraint(equalToConstant: 0)
+        narrow.priority = .init(240)
+        accessoryConstraints = [
+            narrow,
             accessory.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 10),
             accessory.centerYAnchor.constraint(equalTo: centerYAnchor),
             accessory.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -2)
-        ])
+        ]
+        NSLayoutConstraint.activate(accessoryConstraints)
+    }
+
+    private var accessoryConstraints: [NSLayoutConstraint] = []
+
+    /// Takes the buttons out again: the tab is an ordinary one.
+    func removeAccessory(_ accessory: NSView) {
+        guard accessory.superview === self else { return }
+        NSLayoutConstraint.deactivate(accessoryConstraints)
+        accessoryConstraints = []
+        accessory.removeFromSuperview()
+        titleLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
     }
 
     func setSelected(_ selected: Bool) {
@@ -388,13 +411,37 @@ public final class PaneTabBarView: NSView {
 
     /// Buttons shown inside the first tab, after its title: the bottom
     /// area's Preview tab carries the preview's own buttons there.
+    /// That tab is as wide as it needs to be, not one share among equals;
+    /// the other tabs share the rest.
     public var firstTabAccessory: NSView? {
-        didSet { attachFirstTabAccessory() }
+        didSet {
+            guard firstTabAccessory !== oldValue else { return }
+            if let oldValue { (stack.arrangedSubviews.first as? TabItemView)?.removeAccessory(oldValue) }
+            stack.distribution = firstTabAccessory == nil ? .fillEqually : .fill
+            attachFirstTabAccessory()
+        }
     }
 
+    private var equalTabWidths: [NSLayoutConstraint] = []
+
     private func attachFirstTabAccessory() {
-        guard let firstTabAccessory, let first = stack.arrangedSubviews.first as? TabItemView else { return }
+        NSLayoutConstraint.deactivate(equalTabWidths)
+        equalTabWidths = []
+        let tabs = stack.arrangedSubviews.compactMap { $0 as? TabItemView }
+        guard let firstTabAccessory, let first = tabs.first else { return }
         first.setAccessory(firstTabAccessory)
+        let others = tabs.dropFirst()
+        if let reference = others.first {
+            equalTabWidths = others.dropFirst().map { $0.widthAnchor.constraint(equalTo: reference.widthAnchor) }
+            // The other tabs take all the room the first one does not need.
+            let wide = reference.widthAnchor.constraint(equalToConstant: 10_000)
+            wide.priority = .init(245)
+            // ... and keep room for a close button and the start of a name.
+            let readable = reference.widthAnchor.constraint(greaterThanOrEqualToConstant: 64)
+            readable.priority = .init(497)
+            equalTabWidths += [wide, readable]
+            NSLayoutConstraint.activate(equalTabWidths)
+        }
     }
 
     public func update(titles: [String], activeIndex: Int) {
