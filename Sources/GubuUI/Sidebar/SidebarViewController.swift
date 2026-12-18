@@ -163,12 +163,16 @@ public final class SidebarViewController: NSViewController {
     /// True while a reload opens and closes sections as they were left, so
     /// that is not taken for the user's own change.
     private var isRestoringExpansion = false
+    /// Every section the sidebar can show, in the user's order, with its
+    /// title: also the hidden ones and those that are left out while empty
+    /// (Cloud Drives, Network, Workspaces), so the menu that chooses them
+    /// always lists the same sections.
+    private var sectionChoices: [(key: String, title: String)] = []
 
     public func reloadFavorites() {
         // `.smart` groups are generated from the live system on every load.
-        var sections: [(key: String, favorite: Favorite)] = store.load()
-            .filter { $0.kind != .smart }
-            .map { ("stored-\($0.id.uuidString)", $0) }
+        let stored = store.load().filter { $0.kind != .smart }
+        var sections: [(key: String, favorite: Favorite)] = stored.map { ("stored-\($0.id.uuidString)", $0) }
         sections.append(("locations", Self.dynamicLocations()))
         if let cloudDrives = Self.dynamicCloudDrives() {
             sections.append(("cloud", cloudDrives))
@@ -180,9 +184,19 @@ public final class SidebarViewController: NSViewController {
         if let workspaces = workspacesSection() {
             sections.append(("workspaces", workspaces))
         }
+        let choices: [(key: String, title: String)] = stored.map { ("stored-\($0.id.uuidString)", $0.localizedName) } + [
+            ("locations", NSLocalizedString("Locations", comment: "Sidebar section")),
+            ("cloud", NSLocalizedString("Cloud Drives", comment: "Sidebar section")),
+            ("network", NSLocalizedString("Network", comment: "Sidebar section")),
+            ("tags", NSLocalizedString("Tags", comment: "Sidebar section")),
+            ("workspaces", NSLocalizedString("Workspaces", comment: "Sidebar section"))
+        ]
+        sectionChoices = SidebarOrder.sorted(choices, key: \.key, order: order.sections)
 
-        // The user's order: sections, then items in the built sections.
-        sections = SidebarOrder.sorted(sections, key: \.key, order: order.sections)
+        // The user's order: sections, then items in the built sections;
+        // sections the user hid stay out.
+        let hidden = sectionState.hidden
+        sections = SidebarOrder.sorted(sections, key: \.key, order: order.sections).filter { !hidden.contains($0.key) }
         roots = sections.map { key, favorite in
             var favorite = favorite
             if favorite.kind == .smart, let children = favorite.children {
@@ -233,9 +247,18 @@ public final class SidebarViewController: NSViewController {
         reloadFavorites()
     }
 
-    /// The sections in their order, as "key=open" or "key=closed".
+    /// Every section in its order, as "key=open", "key=closed",
+    /// "key=hidden" or, while it is left out for having no items, "key=empty".
     public var testSectionStates: String {
-        roots.map { "\($0.key)=\(outlineView.isItemExpanded($0) ? "open" : "closed")" }.joined(separator: " ")
+        sectionChoices.map { choice in
+            let state: String
+            if let root = roots.first(where: { $0.key == choice.key }) {
+                state = outlineView.isItemExpanded(root) ? "open" : "closed"
+            } else {
+                state = sectionState.isHidden(choice.key) ? "hidden" : "empty"
+            }
+            return "\(choice.key)=\(state)"
+        }.joined(separator: " ")
     }
     #endif
 
@@ -440,6 +463,14 @@ extension SidebarViewController: NSMenuDelegate {
     }
 
     public func menuNeedsUpdate(_ menu: NSMenu) {
+        // On a section title or on empty space: only the sections to show.
+        menu.items.filter { $0.tag == Self.sectionMenuTag }.forEach(menu.removeItem)
+        let row = outlineView.clickedRow
+        if row < 0 || (outlineView.item(atRow: row) as? FavoriteNode)?.isSection == true {
+            menu.items.forEach { $0.isHidden = true }
+            addSectionChoices(to: menu)
+            return
+        }
         // Only the user's own favorites can be removed; only volumes ejected.
         let editable = clickedFavorite() != nil
         let ejectable = clickedVolume() != nil
@@ -458,6 +489,56 @@ extension SidebarViewController: NSMenuDelegate {
             }
         }
     }
+
+    private static let sectionMenuTag = 4711
+
+    /// One checkmarked item per section, in the sidebar's order, to choose
+    /// the sections shown. The last shown one cannot be hidden.
+    private func addSectionChoices(to menu: NSMenu) {
+        let header = NSMenuItem.sectionHeader(title: NSLocalizedString("Show in Sidebar", comment: "Sidebar menu: heading above the sections to show"))
+        header.tag = Self.sectionMenuTag
+        menu.addItem(header)
+        let shown = roots.map(\.key)
+        let hidden = sectionState.hidden
+        let builtOnlyWithItems: Set<String> = ["cloud", "network", "workspaces"]
+        for choice in sectionChoices {
+            let isShown = !hidden.contains(choice.key)
+            let item = NSMenuItem(title: choice.title, action: nil, keyEquivalent: "")
+            item.tag = Self.sectionMenuTag
+            item.state = isShown ? .on : .off
+            item.representedObject = choice.key
+            if !isShown || SidebarSections.canHide(choice.key, shown: shown) {
+                item.action = #selector(toggleSectionShown(_:))
+                item.target = self
+            }
+            if builtOnlyWithItems.contains(choice.key) {
+                item.toolTip = String(format: NSLocalizedString("Show or hide “%@” in the sidebar. It appears only while it has items.", comment: "Sidebar section menu tooltip; section name"), choice.title)
+            } else {
+                item.toolTip = String(format: NSLocalizedString("Show or hide “%@” in the sidebar", comment: "Sidebar section menu tooltip; section name"), choice.title)
+            }
+            menu.addItem(item)
+        }
+    }
+
+    @objc private func toggleSectionShown(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        setSection(key, shown: sectionState.isHidden(key))
+    }
+
+    /// Shows or hides a section in every window's sidebar.
+    private func setSection(_ key: String, shown: Bool) {
+        if !shown, !SidebarSections.canHide(key, shown: roots.map(\.key)) { return }
+        sectionState.setHidden(!shown, key)
+        reloadFavorites()
+        NotificationCenter.default.post(name: .gubuSidebarOptionsDidChange, object: nil)
+    }
+
+    #if DEBUG
+    /// Shows or hides a section as its item in the right-click menu does.
+    public func testSetSection(_ key: String, shown: Bool) {
+        setSection(key, shown: shown)
+    }
+    #endif
 
     private func clickedWorkspace() -> Workspace? {
         let row = outlineView.clickedRow
@@ -631,7 +712,7 @@ extension SidebarViewController: NSMenuDelegate {
         case .section(let key):
             let keys = roots.map(\.key)
             guard let from = keys.firstIndex(of: key) else { return false }
-            order.sections = SidebarOrder.moving(keys, from: from, to: index)
+            order.sections = SidebarOrder.moving(sectionChoices.map(\.key), shown: keys, from: from, to: index)
             reloadFavorites()
             return true
         case .item(let sectionKey, let key):
@@ -861,7 +942,7 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         cell.textField?.stringValue = node.favorite.localizedName
         cell.textField?.textColor = isHeader ? .secondaryLabelColor : .labelColor
         cell.toolTip = isHeader
-            ? NSLocalizedString("Click to show or hide the items of this section", comment: "Sidebar section title tooltip")
+            ? NSLocalizedString("Click to show or hide the items of this section. Right-click to choose the sections shown.", comment: "Sidebar section title tooltip")
             : node.url.map { ($0.path as NSString).abbreviatingWithTildeInPath }
         cell.imageView?.contentTintColor = nil
         if let bookmark = bookmarkRows[node.favorite.id] {

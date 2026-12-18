@@ -338,4 +338,16 @@ func runInterfaceTests(_ driver: AppDriver) {
     check(sidebar().contains("tags=open"), "every section starts open (\(sidebar()))")
     check(sidebar(["toggle": "tags"]).contains("tags=closed"), "a click on a section title closes it, and it stays closed when the sidebar is built anew (\(sidebar()))")
     check(sidebar(["toggle": "tags"]).contains("tags=open"), "a second click opens it again (\(sidebar()))")
+    check(sidebar(["hide": "tags"]).contains("tags=hidden"), "a section can be hidden from the sidebar (\(sidebar()))")
+    check(sidebar(["show": "tags"]).contains("tags=open"), "and shown again (\(sidebar()))")
+    // Hiding every section leaves the last one shown.
+    let shownSections = sidebar().dropFirst("[sidebar] ".count).split(separator: " ")
+        .filter { $0.hasSuffix("=open") || $0.hasSuffix("=closed") }
+        .map { String($0.split(separator: "=")[0]) }
+    for key in shownSections { _ = sidebar(["hide": key]) }
+    let remaining = sidebar()
+    check(remaining.components(separatedBy: "=open").count + remaining.components(separatedBy: "=closed").count - 2 == 1,
+          "the last section shown cannot be hidden (\(remaining))")
+    for key in shownSections { _ = sidebar(["show": key]) }
+    check(!sidebar().contains("=hidden"), "every section can be brought back (\(sidebar()))")
 }

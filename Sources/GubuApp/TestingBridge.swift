@@ -212,7 +212,11 @@ final class TestingBridge: NSObject {
         case "sidebar":
             // With `toggle`, opens or closes that section as a click on its
             // title does. Answers with every section's state.
+            // With `hide` or `show`, hides or shows that section as its
+            // item in the right-click menu does.
             if let key = payload.value("toggle") { controller.testSidebar.testToggleSection(key) }
+            if let key = payload.value("hide") { controller.testSidebar.testSetSection(key, shown: false) }
+            if let key = payload.value("show") { controller.testSidebar.testSetSection(key, shown: true) }
             ScriptedDialogAnswers.log("[sidebar] " + controller.testSidebar.testSectionStates)
 
         case "activatePane":

@@ -2211,6 +2211,22 @@ do {
     check(!sections.isCollapsed("tags") && sections.isCollapsed("locations"), "opening one section leaves the others as they are")
     sections.setCollapsed(true, "locations")
     check(defaults.stringArray(forKey: SidebarSections.collapsedKey) == ["locations"], "a section closed twice is stored once")
+
+    check(sections.hidden.isEmpty, "every sidebar section starts shown")
+    sections.setHidden(true, "network")
+    check(sections.isHidden("network") && SidebarSections(defaults: defaults).isHidden("network"), "a hidden section stays hidden for the next launch")
+    sections.setHidden(false, "network")
+    check(!sections.isHidden("network"), "a hidden section can be shown again")
+    check(SidebarSections.canHide("tags", shown: ["locations", "tags"]), "a section can be hidden while another one is shown")
+    check(!SidebarSections.canHide("tags", shown: ["tags"]), "the last section shown cannot be hidden")
+    check(SidebarSections.canHide("network", shown: ["tags"]), "a section that is not shown takes nothing away")
+
+    let all = ["fav", "locations", "cloud", "tags", "workspaces"]
+    check(SidebarOrder.moving(all, shown: ["fav", "locations", "tags"], from: 2, to: 0) == ["tags", "fav", "cloud", "locations", "workspaces"],
+          "moving a shown section keeps the hidden ones in their places")
+    check(SidebarOrder.moving(all, shown: ["fav", "locations", "tags"], from: 0, to: 3) == ["locations", "tags", "cloud", "fav", "workspaces"],
+          "a section moved to the end of the shown ones takes the last shown place")
+    check(SidebarOrder.moving(["fav"], shown: ["fav", "new"], from: 1, to: 0) == ["new", "fav"], "a shown section the order does not know yet is kept")
 }
 
 // MARK: - Terminal

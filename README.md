@@ -109,6 +109,9 @@ was called Hippo before.
   Locations, Cloud Drives, Network and Tags.
 - A click on a section's title (or the arrow beside it under the mouse)
   collapses or expands the section; Gubu remembers it for the next launch.
+- Right-click a section's title (or empty space in the sidebar) to choose
+  which sections are shown; Cloud Drives, Network and Workspaces still
+  appear only while they have items. The last section shown stays.
 - Drop files on a folder in the sidebar (a favorite, a disk, a cloud
   drive) to move or copy them there by Finder's rules: they move on the
   same disk and are copied to another one, ⌥ copies, ⌘ moves. Dropped on

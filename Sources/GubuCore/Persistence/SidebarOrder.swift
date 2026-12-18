@@ -37,6 +37,18 @@ public struct SidebarOrder {
         }.map(\.element)
     }
 
+    /// Moves a shown key, `from` and `to` counted among the `shown` ones as
+    /// `moving` does, in the order of `all` keys: the ones not shown keep
+    /// their places, so a hidden section comes back where it was.
+    public static func moving(_ all: [String], shown: [String], from: Int, to: Int) -> [String] {
+        let moved = moving(shown, from: from, to: to)
+        let isShown = Set(shown)
+        // Shown keys `all` does not know yet get places at the end.
+        let places = all + shown.filter { !all.contains($0) }
+        var next = moved.makeIterator()
+        return places.map { isShown.contains($0) ? (next.next() ?? $0) : $0 }
+    }
+
     /// Moves the key at `from` to the gap `to` (counted before the move).
     public static func moving(_ keys: [String], from: Int, to: Int) -> [String] {
         guard from >= 0, from < keys.count, to >= 0, to <= keys.count else { return keys }
