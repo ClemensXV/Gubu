@@ -883,6 +883,11 @@ public final class BrowserPaneViewController: NSViewController {
     private func updateContextMenuItems() {
         let canRun = runnableSelection != nil
         let hasCloud = !cloudSelection.isEmpty
+        // Open With needs an item to open. Always Open With is for files:
+        // a folder has no application of its own to change.
+        let focused = focusedItem
+        let canOpenWith = focused != nil
+        let canAlwaysOpenWith = focused.map { !$0.isBrowsableDirectory } ?? false
         for menu in [tableView.menu, collectionView.menu].compactMap({ $0 }) {
             for item in menu.items {
                 if item.action == #selector(runInTerminalAction) {
@@ -890,6 +895,10 @@ public final class BrowserPaneViewController: NSViewController {
                 } else if item.action == #selector(downloadCloudAction) || item.action == #selector(removeCloudDownloadAction)
                             || item.tag == Self.cloudSeparatorTag {
                     item.isHidden = !hasCloud
+                } else if item.submenu?.identifier == OpenWithMenu.alwaysIdentifier {
+                    item.isHidden = !canAlwaysOpenWith
+                } else if item.submenu?.delegate === self {
+                    item.isHidden = !canOpenWith
                 }
             }
         }
