@@ -1041,3 +1041,6 @@
 "“%@” could not be saved" = "„%@“ konnte nicht gesichert werden";
 "“%@” is read-only, so no blocks can be copied into it." = "„%@“ ist schreibgeschützt, daher können keine Blöcke hineinkopiert werden.";
 "“%@” was changed by another app" = "„%@“ wurde von einer anderen App geändert";
+"“%@” can’t keep its encoding" = "„%@“ kann seine Kodierung nicht behalten";
+"The copied text has characters that Latin-1 can’t store. Save the file as UTF-8 instead?" = "Der kopierte Text enthält Zeichen, die Latin-1 nicht speichern kann. Die Datei stattdessen als UTF-8 sichern?";
+"Save as UTF-8" = "Als UTF-8 sichern";

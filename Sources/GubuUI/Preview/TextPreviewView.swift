@@ -153,7 +153,13 @@ public final class TextPreviewView: NSView {
     public var onSaveComparison: (() -> Void)?
     private var isSyncingScroll = false
     private let backButton = NSButton()
-    private let saveButton = NSButton()
+    private let saveButton = NSButton(title: NSLocalizedString("Save", comment: "Compare preview button"), target: nil, action: nil)
+    /// The arrows that copy blocks across, at the edge next to the other file.
+    private let arrowStrip = ComparisonArrowStrip()
+    private var plainLeading: NSLayoutConstraint?
+    private var plainTrailing: NSLayoutConstraint?
+    private var stripAtLeading: NSLayoutConstraint?
+    private var stripAtTrailing: NSLayoutConstraint?
     private var loadedFile: TextPreview.Document?
     private var mode: Mode = .text
 
@@ -168,6 +174,7 @@ public final class TextPreviewView: NSView {
         layer?.backgroundColor = color?.cgColor
         plainText.backgroundColor = background
         richText.backgroundColor = background
+        arrowStrip.background = background
         pdfView.backgroundColor = background
         updateModelBackground()
     }
@@ -318,13 +325,20 @@ public final class TextPreviewView: NSView {
         backButton.action = #selector(backPressed(_:))
         backButton.isHidden = true
 
-        configureIconButton(saveButton, symbol: "square.and.arrow.down",
-                            label: NSLocalizedString("Save", comment: "Compare preview button"),
-                            tip: NSLocalizedString("Save the blocks copied into this file (⌘S)", comment: "Compare preview tooltip"))
+        // Text, not an icon, in the accent color: it is only there while
+        // this file has unsaved copied blocks, and should be seen.
+        saveButton.bezelStyle = .rounded
+        saveButton.controlSize = .small
+        saveButton.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        saveButton.bezelColor = .controlAccentColor
+        saveButton.toolTip = NSLocalizedString("Save the blocks copied into this file (⌘S)", comment: "Compare preview tooltip")
         saveButton.target = self
         saveButton.action = #selector(savePressed(_:))
         saveButton.isHidden = true
-        lineNumbers.onArrowClick = { [weak self] hunk in
+        arrowStrip.textView = plainText
+        arrowStrip.isHidden = true
+        arrowStrip.translatesAutoresizingMaskIntoConstraints = false
+        arrowStrip.onArrowClick = { [weak self] hunk in
             guard let self else { return }
             // The text takes the keyboard, so ⌘Z and ⌘S go to this comparison.
             self.window?.makeFirstResponder(self.plainText)
@@ -414,6 +428,7 @@ public final class TextPreviewView: NSView {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.lineNumbers.needsDisplay = true
+                self.arrowStrip.needsDisplay = true
                 if self.comparison != nil, !self.isSyncingScroll {
                     let clip = self.plainScroll.contentView
                     self.onComparisonScroll?(NSPoint(
@@ -563,13 +578,27 @@ public final class TextPreviewView: NSView {
             ]
         }
         for scroll in [plainScroll, richScroll] {
+            let leading = scroll.leadingAnchor.constraint(equalTo: leadingAnchor)
+            let trailing = scroll.trailingAnchor.constraint(equalTo: trailingAnchor)
+            if scroll === plainScroll {
+                plainLeading = leading
+                plainTrailing = trailing
+            }
             constraints += [
                 scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isCompact ? 4 : 8),
-                scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
-                scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+                leading,
+                trailing,
                 scroll.bottomAnchor.constraint(equalTo: statusLabel.topAnchor, constant: isCompact ? -3 : -6)
             ]
         }
+        addSubview(arrowStrip)
+        stripAtLeading = arrowStrip.leadingAnchor.constraint(equalTo: leadingAnchor)
+        stripAtTrailing = arrowStrip.trailingAnchor.constraint(equalTo: trailingAnchor)
+        constraints += [
+            arrowStrip.topAnchor.constraint(equalTo: plainScroll.topAnchor),
+            arrowStrip.bottomAnchor.constraint(equalTo: plainScroll.bottomAnchor),
+            arrowStrip.widthAnchor.constraint(equalToConstant: ComparisonArrowStrip.width)
+        ]
         NSLayoutConstraint.activate(constraints)
         applyWrap()
         richScroll.isHidden = true
@@ -1307,7 +1336,8 @@ public final class TextPreviewView: NSView {
         var leading = baseInset
         if !plainScroll.isHidden, plainScroll.rulersVisible {
             leading = max(leading, lineNumbers.ruleThickness + plainText.textContainerInset.width
-                + (plainText.textContainer?.lineFragmentPadding ?? 0))
+                + (plainText.textContainer?.lineFragmentPadding ?? 0)
+                + (arrowStrip.isHidden || stripAtLeading?.isActive != true ? 0 : ComparisonArrowStrip.width))
         }
         guard headerLeading?.constant != leading || statusLeading?.constant != leading else { return }
         // Constraints changed inside a layout pass would wait for the next
@@ -1447,6 +1477,8 @@ public final class TextPreviewView: NSView {
         let text = NSMutableAttributedString()
         var numbers: [Int?] = []
         var tints: [NSColor?] = []
+        /// Where each row starts in the text, for the arrows.
+        var rowOffsets: [Int] = []
         let red = NSColor.systemRed
         let green = NSColor.systemGreen
         for (index, row) in side.rows.enumerated() {
@@ -1466,6 +1498,7 @@ public final class TextPreviewView: NSView {
                     attributed.addAttribute(.backgroundColor, value: (side.isLeft ? red : green).withAlphaComponent(0.45), range: NSRange(location: start, length: length))
                 }
             }
+            rowOffsets.append(text.length)
             text.append(attributed)
             if index < side.rows.count - 1 {
                 text.append(NSAttributedString(string: "\n", attributes: [.font: font]))
@@ -1487,12 +1520,14 @@ public final class TextPreviewView: NSView {
         plainScroll.isHidden = false
         applyWrap()
         plainText.lineTints = tints
-        lineNumbers.arrows = LineNumberRulerView.Arrows(
-            rows: Dictionary(uniqueKeysWithValues: side.hunkRows.enumerated().map { ($1, $0) }),
-            pointsRight: side.isLeft,
-            isEnabled: side.blockedReason == nil
-        )
-        lineNumbers.toolTip = side.hunkRows.isEmpty ? nil : side.blockedReason ?? (side.isLeft
+        let hunkOfRow = Dictionary(uniqueKeysWithValues: side.hunkRows.enumerated().map { ($1, $0) })
+        arrowStrip.arrows = rowOffsets.enumerated().compactMap { row, offset in
+            hunkOfRow[row].map { ComparisonArrowStrip.Arrow(offset: offset, hunk: $0) }
+        }
+        arrowStrip.pointsRight = side.isLeft
+        arrowStrip.isEnabled = side.blockedReason == nil
+        showArrowStrip(atLeading: !side.isLeft)
+        arrowStrip.toolTip = side.hunkRows.isEmpty ? nil : side.blockedReason ?? (side.isLeft
             ? NSLocalizedString("Click an arrow to copy that block to the right file", comment: "Compare preview tooltip")
             : NSLocalizedString("Click an arrow to copy that block to the left file", comment: "Compare preview tooltip"))
         lineNumbers.customNumbers = numbers
@@ -1518,6 +1553,24 @@ public final class TextPreviewView: NSView {
                 ))
     }
 
+    /// Puts the arrows at the edge next to the other file (the right edge
+    /// of the left side, the left edge of the right side); nil hides them.
+    private func showArrowStrip(atLeading leading: Bool?) {
+        stripAtLeading?.isActive = leading == true
+        stripAtTrailing?.isActive = leading == false
+        plainLeading?.constant = leading == true ? ComparisonArrowStrip.width : 0
+        plainTrailing?.constant = leading == false ? -ComparisonArrowStrip.width : 0
+        arrowStrip.isHidden = leading == nil
+        needsLayout = true
+    }
+
+    #if DEBUG
+    /// Test runs: a click on block `hunk`'s arrow.
+    public func testPressArrow(_ hunk: Int) {
+        arrowStrip.pressArrow(hunk)
+    }
+    #endif
+
     /// Follows the other side's scroll position.
     public func syncComparisonScroll(to offset: NSPoint) {
         guard comparison != nil else { return }
@@ -1535,8 +1588,9 @@ public final class TextPreviewView: NSView {
         backButton.isHidden = true
         saveButton.isHidden = true
         plainText.lineTints = []
-        lineNumbers.arrows = nil
-        lineNumbers.toolTip = nil
+        arrowStrip.arrows = []
+        arrowStrip.toolTip = nil
+        showArrowStrip(atLeading: nil)
         lineNumbers.customNumbers = nil
         applyWrap()
     }

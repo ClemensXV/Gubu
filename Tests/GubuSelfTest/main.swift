@@ -1837,6 +1837,8 @@ do {
         var latinMerge = FileMerge(left: TextFile(text: "日本\n"), right: loaded)
         latinMerge.copyHunk(at: 0, to: .right)
         check((try? latinMerge.right.data()) == nil, "text Latin-1 can't hold is not saved")
+        let utf8 = latinMerge.right.converted(to: .utf8)
+        check((try? utf8.data()) == Data("日本\n".utf8) && utf8.lines == latinMerge.right.lines, "such text can be saved as UTF-8 instead")
     } else {
         check(false, "a Latin-1 file loads for merging")
     }

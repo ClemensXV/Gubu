@@ -1854,7 +1854,7 @@ public final class MainWindowController: NSWindowController {
             if let left, let right {
                 showComparisonInPreviews(left: URL(fileURLWithPath: left), right: URL(fileURLWithPath: right))
             }
-        case "send": tabs.onSendHunk?(index)
+        case "send": tabs.testPressComparisonArrow(index)
         case "undo": previewMerge?.undo()
         case "redo": previewMerge?.redo()
         case "save": tabs.onSaveComparison?()

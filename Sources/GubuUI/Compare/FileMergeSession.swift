@@ -73,12 +73,23 @@ public final class FileMergeSession {
     public func save(_ side: Side, window: NSWindow?) -> Bool {
         guard merge.isModified(side) else { return true }
         let url = url(side)
+        var expected = modificationDates[side]
         do {
-            do {
-                try FileComparison.save(merge.file(side), to: url, expectedModificationDate: modificationDates[side])
-            } catch FileComparison.SaveError.changedOnDisk {
-                guard askToOverwrite(url) else { return false }
-                try FileComparison.save(merge.file(side), to: url)
+            // Each question asked once: a file changed by another app, then
+            // text its encoding can't store.
+            while true {
+                var file = merge.file(side)
+                if let encoding = savingEncodings[side] { file = file.converted(to: encoding) }
+                do {
+                    try FileComparison.save(file, to: url, expectedModificationDate: expected)
+                    break
+                } catch FileComparison.SaveError.changedOnDisk where expected != nil {
+                    guard askToOverwrite(url) else { return false }
+                    expected = nil
+                } catch FileComparison.SaveError.notEncodable where savingEncodings[side] == nil {
+                    guard askToSaveAsUTF8(url) else { return false }
+                    savingEncodings[side] = .utf8
+                }
             }
         } catch {
             let alert = NSAlert()
@@ -96,6 +107,25 @@ public final class FileMergeSession {
         merge.markSaved(side)
         onChange?()
         return true
+    }
+
+    /// Sides whose text is saved in another encoding than the file had.
+    private var savingEncodings: [Side: String.Encoding] = [:]
+
+    private func askToSaveAsUTF8(_ url: URL) -> Bool {
+        #if DEBUG
+        if let answer = ScriptedDialogAnswers.next("save as UTF-8") { return answer == "utf8" }
+        #endif
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(
+            format: NSLocalizedString("“%@” can’t keep its encoding", comment: "Compare save encoding title; file name"),
+            url.lastPathComponent
+        )
+        alert.informativeText = NSLocalizedString("The copied text has characters that Latin-1 can’t store. Save the file as UTF-8 instead?", comment: "Compare save encoding text")
+        alert.addButton(withTitle: NSLocalizedString("Save as UTF-8", comment: "Compare save encoding button"))
+        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     private func askToOverwrite(_ url: URL) -> Bool {

@@ -52,26 +52,6 @@ final class LineNumberRulerView: NSRulerView {
         didSet { needsDisplay = true }
     }
 
-    /// While comparing: an arrow beside the first row of each block of
-    /// differences, to copy the block to the other file.
-    struct Arrows {
-        /// Shown row → block number.
-        var rows: [Int: Int]
-        var pointsRight: Bool
-        var isEnabled: Bool
-    }
-    var arrows: Arrows? {
-        didSet {
-            updateThickness()
-            needsDisplay = true
-        }
-    }
-    /// An arrow was clicked; gets the block number.
-    var onArrowClick: ((Int) -> Void)?
-    /// Where the arrows were drawn last, for clicks.
-    private var arrowRects: [(rect: NSRect, hunk: Int)] = []
-    private static let arrowWidth: CGFloat = 16
-
     init(textView: NSTextView) {
         self.textView = textView
         super.init(scrollView: nil, orientation: .verticalRuler)
@@ -96,7 +76,7 @@ final class LineNumberRulerView: NSRulerView {
     private func updateThickness() {
         guard let text = textView?.string else { return }
         let digits = String(TextPreview.lineCount(of: text)).count
-        let width = CGFloat(max(digits, 2)) * 7 + 16 + (arrows == nil ? 0 : Self.arrowWidth)
+        let width = CGFloat(max(digits, 2)) * 7 + 16
         if abs(width - ruleThickness) > 0.5 { ruleThickness = width }
     }
 
@@ -116,7 +96,6 @@ final class LineNumberRulerView: NSRulerView {
         let characterRange = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
         let inset = textView.textContainerOrigin.y
         let offset = convert(NSPoint.zero, from: textView).y
-        arrowRects = []
 
         // Line number of the first visible character.
         var lineNumber = 1
@@ -146,11 +125,6 @@ final class LineNumberRulerView: NSRulerView {
                 if row < customNumbers.count, let number = customNumbers[row] {
                     drawNumber(number, atCharacter: index)
                 }
-                if let arrows, let hunk = arrows.rows[row] {
-                    let glyph = layoutManager.glyphIndexForCharacter(at: index)
-                    let lineRect = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-                    drawArrow(arrows, hunk: hunk, lineY: lineRect.minY + inset + offset, lineHeight: lineRect.height)
-                }
             } else {
                 drawNumber(lineNumber, atCharacter: index)
             }
@@ -168,32 +142,90 @@ final class LineNumberRulerView: NSRulerView {
             label.draw(at: NSPoint(x: ruleThickness - size.width - 8, y: rect.minY + inset + offset + (rect.height - size.height) / 2), withAttributes: attributes)
         }
     }
+}
 
-    private func drawArrow(_ arrows: Arrows, hunk: Int, lineY: CGFloat, lineHeight: CGFloat) {
-        let size: CGFloat = 13
-        let rect = NSRect(x: 3, y: lineY + (lineHeight - size) / 2, width: size, height: size)
-        let symbol = arrows.pointsRight ? "arrow.right.circle.fill" : "arrow.left.circle.fill"
-        let label = arrows.pointsRight
+/// While comparing: a narrow strip at the inner edge of each side, next to
+/// the other file, with an arrow beside the first row of each block of
+/// differences that copies the block across. The strips of both sides meet
+/// at the divider and read as one middle column, as in merge tools.
+final class ComparisonArrowStrip: NSView {
+    static let width: CGFloat = 22
+
+    struct Arrow {
+        /// Where the block's first row starts in the text (UTF-16 offset).
+        let offset: Int
+        let hunk: Int
+    }
+    var arrows: [Arrow] = [] {
+        didSet { needsDisplay = true }
+    }
+    var pointsRight = true {
+        didSet { needsDisplay = true }
+    }
+    var isEnabled = true {
+        didSet { needsDisplay = true }
+    }
+    var background: NSColor = .textBackgroundColor {
+        didSet { needsDisplay = true }
+    }
+    weak var textView: NSTextView?
+    /// An arrow was clicked; gets the block number.
+    var onArrowClick: ((Int) -> Void)?
+    /// Where the arrows were drawn last, for clicks.
+    private var arrowRects: [(rect: NSRect, hunk: Int)] = []
+
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        background.setFill()
+        bounds.fill()
+        // A hairline on the side facing this file's text.
+        NSColor.separatorColor.setFill()
+        NSRect(x: pointsRight ? 0 : bounds.maxX - 1, y: 0, width: 1, height: bounds.height).fill()
+        arrowRects = []
+        guard let textView, let layoutManager = textView.layoutManager else { return }
+        let length = (textView.string as NSString).length
+        let symbol = pointsRight ? "arrow.right.circle.fill" : "arrow.left.circle.fill"
+        let label = pointsRight
             ? NSLocalizedString("Copy Block to the Right", comment: "Compare arrow accessibility label")
             : NSLocalizedString("Copy Block to the Left", comment: "Compare arrow accessibility label")
         guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label) else { return }
-        let tint: NSColor = arrows.isEnabled ? .controlAccentColor : .tertiaryLabelColor
+        let tint: NSColor = isEnabled ? .controlAccentColor : .tertiaryLabelColor
         let configured = image.withSymbolConfiguration(.init(paletteColors: [.white, tint])) ?? image
-        configured.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        arrowRects.append((rect.insetBy(dx: -2, dy: -2), hunk))
+        let size: CGFloat = 14
+        for arrow in arrows {
+            let line: NSRect
+            if arrow.offset < length {
+                let glyph = layoutManager.glyphIndexForCharacter(at: arrow.offset)
+                line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            } else {
+                line = layoutManager.extraLineFragmentRect
+            }
+            let top = convert(NSPoint(x: 0, y: line.minY + textView.textContainerOrigin.y), from: textView).y
+            let rect = NSRect(x: (bounds.width - size) / 2, y: top + (line.height - size) / 2, width: size, height: size)
+            guard rect.maxY >= 0, rect.minY <= bounds.height else { continue }
+            configured.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            arrowRects.append((rect.insetBy(dx: -3, dy: -2), arrow.hunk))
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        guard let arrows, let hit = arrowRects.first(where: { $0.rect.contains(point) }) else {
+        guard let hit = arrowRects.first(where: { $0.rect.contains(point) }) else {
             super.mouseDown(with: event)
             return
         }
-        if arrows.isEnabled {
+        if isEnabled {
             onArrowClick?(hit.hunk)
         } else {
             NSSound.beep()
         }
+    }
+
+    /// Test runs: what a click on block `hunk`'s arrow does.
+    func pressArrow(_ hunk: Int) {
+        guard arrows.contains(where: { $0.hunk == hunk }) else { return }
+        if isEnabled { onArrowClick?(hunk) } else { NSSound.beep() }
     }
 }
 

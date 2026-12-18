@@ -673,6 +673,31 @@ func runInterfaceTests(_ driver: AppDriver) {
     check(state["comparing"] as? Bool == false, "Don’t Save ends the comparison (\(state))")
     check((try? String(contentsOf: mergeLeft, encoding: .utf8)) == "one\ntwo\nthree\nfour\n", "Don’t Save leaves the file as it was")
 
+    // A Latin-1 file that gets characters Latin-1 can't store is saved as UTF-8 when asked.
+    let latinFile = root.appendingPathComponent("latin.txt")
+    let unicodeFile = root.appendingPathComponent("unicode.txt")
+    try? Data([0x63, 0x61, 0x66, 0xE9, 0x0A]).write(to: latinFile)
+    write(unicodeFile, "日本\n")
+    state = merge("compare", ["left": latinFile.path, "right": unicodeFile.path])
+    state = merge("send", ["side": "right", "index": "0"])
+    check(state["modifiedLeft"] as? Bool == true, "a block goes into the Latin-1 file (\(state))")
+    // A snapshot for a look at the arrows and the Save button, when asked for.
+    if let folder = ProcessInfo.processInfo.environment["GUBU_UITEST_SNAPSHOTS"] {
+        let before = driver.mark
+        driver.send("snapshot", ["path": folder + "/compare-merge.png"])
+        _ = driver.waitForLine(after: before) { $0.hasPrefix("[snapshot]") }
+    }
+    answers("cancel")
+    state = merge("save", ["side": "left"])
+    check(state["modifiedLeft"] as? Bool == true && (try? Data(contentsOf: latinFile)) == Data([0x63, 0x61, 0x66, 0xE9, 0x0A]),
+          "Cancel on Save as UTF-8 leaves the file alone (\(state))")
+    answers("utf8")
+    state = merge("save", ["side": "left"])
+    check(state["modifiedLeft"] as? Bool == false && (try? Data(contentsOf: latinFile)) == Data("日本\n".utf8),
+          "Save as UTF-8 writes the file as UTF-8 (\(state))")
+    state = merge("exit", ["side": "left"])
+    check(state["comparing"] as? Bool == false, "a saved comparison ends without a question (\(state))")
+
     // MARK: Syntax colors follow the theme
 
     let code = root.appendingPathComponent("colors.swift")

@@ -218,6 +218,15 @@ public struct TextFile: Equatable, Sendable {
         self.endings = endings
     }
 
+    /// The same lines, to be written in another encoding (e.g. UTF-8 for
+    /// a Latin-1 file that got characters Latin-1 can't store).
+    public func converted(to encoding: String.Encoding) -> TextFile {
+        var result = TextFile(text: "", encoding: encoding, byteOrderMark: false)
+        result.lines = lines
+        result.endings = endings
+        return result
+    }
+
     /// The text as it would be written, line endings included.
     public var text: String {
         var result = ""
