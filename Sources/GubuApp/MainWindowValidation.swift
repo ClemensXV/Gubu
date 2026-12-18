@@ -278,12 +278,23 @@ extension MainWindowController: NSToolbarItemValidation {
         let results = activePane.model.isSearchResults
         switch item.itemIdentifier.rawValue {
         case "undo":
-            // The tooltip names what would be undone, as the Edit menu does.
+            // The tooltip names what would be undone, as the Edit menu does;
+            // a comparison with the keyboard takes undo, as ⌘Z does.
+            if terminalHasFocus { return false }
+            if let merge = mergeForUndo {
+                item.toolTip = NSLocalizedString("Undo Copy Block", comment: "Edit menu item while comparing files")
+                return merge.canUndo
+            }
             item.toolTip = history.undoTitle
-            return history.canUndo && !terminalHasFocus
+            return history.canUndo
         case "redo":
+            if terminalHasFocus { return false }
+            if let merge = mergeForUndo {
+                item.toolTip = NSLocalizedString("Redo Copy Block", comment: "Edit menu item while comparing files")
+                return merge.canRedo
+            }
             item.toolTip = history.redoTitle
-            return history.canRedo && !terminalHasFocus
+            return history.canRedo
         case "newFolder":
             return !results && !activePane.model.isArchive
         case "trash":
