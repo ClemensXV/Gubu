@@ -16,7 +16,7 @@ func runTreemapStyleTests() {
         ("book.pages", .document), ("draft.rtf", .document),
         ("backup.zip", .archive), ("src.tar.gz", .archive), ("Installer.dmg", .archive), ("old.7z", .archive),
         ("bracket.stl", .model3D), ("scene.usdz", .model3D), ("mesh.obj", .model3D), ("print.3mf", .model3D),
-        ("Makefile", .other), ("blob.qqqzzz", .other)
+        ("Makefile", .other), ("readings.bin", .other), ("cache.dat", .other), ("blob.qqqzzz", .other)
     ]
     for (name, kind) in expected {
         check(TreemapKind.of(name: name) == kind, "treemap: \(name) is \(kind), got \(TreemapKind.of(name: name))")
@@ -30,8 +30,8 @@ func runTreemapStyleTests() {
             let base = TreemapPalette.color(for: kind, dark: dark)
             let label = TreemapPalette.label(on: base)
             check(label.contrast(with: base) >= 4.5, "treemap: \(kind) labels are easy to read in \(mode) mode")
-            check(TreemapPalette.worstContrast(of: label, on: base) >= 3.5, "treemap: \(kind) labels stay readable across the cushion in \(mode) mode")
-            check(TreemapPalette.labelIsDark(on: base) == !dark, "treemap: \(kind) labels are \(dark ? "white" : "black") in \(mode) mode")
+            let other: TreemapRGB = label == .black ? .white : .black
+            check(label.contrast(with: base) >= other.contrast(with: base), "treemap: \(kind) labels take the better of black and white in \(mode) mode")
             colors.append(base)
         }
         // Kinds must be told apart: no two colours nearly the same.
@@ -43,7 +43,7 @@ func runTreemapStyleTests() {
         check(closest > 0.15, "treemap: the kinds have clearly different colours in \(mode) mode")
         for depth in 0...6 {
             let folder = TreemapPalette.folderColor(depth: depth, dark: dark)
-            check(TreemapPalette.worstContrast(of: TreemapPalette.label(on: folder), on: folder) >= 4.5,
+            check(TreemapPalette.label(on: folder).contrast(with: folder) >= 7,
                   "treemap: folder titles at level \(depth) are easy to read in \(mode) mode")
         }
         let merged = TreemapPalette.mergedColor(dark: dark)
@@ -71,8 +71,14 @@ func runTreemapStyleTests() {
     } else {
         check(false, "treemap: a big folder has room for its contents")
     }
-    check(TreemapGeometry.cornerRadius(for: CGRect(x: 0, y: 0, width: 4, height: 40), folder: true) == 0, "treemap: tiny tiles get no rounded corners")
-    check(TreemapGeometry.cornerRadius(for: CGRect(x: 0, y: 0, width: 200, height: 100), folder: true) == 4, "treemap: folders get slightly rounded corners")
+    check(TreemapGeometry.bevelWidth(for: CGRect(x: 0, y: 0, width: 3, height: 40)) == 0, "treemap: tiny tiles get no bevel")
+    check(TreemapGeometry.bevelWidth(for: CGRect(x: 0, y: 0, width: 200, height: 100)) == 1, "treemap: the bevel is a thin, precise line")
+    for dark in [false, true] {
+        let edge = TreemapPalette.color(for: .code, dark: dark)
+        check(edge.mixed(with: .white, TreemapPalette.bevelLight(dark: dark)).luminance > edge.luminance
+              && edge.mixed(with: .black, TreemapPalette.bevelShadow(dark: dark)).luminance < edge.luminance,
+              "treemap: the bevel is lighter at the top and darker at the bottom in \(dark ? "dark" : "light") mode")
+    }
 
     // Labels: whole when they fit, else shortened with the extension kept,
     // else none (six points a character here).
