@@ -556,4 +556,30 @@ func runInterfaceTests(_ driver: AppDriver) {
     select("no such item anywhere")
     _ = expect("nothing is selected") { $0.active.selected.isEmpty }
     check(infoTargets() == "[infoTargets] \(left.lastPathComponent)", "with nothing selected they act on the folder shown (\(infoTargets() ?? "no answer"))")
+
+    // The context menu on empty space is about the folder shown: nothing
+    // to open, and no ⌥ variant that could not be used.
+    func contextMenu() -> [String] {
+        let before = driver.mark
+        driver.send("contextMenu")
+        let line = driver.waitForLine(after: before) { $0.hasPrefix("[contextMenu]") } ?? ""
+        return line.dropFirst("[contextMenu] ".count).split(separator: "|").map(String.init)
+    }
+    let emptyMenu = contextMenu()
+    check(!emptyMenu.contains("Open") && !emptyMenu.contains("Open With") && !emptyMenu.contains("Always Open With")
+          && !emptyMenu.contains("Delete Immediately…") && emptyMenu.contains("Move to Trash") && emptyMenu.contains("Get Info"),
+          "with nothing selected the menu has no Open, Open With or Delete Immediately (\(emptyMenu))")
+    select("KeysOne")
+    _ = expect("a folder is selected for the menu") { $0.active.selected == ["KeysOne"] }
+    let folderMenu = contextMenu()
+    check(folderMenu.contains("Open") && folderMenu.contains("Open With") && !folderMenu.contains("Always Open With")
+          && folderMenu.contains("Delete Immediately…"),
+          "a folder has Open With and Delete Immediately, but no Always Open With (\(folderMenu))")
+    write(left.appendingPathComponent("menu file.txt"), "m")
+    _ = expect("a file appears for the menu") { $0.active.first.contains("menu file.txt") }
+    select("menu file.txt")
+    _ = expect("a file is selected for the menu") { $0.active.selected == ["menu file.txt"] }
+    let fileMenu = contextMenu()
+    check(fileMenu.contains("Always Open With") && fileMenu.contains("Delete Immediately…"),
+          "a file has Always Open With as well (\(fileMenu))")
 }

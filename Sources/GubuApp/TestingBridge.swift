@@ -366,6 +366,10 @@ final class TestingBridge: NSObject {
             }
             ScriptedDialogAnswers.log("[openWithKeys] \(destination.rawValue)")
 
+        case "contextMenu":
+            // The items of the active pane's context menu for its selection.
+            ScriptedDialogAnswers.log("[contextMenu] " + controller.activePane.testContextMenuTitles().joined(separator: "|"))
+
         case "infoTargets":
             // What Get Info and Copy Path would act on in the active pane.
             let names = controller.activePane.selectionOrFolderURLs.map(\.lastPathComponent).joined(separator: ",")

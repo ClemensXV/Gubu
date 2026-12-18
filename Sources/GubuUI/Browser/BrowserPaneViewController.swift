@@ -641,6 +641,14 @@ public final class BrowserPaneViewController: NSViewController {
         if model.settings.mode == .icon { collectionView.keyDown(with: event) } else { tableView.keyDown(with: event) }
     }
 
+    /// Test runs: the titles of the items the context menu would show for
+    /// the selection as it is, the ⌥ variants among them.
+    public func testContextMenuTitles() -> [String] {
+        updateContextMenuItems()
+        let menu = model.settings.mode == .icon ? collectionView.menu : tableView.menu
+        return (menu?.items ?? []).filter { !$0.isHidden && !$0.isSeparatorItem }.map(\.title)
+    }
+
     /// Test runs: clicks the magnifier in the path row.
     public func testClickMagnifier() { searchOptionsButton.performClick(nil) }
     /// Test runs: clicks "Advanced Search…" beside the search bar.
@@ -895,14 +903,33 @@ public final class BrowserPaneViewController: NSViewController {
                 } else if item.action == #selector(downloadCloudAction) || item.action == #selector(removeCloudDownloadAction)
                             || item.tag == Self.cloudSeparatorTag {
                     item.isHidden = !hasCloud
-                } else if item.submenu?.identifier == OpenWithMenu.alwaysIdentifier {
-                    item.isHidden = !canAlwaysOpenWith
-                } else if item.submenu?.delegate === self {
+                } else if item.submenu?.delegate === self, item.submenu?.identifier != OpenWithMenu.alwaysIdentifier {
+                    item.isHidden = !canOpenWith
+                } else if item.action == #selector(openSelection) {
+                    // With nothing selected the menu is about the folder
+                    // shown, and that one is open already.
                     item.isHidden = !canOpenWith
                 }
             }
         }
+        // An item shown in place of another while ⌥ is held comes up with
+        // ⌥ even when hidden, so one that does not apply is taken out of
+        // the menu: its plain item then stays, as it is without ⌥.
+        let canDeleteNow = !model.isRemote && !model.isArchive && !selectedItems.isEmpty
+        for entry in optionVariants {
+            let applies = entry.isDelete ? canDeleteNow : canAlwaysOpenWith
+            guard let menu = entry.plain.menu else { continue }
+            if applies, entry.variant.menu == nil {
+                menu.insertItem(entry.variant, at: menu.index(of: entry.plain) + 1)
+            } else if !applies, entry.variant.menu != nil {
+                menu.removeItem(entry.variant)
+            }
+        }
     }
+
+    /// The ⌥ variants that depend on the selection (Always Open With,
+    /// Delete Immediately…), each with the item it stands in for.
+    private var optionVariants: [(plain: NSMenuItem, variant: NSMenuItem, isDelete: Bool)] = []
 
     private func makeContextMenu() -> NSMenu {
         let menu = NSMenu()
@@ -923,6 +950,7 @@ public final class BrowserPaneViewController: NSViewController {
         alwaysItem.isAlternate = true
         alwaysItem.keyEquivalentModifierMask = [.option]
         menu.addItem(alwaysItem)
+        optionVariants.append((openWithItem, alwaysItem, false))
         menu.addItem(withTitle: NSLocalizedString("Edit", comment: "Context menu item: open in external editor"), action: #selector(editSelectionAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Open in Other Pane", comment: "Context menu item"), action: #selector(openInOtherPane), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Open in New Tab in Other Pane", comment: "Context menu item"), action: #selector(openInNewTabInOtherPane), keyEquivalent: "")
@@ -952,11 +980,12 @@ public final class BrowserPaneViewController: NSViewController {
         menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("Share…", comment: "Context menu item"), action: #selector(shareAction), keyEquivalent: "")
         menu.addItem(.separator())
-        menu.addItem(withTitle: NSLocalizedString("Move to Trash", comment: "Context menu item"), action: #selector(moveToTrashAction), keyEquivalent: "")
+        let moveToTrash = menu.addItem(withTitle: NSLocalizedString("Move to Trash", comment: "Context menu item"), action: #selector(moveToTrashAction), keyEquivalent: "")
         let deleteNow = menu.addItem(withTitle: NSLocalizedString("Delete Immediately…", comment: "Context menu item"), action: #selector(deleteImmediatelyAction), keyEquivalent: "")
         // As in Finder: shown in place of Move to Trash while ⌥ is held.
         deleteNow.isAlternate = true
         deleteNow.keyEquivalentModifierMask = [.option]
+        optionVariants.append((moveToTrash, deleteNow, true))
         menu.addItem(.separator())
         menu.addItem(withTitle: NSLocalizedString("Reveal in Finder", comment: "Context menu item"), action: #selector(revealInFinderAction), keyEquivalent: "")
         menu.addItem(withTitle: NSLocalizedString("Open in Terminal", comment: "Context menu item"), action: #selector(openInTerminalAction), keyEquivalent: "")
