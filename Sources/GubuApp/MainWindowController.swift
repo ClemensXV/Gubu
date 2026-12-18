@@ -963,6 +963,8 @@ public final class MainWindowController: NSWindowController {
         guard let session = (try? FileMergeSession.load(left: left, right: right)) ?? nil else {
             return false
         }
+        previewMerge?.close()
+        session.history = history
         session.onChange = { [weak self, weak session] in
             guard let self, let session, session === self.previewMerge else { return }
             self.showPreviewComparison(session, keepScroll: true)
@@ -992,6 +994,7 @@ public final class MainWindowController: NSWindowController {
     @discardableResult
     private func endPreviewComparison() -> Bool {
         if let previewMerge, !previewMerge.confirmDiscard(window: window) { return false }
+        previewMerge?.close()
         previewMerge = nil
         window?.isDocumentEdited = false
         leftTabs.endComparison()
@@ -1007,7 +1010,7 @@ public final class MainWindowController: NSWindowController {
             tabs.onReloadComparison = { [weak self] in
                 guard let self, let session = self.previewMerge else { return }
                 guard session.confirmDiscard(window: self.window) else { return }
-                session.onChange = nil
+                session.close()
                 self.previewMerge = nil
                 self.showComparisonInPreviews(left: session.leftURL, right: session.rightURL)
             }
@@ -1023,6 +1026,7 @@ public final class MainWindowController: NSWindowController {
                 self.rightTabs.endComparison()
                 if self.fileCompareController == nil {
                     self.fileCompareController = FileCompareWindowController()
+                    self.fileCompareController?.history = self.history
                 }
                 self.fileCompareController?.window?.place(onScreenOf: self.window)
                 self.fileCompareController?.present(session: session)
@@ -1073,7 +1077,6 @@ public final class MainWindowController: NSWindowController {
     }
 
     var canSaveComparison: Bool { sideToSave != nil }
-    var mergeForUndo: FileMergeSession? { focusedMerge?.session }
 
     /// Before the window closes or Gubu quits: unsaved copied blocks in a
     /// comparison are saved or dropped first. False when the user stays.
@@ -1087,6 +1090,7 @@ public final class MainWindowController: NSWindowController {
         let files = (left: left, right: right)
         if fileCompareController == nil {
             fileCompareController = FileCompareWindowController()
+            fileCompareController?.history = history
         }
         fileCompareController?.window?.place(onScreenOf: window)
         fileCompareController?.present(left: files.left, right: files.right)
@@ -1856,8 +1860,8 @@ public final class MainWindowController: NSWindowController {
                 showComparisonInPreviews(left: URL(fileURLWithPath: left), right: URL(fileURLWithPath: right))
             }
         case "send": tabs.testPressComparisonArrow(index)
-        case "undo": previewMerge?.undo()
-        case "redo": previewMerge?.redo()
+        case "undo": history.undo()
+        case "redo": history.redo()
         case "save": tabs.onSaveComparison?()
         case "exit": tabs.onExitComparison?()
         default: break
@@ -1867,8 +1871,9 @@ public final class MainWindowController: NSWindowController {
             "hunks": previewMerge?.merge.hunks.count ?? -1,
             "modifiedLeft": previewMerge?.isModified(.left) ?? false,
             "modifiedRight": previewMerge?.isModified(.right) ?? false,
-            "canUndo": previewMerge?.canUndo ?? false,
-            "canRedo": previewMerge?.canRedo ?? false,
+            "canUndo": history.canUndo,
+            "canRedo": history.canRedo,
+            "undoTitle": history.undoTitle,
             "saveShownLeft": leftTabs.testComparisonSaveShown,
             "saveShownRight": rightTabs.testComparisonSaveShown
         ]
@@ -1990,14 +1995,12 @@ public final class MainWindowController: NSWindowController {
     @objc func undo(_ sender: Any?) {
         if let text = editingTextView, text.isEditable { text.undoManager?.undo(); return }
         if terminalHasFocus { return }
-        if let merge = mergeForUndo { merge.undo(); return }
         history.undo()
     }
 
     @objc func redo(_ sender: Any?) {
         if let text = editingTextView, text.isEditable { text.undoManager?.redo(); return }
         if terminalHasFocus { return }
-        if let merge = mergeForUndo { merge.redo(); return }
         history.redo()
     }
 

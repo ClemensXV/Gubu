@@ -1025,8 +1025,8 @@
 "Copy this block into the right file, replacing what is there" = "Diesen Block in die rechte Datei kopieren und das dort Stehende ersetzen";
 "Don’t Save" = "Nicht sichern";
 "Edited · " = "Geändert · ";
-"Undo Copy Block" = "Block kopieren widerrufen";
-"Redo Copy Block" = "Block kopieren wiederholen";
+"Copy Block" = "Block kopieren";
+"Save “%@”" = "„%@“ sichern";
 "Save Anyway" = "Trotzdem sichern";
 "Save Compared File" = "Verglichene Datei sichern";
 "Save the blocks copied into the compared file that has the keyboard" = "Die in die verglichene Datei mit dem Tastaturfokus kopierten Blöcke sichern";

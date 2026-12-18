@@ -71,8 +71,8 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   tab remembers where the cursor was in every folder it visited.
 - Each path bar starts with Back, Forward and Enclosing Folder for its own
   side (hold or right-click Back or Forward for the folders in that
-  direction). Undo and Redo of file operations sit in the toolbar; their
-  tooltips name what they would undo or redo.
+  direction). Undo and Redo sit in the toolbar; their tooltips name what
+  they would undo or redo.
 - One global **Show Hidden Files** switch (⇧⌘.) with an eye button in the
   toolbar that follows it.
 - Live refresh through FSEvents, rounded rows, an orange accent on the active
@@ -141,7 +141,11 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
 - **Finder tags**: tag and untag from the File menu or the context menu, add
   your own tags, and list every file with a tag from the sidebar (Spotlight).
   Gubu uses the same tag storage as Finder, so tags show up in both.
-- Undo and redo for copy, move, rename, trash and new folder.
+- Undo and redo for copy, move, rename, trash and new folder, and for the
+  blocks copied and the files saved in Compare Files. It is **one history**:
+  ⌘Z, the Edit menu and the toolbar always take back the most recent step,
+  whatever kind it is and wherever the keyboard is (a text being typed
+  keeps its own undo).
 
 ## Drag and drop
 
@@ -237,9 +241,13 @@ into the pane's current folder. A folder can't be dropped into itself.
   the right file, ← into the left one. The comparison is recalculated and
   stays where it is scrolled. Changes stay in memory until you save that
   side: a ● before its name shows unsaved changes, and a Save button
-  appears next to Reload (or ⌘S with the keyboard in that side). ⌘Z and
-  ⇧⌘Z undo and redo each copied block. Closing the comparison or comparing
-  other files with unsaved changes asks first. Saving replaces the file in
+  appears next to Reload (or ⌘S with the keyboard in that side). Each
+  copied block and each save is a step in Gubu's one undo history (⌘Z,
+  ⇧⌘Z): undoing a save writes the earlier text back (after asking, if
+  another app changed the file since) and marks the side unsaved again.
+  Closing the comparison or comparing other files with unsaved changes
+  asks first; blocks that were never saved then leave the history, saves
+  stay undoable. Saving replaces the file in
   one step and keeps its permissions, line endings and encoding; a Latin-1
   file that got characters Latin-1 can't store can be saved as UTF-8, and a
   file another app changed in the meantime is only overwritten after

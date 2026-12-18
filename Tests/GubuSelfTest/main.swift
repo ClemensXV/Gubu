@@ -1856,6 +1856,83 @@ do {
     try? FileManager.default.removeItem(at: root)
 }
 
+// MARK: - One undo history for file operations and other steps
+
+do {
+    let root = try makeRoot()
+    let history = OperationHistory()
+    var log: [String] = []
+    func step(_ name: String, owner: ObjectIdentifier? = nil) -> HistoryStep {
+        HistoryStep(title: name, owner: owner, undo: { log.append("undo \(name)") }, redo: { log.append("redo \(name)") })
+    }
+    final class Comparison {}
+    let comparison = Comparison()
+    let owner = ObjectIdentifier(comparison)
+
+    let before = root.appendingPathComponent("before.txt")
+    let after = root.appendingPathComponent("after.txt")
+    try Data("x".utf8).write(to: before)
+    try FileManager.default.moveItem(at: before, to: after)
+
+    history.record(step("Copy Block", owner: owner))
+    history.record(FileOperationRecord(kind: .rename, pairs: [.init(source: before, target: after)]))
+    history.record(step("Save “a.txt”"))
+    history.record(step("Copy Block", owner: owner))
+    check(history.undoTitles.count == 4 && history.undoTitles.last == "Copy Block", "file operations and other steps share one history, in order")
+    check(history.undoTitle.hasSuffix("Copy Block"), "the menu names the most recent step")
+
+    history.undo()
+    history.undo()
+    check(log == ["undo Copy Block", "undo Save “a.txt”"], "undo takes back the most recent step first, whatever kind it is")
+    history.redo()
+    check(log.last == "redo Save “a.txt”", "redo applies the step undone last")
+    history.undo()
+
+    history.undo()
+    var waited = 0
+    while !history.canRedo || FileManager.default.fileExists(atPath: after.path), waited < 200 {
+        try await Task.sleep(nanoseconds: 10_000_000)
+        waited += 1
+    }
+    check(FileManager.default.fileExists(atPath: before.path) && !FileManager.default.fileExists(atPath: after.path),
+          "a file operation in between is undone in its turn")
+
+    history.removeSteps(of: owner)
+    check(history.undoTitles.isEmpty && history.canRedo, "a closed comparison's blocks leave the history, other steps stay")
+    log.removeAll()
+    history.redo()
+    while FileManager.default.fileExists(atPath: before.path), waited < 400 {
+        try await Task.sleep(nanoseconds: 10_000_000)
+        waited += 1
+    }
+    history.redo()
+    check(log == ["redo Save “a.txt”"], "the remaining steps redo in order without the dropped blocks")
+
+    let failing = HistoryStep(title: "Cancelled", undo: { throw CancellationError() }, redo: {})
+    history.record(failing)
+    history.undo()
+    check(history.undoTitles.last == "Cancelled", "a step that is cancelled stays where it was")
+
+    // Undoing a save writes the earlier bytes back, keeping the file's permissions.
+    let saved = root.appendingPathComponent("saved.sh")
+    try Data("old\n".utf8).write(to: saved)
+    try FileManager.default.setAttributes([.posixPermissions: 0o750], ofItemAtPath: saved.path)
+    let original = try Data(contentsOf: saved)
+    try FileComparison.save(TextFile(text: "new\n"), to: saved)
+    let savedDate = FileComparison.modificationDate(of: saved)
+    try FileComparison.write(original, to: saved, expectedModificationDate: savedDate)
+    let mode = (try? FileManager.default.attributesOfItem(atPath: saved.path)[.posixPermissions] as? Int) ?? 0
+    check((try? Data(contentsOf: saved)) == original && mode == 0o750, "undoing a save restores the bytes and the permissions")
+    check((try? FileComparison.write(Data("new\n".utf8), to: saved, expectedModificationDate: .distantPast)) == nil,
+          "a save is not redone over a file another app changed")
+    var merge = FileMerge(left: TextFile(text: "a\n"), right: TextFile(text: "b\n"))
+    merge.copyHunk(at: 0, to: .right)
+    merge.markSaved(.right)
+    merge.setSaved(TextFile(text: "b\n"), on: .right)
+    check(merge.isModified(.right), "after an undone save the side counts as unsaved again")
+    try? FileManager.default.removeItem(at: root)
+}
+
 // MARK: - SMB addresses
 
 check(NetworkShares.smbURL(from: "smb://nas.local/Media")?.absoluteString == "smb://nas.local/Media", "a full smb URL is kept")

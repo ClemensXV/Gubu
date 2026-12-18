@@ -371,12 +371,18 @@ extension FileComparison {
     /// followed, so the file it points to changes, not the link. With an
     /// expected date, a file another app changed since is left alone.
     public static func save(_ file: TextFile, to url: URL, expectedModificationDate: Date? = nil) throws {
+        try write(file.data(), to: url, expectedModificationDate: expectedModificationDate)
+    }
+
+    /// Replaces a file's contents atomically, keeping its metadata, as
+    /// `save` does; also how a save is undone (the earlier bytes go back).
+    /// With an expected date, a file another app changed since is left alone.
+    public static func write(_ data: Data, to url: URL, expectedModificationDate: Date? = nil) throws {
         let target = url.resolvingSymlinksInPath()
         if let expectedModificationDate, let current = modificationDate(of: target),
            abs(current.timeIntervalSince(expectedModificationDate)) > 0.001 {
             throw SaveError.changedOnDisk
         }
-        let data = try file.data()
         let manager = FileManager.default
         let folder = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true)
         defer { try? manager.removeItem(at: folder) }
@@ -432,6 +438,17 @@ public struct FileMerge: Sendable {
     /// The side was written: its current text is the saved one now.
     public mutating func markSaved(_ side: Side) {
         if side == .left { savedLeft = left } else { savedRight = right }
+    }
+
+    /// What the file on disk holds now, after a save was undone or redone:
+    /// the side counts as modified when its text differs from it.
+    public mutating func setSaved(_ file: TextFile, on side: Side) {
+        if side == .left { savedLeft = file } else { savedRight = file }
+    }
+
+    /// What was last read or saved for a side.
+    public func savedFile(_ side: Side) -> TextFile {
+        side == .left ? savedLeft : savedRight
     }
 
     /// Copies block `index` into `target` from the other side. False when

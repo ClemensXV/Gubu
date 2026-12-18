@@ -3,7 +3,8 @@ import GubuCore
 
 /// Two compared files whose blocks can be copied across, for the Compare
 /// Files window and the comparison in the preview areas. Holds the changes
-/// in memory until a side is saved, with undo and redo per copied block.
+/// in memory until a side is saved. Each copied block and each save is a
+/// step in Gubu's one undo history, next to the file operations.
 @MainActor
 public final class FileMergeSession {
     public typealias Side = FileComparison.Side
@@ -16,6 +17,10 @@ public final class FileMergeSession {
     private var blockedReasons: [Side: String] = [:]
     /// Called after every change: a copied block, undo, redo, a save.
     public var onChange: (() -> Void)?
+    /// Where copied blocks and saves are recorded for undo.
+    public weak var history: OperationHistory?
+    /// The comparison was closed: its unsaved blocks are gone.
+    private var isClosed = false
 
     /// Reads both files; nil when either is not text or too large.
     public static func load(left: URL, right: URL) throws -> FileMergeSession? {
@@ -50,21 +55,36 @@ public final class FileMergeSession {
 
     public func isModified(_ side: Side) -> Bool { merge.isModified(side) }
     public var hasChanges: Bool { merge.hasChanges }
-    public var canUndo: Bool { merge.canUndo }
-    public var canRedo: Bool { merge.canRedo }
 
     /// Copies block `index` into `target`, from the other file.
     public func copyHunk(at index: Int, to target: Side) {
         guard blockedReasons[target] == nil else { NSSound.beep(); return }
-        if merge.copyHunk(at: index, to: target) { onChange?() }
+        guard merge.copyHunk(at: index, to: target) else { return }
+        // Undone through the history, in turn with everything else; the
+        // merge's own stack holds the text before and after.
+        history?.record(HistoryStep(
+            title: NSLocalizedString("Copy Block", comment: "Undo step name: a block copied in Compare Files"),
+            owner: ObjectIdentifier(self),
+            undo: { [weak self] in
+                guard let self, !self.isClosed else { throw CancellationError() }
+                if self.merge.undo() != nil { self.onChange?() }
+            },
+            redo: { [weak self] in
+                guard let self, !self.isClosed else { throw CancellationError() }
+                if self.merge.redo() != nil { self.onChange?() }
+            }
+        ))
+        onChange?()
     }
 
-    public func undo() {
-        if merge.undo() != nil { onChange?() }
-    }
-
-    public func redo() {
-        if merge.redo() != nil { onChange?() }
+    /// The comparison ends (closed, replaced, or its changes dropped): the
+    /// unsaved blocks no longer exist, so their undo steps go. Saves stay
+    /// undoable.
+    public func close() {
+        guard !isClosed else { return }
+        isClosed = true
+        onChange = nil
+        history?.removeSteps(of: ObjectIdentifier(self))
     }
 
     /// Writes one side if it has unsaved changes. False when it could not
@@ -74,6 +94,12 @@ public final class FileMergeSession {
         guard merge.isModified(side) else { return true }
         let url = url(side)
         var expected = modificationDates[side]
+        // What the file held before, so the save can be undone. Compared
+        // files are at most `FileComparison.maximumTextSize` (8 MB), so this
+        // stays in memory.
+        let previousData = try? Data(contentsOf: url.resolvingSymlinksInPath())
+        let previousSaved = merge.savedFile(side)
+        var written = Data()
         do {
             // Each question asked once: a file changed by another app, then
             // text its encoding can't store.
@@ -81,10 +107,11 @@ public final class FileMergeSession {
                 var file = merge.file(side)
                 if let encoding = savingEncodings[side] { file = file.converted(to: encoding) }
                 do {
-                    try FileComparison.save(file, to: url, expectedModificationDate: expected)
+                    written = try file.data()
+                    try FileComparison.write(written, to: url, expectedModificationDate: expected)
                     break
                 } catch FileComparison.SaveError.changedOnDisk where expected != nil {
-                    guard askToOverwrite(url) else { return false }
+                    guard Self.askToOverwrite(url) else { return false }
                     expected = nil
                 } catch FileComparison.SaveError.notEncodable where savingEncodings[side] == nil {
                     guard askToSaveAsUTF8(url) else { return false }
@@ -105,8 +132,37 @@ public final class FileMergeSession {
         }
         modificationDates[side] = FileComparison.modificationDate(of: url)
         merge.markSaved(side)
+        if let previousData {
+            recordSave(side, url: url, before: (previousData, previousSaved), after: (written, merge.file(side)))
+        }
         onChange?()
         return true
+    }
+
+    /// Undo of a save writes the earlier bytes back, redo the saved ones,
+    /// both atomically; a file another app changed in between is only
+    /// overwritten after asking. While the comparison is open, the side
+    /// shows again whether its text differs from the file.
+    private func recordSave(_ side: Side, url: URL, before: (data: Data, text: TextFile), after: (data: Data, text: TextFile)) {
+        var expected = FileComparison.modificationDate(of: url)
+        func put(_ version: (data: Data, text: TextFile), session: FileMergeSession?) throws {
+            do {
+                try FileComparison.write(version.data, to: url, expectedModificationDate: expected)
+            } catch FileComparison.SaveError.changedOnDisk {
+                guard Self.askToOverwrite(url) else { throw CancellationError() }
+                try FileComparison.write(version.data, to: url)
+            }
+            expected = FileComparison.modificationDate(of: url)
+            guard let session, !session.isClosed else { return }
+            session.merge.setSaved(version.text, on: side)
+            session.modificationDates[side] = expected
+            session.onChange?()
+        }
+        history?.record(HistoryStep(
+            title: String(format: NSLocalizedString("Save “%@”", comment: "Undo step name: a compared file saved; file name"), url.lastPathComponent),
+            undo: { [weak self] in try put(before, session: self) },
+            redo: { [weak self] in try put(after, session: self) }
+        ))
     }
 
     /// Sides whose text is saved in another encoding than the file had.
@@ -128,7 +184,10 @@ public final class FileMergeSession {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    private func askToOverwrite(_ url: URL) -> Bool {
+    private static func askToOverwrite(_ url: URL) -> Bool {
+        #if DEBUG
+        if let answer = ScriptedDialogAnswers.next("overwrite changed file") { return answer == "overwrite" }
+        #endif
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = String(

@@ -101,20 +101,12 @@ extension MainWindowController: NSMenuItemValidation {
                 menuItem.title = NSLocalizedString("Undo", comment: "Edit menu item")
                 return text.undoManager?.canUndo ?? false
             }
-            if let merge = mergeForUndo {
-                menuItem.title = NSLocalizedString("Undo Copy Block", comment: "Edit menu item while comparing files")
-                return merge.canUndo
-            }
             menuItem.title = history.undoTitle
             return history.canUndo
         case #selector(redo(_:)):
             if let text = editingTextView, text.isEditable {
                 menuItem.title = NSLocalizedString("Redo", comment: "Edit menu item")
                 return text.undoManager?.canRedo ?? false
-            }
-            if let merge = mergeForUndo {
-                menuItem.title = NSLocalizedString("Redo Copy Block", comment: "Edit menu item while comparing files")
-                return merge.canRedo
             }
             menuItem.title = history.redoTitle
             return history.canRedo
@@ -278,21 +270,13 @@ extension MainWindowController: NSToolbarItemValidation {
         let results = activePane.model.isSearchResults
         switch item.itemIdentifier.rawValue {
         case "undo":
-            // The tooltip names what would be undone, as the Edit menu does;
-            // a comparison with the keyboard takes undo, as ⌘Z does.
+            // The tooltip names what would be undone, as the Edit menu does:
+            // the last step, a file operation or a step in a comparison.
             if terminalHasFocus { return false }
-            if let merge = mergeForUndo {
-                item.toolTip = NSLocalizedString("Undo Copy Block", comment: "Edit menu item while comparing files")
-                return merge.canUndo
-            }
             item.toolTip = history.undoTitle
             return history.canUndo
         case "redo":
             if terminalHasFocus { return false }
-            if let merge = mergeForUndo {
-                item.toolTip = NSLocalizedString("Redo Copy Block", comment: "Edit menu item while comparing files")
-                return merge.canRedo
-            }
             item.toolTip = history.redoTitle
             return history.canRedo
         case "newFolder":

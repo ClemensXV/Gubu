@@ -30,6 +30,8 @@ public final class FileCompareWindowController: NSWindowController, NSWindowDele
     /// The two text files with the blocks copied between them; nil for
     /// files that are not text.
     public private(set) var session: FileMergeSession?
+    /// Gubu's undo history, where copied blocks and saves go.
+    public weak var history: OperationHistory?
     /// The side last clicked, which ⌘S saves.
     public private(set) var focusedSide: FileComparison.Side?
     /// Counts comparisons, so a slow one that finishes late is dropped.
@@ -75,7 +77,7 @@ public final class FileCompareWindowController: NSWindowController, NSWindowDele
     /// preview areas. The caller has asked about this window's unsaved
     /// changes first (`session`).
     public func present(session newSession: FileMergeSession) {
-        session?.onChange = nil
+        if let session, session !== newSession { session.close() }
         setFiles(left: newSession.leftURL, right: newSession.rightURL)
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
@@ -105,7 +107,7 @@ public final class FileCompareWindowController: NSWindowController, NSWindowDele
 
     public func windowWillClose(_ notification: Notification) {
         // Closed: the next Compare Files starts afresh.
-        session?.onChange = nil
+        session?.close()
         session = nil
     }
 
@@ -228,7 +230,7 @@ public final class FileCompareWindowController: NSWindowController, NSWindowDele
         let right = rightURL
         generation += 1
         let current = generation
-        session?.onChange = nil
+        session?.close()
         session = nil
         summaryLabel.stringValue = NSLocalizedString("Comparing…", comment: "Folder compare status")
         Task.detached(priority: .userInitiated) {
@@ -258,6 +260,7 @@ public final class FileCompareWindowController: NSWindowController, NSWindowDele
 
     private func adopt(_ newSession: FileMergeSession) {
         session = newSession
+        if newSession.history == nil { newSession.history = history }
         newSession.onChange = { [weak self, weak newSession] in
             guard let self, let newSession, newSession === self.session else { return }
             self.showSession()

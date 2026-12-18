@@ -673,12 +673,24 @@ func runInterfaceTests(_ driver: AppDriver) {
     check(state["modifiedRight"] as? Bool == false && state["modifiedLeft"] as? Bool == true, "Save writes only its side (\(state))")
     check((try? String(contentsOf: mergeRight, encoding: .utf8)) == "one\ntwo\nthree\nFOUR\n", "the saved file has the copied block")
     check((try? String(contentsOf: mergeLeft, encoding: .utf8)) == "one\ntwo\nthree\nfour\n", "the other file is not written before its Save")
+    check((state["undoTitle"] as? String ?? "").contains("merge-right.txt"), "Undo names the save (\(state))")
+    state = merge("undo")
+    check(state["modifiedRight"] as? Bool == true && (try? String(contentsOf: mergeRight, encoding: .utf8)) == "one\nTWO\nthree\nFOUR\n",
+          "undo of a save writes the earlier text back and the side is unsaved again (\(state))")
+    state = merge("redo")
+    check(state["modifiedRight"] as? Bool == false && (try? String(contentsOf: mergeRight, encoding: .utf8)) == "one\ntwo\nthree\nFOUR\n",
+          "redo of a save writes the saved text again (\(state))")
     answers("cancel")
     state = merge("exit", ["side": "left"])
     check(state["comparing"] as? Bool == true, "Cancel in the unsaved-changes question keeps the comparison (\(state))")
     answers("dontSave")
     state = merge("exit", ["side": "left"])
     check(state["comparing"] as? Bool == false, "Don’t Save ends the comparison (\(state))")
+    check(!(state["undoTitle"] as? String ?? "").contains("Copy Block"), "the dropped blocks leave the undo history (\(state))")
+    state = merge("undo")
+    check((try? String(contentsOf: mergeRight, encoding: .utf8)) == "one\nTWO\nthree\nFOUR\n",
+          "a save stays undoable after its comparison is closed (\(state))")
+    state = merge("redo")
     check((try? String(contentsOf: mergeLeft, encoding: .utf8)) == "one\ntwo\nthree\nfour\n", "Don’t Save leaves the file as it was")
 
     // A Latin-1 file that gets characters Latin-1 can't store is saved as UTF-8 when asked.
