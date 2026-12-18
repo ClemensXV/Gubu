@@ -65,7 +65,8 @@ was called Hippo before.
   keyboard, ⌘↩, ⌥↩ and ⌥⌘↩ do the same, unless the shortcut layout gives the
   key to a command (⌥↩ is Get Info in the Commander and Windows layouts).
   Files open as always. In Single Pane mode ⌥ opens here and ⌘ a new tab
-  here.
+  here. Settings › General lets you pick where each of the three keys
+  opens a folder, or that it does nothing special.
 - Single Pane (⌘\ or the toolbar button next to New Folder) hides the right
   pane; it keeps its folder and tabs, and the divider returns where it was.
 - Tabs on each side: drag a tab to the other side or reorder it within its

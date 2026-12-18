@@ -47,6 +47,8 @@ public final class SettingsWindowController: NSWindowController {
     private let terminalPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let terminalTabsButton = NSButton(checkboxWithTitle: NSLocalizedString("Open in a new tab", comment: "Settings checkbox"), target: nil, action: nil)
     private let firstClickButton = NSButton(checkboxWithTitle: NSLocalizedString("First click into Gubu also works in the sidebar, tabs and buttons", comment: "Settings checkbox"), target: nil, action: nil)
+    /// One pop-up per key (⌘, ⌥, ⌥⌘): where a folder opened with it goes.
+    private var openKeyPopUps: [OpenKeyRulesStore.Key: NSPopUpButton] = [:]
     private let sequentialTransfersButton = NSButton(checkboxWithTitle: NSLocalizedString("Copy and move one after another", comment: "Settings checkbox"), target: nil, action: nil)
     private let terminalConfirmButton = NSButton(checkboxWithTitle: NSLocalizedString("Ask before running scripts", comment: "Settings checkbox"), target: nil, action: nil)
     private let comparePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -328,6 +330,36 @@ public final class SettingsWindowController: NSWindowController {
         firstClickButton.action = #selector(firstClickChanged(_:))
         firstClickButton.state = ClickThroughWindow.firstClickEverywhere ? .on : .off
         firstClickButton.toolTip = NSLocalizedString("Off, as in Finder: coming from another app, a click on a file selects it at once, while a click on the sidebar, a tab or a button only brings Gubu forward. On: those react to the first click too.", comment: "Settings tooltip")
+        // Opening a folder with a key held: one row per key.
+        let openKeyLabel = NSTextField(labelWithString: NSLocalizedString("Open a folder with a key held:", comment: "Settings label above the three pop-ups for ⌘, ⌥ and ⌥⌘"))
+        let openKeyGrid = NSGridView()
+        openKeyGrid.rowSpacing = 4
+        openKeyGrid.columnSpacing = 8
+        for (key, symbol) in [(OpenKeyRulesStore.Key.command, "⌘"), (.option, "⌥"), (.both, "⌥⌘")] {
+            let popUp = NSPopUpButton(frame: .zero, pullsDown: false)
+            for destination in [OpenDestination.newTabInOtherPane, .otherPane, .newTab, .here] {
+                popUp.addItem(withTitle: destination.title)
+                popUp.lastItem?.representedObject = destination.rawValue
+            }
+            popUp.target = self
+            popUp.action = #selector(openKeyChanged(_:))
+            popUp.identifier = NSUserInterfaceItemIdentifier(key.rawValue)
+            popUp.toolTip = NSLocalizedString("Where a folder opens when this key is held while you double-click it, click it in the sidebar or the path bar, click Back, Forward or Enclosing Folder, or press Return. A key a shortcut layout uses with Return keeps that command.", comment: "Settings tooltip")
+            popUp.setAccessibilityLabel(String(format: NSLocalizedString("Open a folder with %@ held", comment: "Accessibility label of a settings pop-up; %@ is ⌘, ⌥ or ⌥⌘"), symbol))
+            openKeyPopUps[key] = popUp
+            let label = NSTextField(labelWithString: symbol)
+            label.alignment = .right
+            openKeyGrid.addRow(with: [label, popUp])
+        }
+        openKeyGrid.column(at: 0).xPlacement = .trailing
+        let openKeyStack = NSStackView(views: [openKeyLabel, openKeyGrid])
+        openKeyStack.orientation = .vertical
+        openKeyStack.alignment = .leading
+        openKeyStack.spacing = 4
+        updateOpenKeyPopUps()
+        observers.add(NotificationCenter.default.addObserver(forName: .gubuOpenKeyRulesDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateOpenKeyPopUps() }
+        })
         sequentialTransfersButton.target = self
         sequentialTransfersButton.action = #selector(sequentialTransfersChanged(_:))
         sequentialTransfersButton.state = TransferQueue.shared.isSequential ? .on : .off
@@ -357,6 +389,7 @@ public final class SettingsWindowController: NSWindowController {
             foldersFirstButton,
             sequentialTransfersButton,
             firstClickButton,
+            openKeyStack,
             trashRow,
             shortcutsButton,
             importFavoritesButton,
@@ -454,6 +487,19 @@ public final class SettingsWindowController: NSWindowController {
 
     @objc private func terminalTabsChanged(_ sender: NSButton) {
         TerminalSettings.shared.opensTabs = sender.state == .on
+    }
+
+    @objc private func openKeyChanged(_ sender: NSPopUpButton) {
+        guard let key = sender.identifier.flatMap({ OpenKeyRulesStore.Key(rawValue: $0.rawValue) }),
+              let destination = (sender.selectedItem?.representedObject as? String).flatMap(OpenDestination.init(rawValue:)) else { return }
+        OpenKeyRulesStore.shared.set(destination, for: key)
+    }
+
+    private func updateOpenKeyPopUps() {
+        for (key, popUp) in openKeyPopUps {
+            let raw = OpenKeyRulesStore.shared.destination(for: key).rawValue
+            popUp.selectItem(at: popUp.itemArray.firstIndex { $0.representedObject as? String == raw } ?? 0)
+        }
     }
 
     @objc private func firstClickChanged(_ sender: NSButton) {

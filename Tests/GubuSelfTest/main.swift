@@ -2264,6 +2264,22 @@ do {
     check(OpenDestination.from(command: true, option: false) == .newTabInOtherPane, "⌘ opens in a new tab in the other pane, beside the list clicked in")
     check(OpenDestination.from(command: false, option: true) == .otherPane, "⌥ opens in the other pane")
     check(OpenDestination.from(command: true, option: true) == .newTab, "⌥⌘ opens in a new tab on this side")
+    // The keys' destinations are a setting.
+    let keyDefaults = UserDefaults(suiteName: "gubu-selftest-openkeys-\(UUID().uuidString)")!
+    let keyStore = OpenKeyRulesStore(defaults: keyDefaults)
+    check(keyStore.current == .standard, "without a setting the keys open as they always did")
+    keyStore.set(.newTab, for: .command)
+    keyStore.set(.here, for: .both)
+    check(OpenDestination.from(command: true, option: false, rules: keyStore.current) == .newTab
+          && OpenDestination.from(command: true, option: true, rules: keyStore.current) == .here
+          && OpenDestination.from(command: false, option: true, rules: keyStore.current) == .otherPane,
+          "a key opens where the settings say; a key set to nothing opens as a plain open does")
+    check(OpenKeyRulesStore(defaults: keyDefaults).current == keyStore.current, "the keys' destinations are remembered")
+    keyStore.set(OpenKeyRules.standard.command, for: .command)
+    keyStore.set(OpenKeyRules.standard.both, for: .both)
+    check(OpenKeyRulesStore(defaults: keyDefaults).current == .standard
+          && keyDefaults.dictionaryRepresentation().keys.allSatisfy { !$0.hasPrefix("Gubu.openKeys.") },
+          "a key put back to its standard leaves no entry behind")
     check(OpenDestination.allCases.allSatisfy { $0.resolved(hasOtherPane: true) == $0 }, "with two panes every destination stays as it is")
     check(OpenDestination.otherPane.resolved(hasOtherPane: false) == .here
           && OpenDestination.newTabInOtherPane.resolved(hasOtherPane: false) == .newTab

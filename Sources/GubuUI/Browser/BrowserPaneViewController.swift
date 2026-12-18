@@ -350,8 +350,10 @@ public final class BrowserPaneViewController: NSViewController {
             guard let self, self.acceptsFileDrops else { return false }
             return self.acceptDrop(info, into: folder)
         }
-        pathControl.toolTip = NSLocalizedString("Click a folder to open it, or click the current folder to type a path", comment: "Tooltip of the path bar")
-            + "\n" + OpenDestination.clickHint
+        applyOpenKeyTooltips()
+        observers.add(NotificationCenter.default.addObserver(forName: .gubuOpenKeyRulesDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyOpenKeyTooltips() }
+        })
 
         pathEditField.isHidden = true
         pathEditField.delegate = self
@@ -384,16 +386,17 @@ public final class BrowserPaneViewController: NSViewController {
             button.heightAnchor.constraint(equalToConstant: 22).isActive = true
         }
         style(backButton, symbol: "chevron.backward", label: NSLocalizedString("Back", comment: "Toolbar item label"),
-              tip: NSLocalizedString("Go back. Hold or right-click for the folders before.", comment: "Toolbar item tooltip") + "\n" + OpenDestination.clickHint)
+              tip: "")
         backButton.action = #selector(goBackAction)
         backButton.historyMenu = { [weak self] in self?.historyMenu(forward: false) }
         style(forwardButton, symbol: "chevron.forward", label: NSLocalizedString("Forward", comment: "Toolbar item label"),
-              tip: NSLocalizedString("Go forward. Hold or right-click for the folders ahead.", comment: "Toolbar item tooltip") + "\n" + OpenDestination.clickHint)
+              tip: "")
         forwardButton.action = #selector(goForwardAction)
         forwardButton.historyMenu = { [weak self] in self?.historyMenu(forward: true) }
         style(upButton, symbol: "arrow.up", label: NSLocalizedString("Enclosing Folder", comment: "Toolbar item label"),
-              tip: NSLocalizedString("Go to the enclosing folder", comment: "Toolbar item tooltip") + "\n" + OpenDestination.clickHint)
+              tip: "")
         upButton.action = #selector(goUpAction)
+        applyOpenKeyTooltips()
         navStack.orientation = .horizontal
         navStack.spacing = 0
         navStack.setViews([backButton, forwardButton, upButton], in: .leading)
@@ -625,7 +628,7 @@ public final class BrowserPaneViewController: NSViewController {
         var flags: NSEvent.ModifierFlags = []
         // The keys that stand for this destination, whatever the rule is.
         for (command, option) in [(true, false), (false, true), (true, true)]
-        where OpenDestination.from(command: command, option: option) == destination {
+        where OpenDestination.from(command: command, option: option, rules: OpenKeyRulesStore.shared.current) == destination {
             if command { flags.insert(.command) }
             if option { flags.insert(.option) }
         }
@@ -2108,6 +2111,15 @@ public final class BrowserPaneViewController: NSViewController {
             return
         }
         openFolder(item.url, in: destination)
+    }
+
+    /// The tooltips that name the keys for opening elsewhere; set again
+    /// when the settings give a key another destination.
+    private func applyOpenKeyTooltips() {
+        pathControl.toolTip = OpenDestination.tip(NSLocalizedString("Click a folder to open it, or click the current folder to type a path", comment: "Tooltip of the path bar"))
+        backButton.toolTip = OpenDestination.tip(NSLocalizedString("Go back. Hold or right-click for the folders before.", comment: "Toolbar item tooltip"))
+        forwardButton.toolTip = OpenDestination.tip(NSLocalizedString("Go forward. Hold or right-click for the folders ahead.", comment: "Toolbar item tooltip"))
+        upButton.toolTip = OpenDestination.tip(NSLocalizedString("Go to the enclosing folder", comment: "Toolbar item tooltip"))
     }
 
     /// Opens a local folder where `destination` says: here, a new tab on

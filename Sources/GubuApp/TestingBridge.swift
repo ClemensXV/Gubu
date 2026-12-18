@@ -349,7 +349,8 @@ final class TestingBridge: NSObject {
             // `crumb` or `sidebar` with `path`.
             let destination = OpenDestination.from(
                 command: ["command", "both"].contains(payload.value("keys") ?? ""),
-                option: ["option", "both"].contains(payload.value("keys") ?? "")
+                option: ["option", "both"].contains(payload.value("keys") ?? ""),
+                rules: OpenKeyRulesStore.shared.current
             )
             let pane = controller.activePane
             let path = payload.value("path").map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -364,6 +365,16 @@ final class TestingBridge: NSObject {
             default: break
             }
             ScriptedDialogAnswers.log("[openWithKeys] \(destination.rawValue)")
+
+        case "openKeyRule":
+            // Sets where `key` (command, option or both) opens a folder, as
+            // the pop-up in the settings does; `to` is a destination's name.
+            if let key = payload.value("key").flatMap(OpenKeyRulesStore.Key.init(rawValue:)),
+               let destination = payload.value("to").flatMap(OpenDestination.init(rawValue:)) {
+                OpenKeyRulesStore.shared.set(destination, for: key)
+            }
+            let rules = OpenKeyRulesStore.shared.current
+            ScriptedDialogAnswers.log("[openKeyRule] command=\(rules.command.rawValue) option=\(rules.option.rawValue) both=\(rules.both.rawValue)")
 
         case "quit":
             NSApp.terminate(nil)

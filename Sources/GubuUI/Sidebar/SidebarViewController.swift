@@ -152,7 +152,7 @@ public final class SidebarViewController: NSViewController {
         // for the Local Network permission, and nobody is there to answer.
         if !TestWindowPlacement.isActive { networkBrowser.start() }
         // Mounted and ejected volumes (USB disks, SMB shares) update Locations.
-        for name in [Notification.Name.gubuWorkspacesDidChange, .gubuSidebarOptionsDidChange] {
+        for name in [Notification.Name.gubuWorkspacesDidChange, .gubuSidebarOptionsDidChange, .gubuOpenKeyRulesDidChange] {
             observers.add(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.reloadFavorites() }
             })
@@ -1031,7 +1031,7 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         cell.textField?.textColor = isHeader ? .secondaryLabelColor : .labelColor
         cell.toolTip = isHeader
             ? NSLocalizedString("Click to show or hide the items of this section. Right-click to choose the sections shown.", comment: "Sidebar section title tooltip")
-            : node.url.map { ($0.path as NSString).abbreviatingWithTildeInPath + "\n" + OpenDestination.clickHint }
+            : node.url.map { OpenDestination.tip(($0.path as NSString).abbreviatingWithTildeInPath) }
         cell.imageView?.contentTintColor = nil
         if let bookmark = bookmarkRows[node.favorite.id] {
             // Green while connected, as a light on the server.

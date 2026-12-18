@@ -523,4 +523,21 @@ func runInterfaceTests(_ driver: AppDriver) {
     _ = expect("⌥⌘-click on a sidebar folder opens it in a new tab here") {
         $0.openTabs == beforeSidebar.openTabs + 1 && shows(third)($0)
     }
+
+    // The settings can give a key another destination.
+    func openKeyRule(_ key: String, _ destination: String) -> String? {
+        let before = driver.mark
+        driver.send("openKeyRule", ["key": key, "to": destination])
+        return driver.waitForLine(after: before) { $0.hasPrefix("[openKeyRule]") }
+    }
+    check(openKeyRule("command", "newTab")?.contains("command=newTab") == true, "the settings give ⌘ another destination")
+    activate(0)
+    check(driver.navigate(to: left) != nil, "the left pane shows its folder again")
+    select("KeysOne")
+    guard let beforeRule = expect("a folder is selected for the changed key", { $0.active.selected == ["KeysOne"] }) else { return }
+    openWithKeys("doubleClick", "command")
+    _ = expect("⌘-double-click then opens the folder in a new tab here, the other side stays put") {
+        $0.openTabs == beforeRule.openTabs + 1 && shows(insideFolder)($0) && $0.otherOpenTabs == beforeRule.otherOpenTabs
+    }
+    check(openKeyRule("command", "newTabInOtherPane")?.contains("command=newTabInOtherPane") == true, "and the key goes back to its standard")
 }
