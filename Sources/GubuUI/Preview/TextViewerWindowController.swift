@@ -83,12 +83,15 @@ final class LineNumberRulerView: NSRulerView {
     override func drawHashMarksAndLabels(in rect: NSRect) {
         NSColor.textBackgroundColor.setFill()
         bounds.fill()
-        NSColor.separatorColor.setFill()
-        NSRect(x: bounds.maxX - 1, y: bounds.minY, width: 1, height: bounds.height).fill()
 
         guard let textView,
               let layoutManager = textView.layoutManager,
               let container = textView.textContainer else { return }
+        // The separator starts at the top of line 1, not above it in the
+        // margin, and moves up with the text when it scrolls.
+        let textTop = max(bounds.minY, convert(NSPoint(x: 0, y: textView.textContainerOrigin.y), from: textView).y)
+        NSColor.separatorColor.setFill()
+        NSRect(x: bounds.maxX - 1, y: textTop, width: 1, height: bounds.maxY - textTop).fill()
         let string = textView.string as NSString
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.tertiaryLabelColor]
         let visible = textView.visibleRect
