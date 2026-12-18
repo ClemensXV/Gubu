@@ -29,6 +29,14 @@ extension MainWindowController: NSMenuItemValidation {
     }
 
     public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        // A key without ⌘ (F2, ⌦, ⌃R, ⌥← …) belongs to the text field or
+        // terminal being typed into, whatever command a layout gave it.
+        // ⌃⇥ still switches tabs.
+        if terminalHasFocus || editingTextView?.isEditable == true,
+           let event = NSApp.currentEvent, event.type == .keyDown,
+           !event.modifierFlags.contains(.command), event.keyCode != 48 {
+            return false
+        }
         // Single Pane: everything that needs the second pane is off.
         if isSinglePane, let action = menuItem.action, Self.otherPaneActions.contains(action) {
             return false

@@ -1473,9 +1473,29 @@ do {
     )
     check(
         ShortcutCommand.calculateFolderSize.shortcut(in: .classicCommander)
-            == KeyboardShortcut(key: "s", modifiers: [.command, .shift]),
-        "classic layout keeps Command-Shift-S for folder sizes"
+            == KeyboardShortcut(key: ShortcutKey.returnKey, modifiers: [.option, .shift]),
+        "classic folder sizes are on Option-Shift-Return"
     )
+    check(
+        ShortcutCommand.refresh.shortcut(in: .classicCommander) == KeyboardShortcut(key: "r", modifiers: [.control]),
+        "classic refresh is Control-R"
+    )
+    check(
+        ShortcutCommand.rename.shortcut(in: .windowsLinux) == KeyboardShortcut(key: ShortcutKey.f2, modifiers: []),
+        "the Windows and Linux layout renames with F2"
+    )
+
+    // No layout gives one key to two commands, or uses a key macOS keeps:
+    // F11 shows the desktop, Control-F2 to F8 move the keyboard focus.
+    for preset in ShortcutPreset.allCases {
+        let all = preset.keys.values.flatMap { $0 }
+        check(Set(all).count == all.count, "\(preset.rawValue): every key belongs to one command")
+        check(preset.keys.values.allSatisfy { (1...2).contains($0.count) }, "\(preset.rawValue): one or two keys per command")
+        check(
+            !all.contains { $0.key == ShortcutKey.f11 || ($0.modifiers == [.control] && ShortcutKey.isFunctionKey($0.key)) },
+            "\(preset.rawValue): no key that macOS keeps for itself"
+        )
+    }
 
     let classicShortcuts = ShortcutCommand.allCases.compactMap { $0.shortcut(in: .classicCommander) }
     check(Set(classicShortcuts).count == classicShortcuts.count, "classic shortcuts are unique")
@@ -2025,6 +2045,58 @@ do {
     check(store.shortcut(forID: "goToStandardFolder:desktop", builtIn: builtIn) == mine, "deleting a layout keeps the keys in use")
     store.setPreset(.classicCommander)
     check(store.shortcut(forID: ShortcutCommand.newFolder.menuID, builtIn: builtIn) == KeyboardShortcut(key: ShortcutKey.f7, modifiers: []), "a preset's keys apply to their menu items")
+}
+
+// MARK: - Two keys per command
+
+do {
+    let suite = "GubuSelfTest.twoKeys.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = ShortcutStore(defaults: defaults, storageKey: "s")
+    let copyBuiltIn = KeyboardShortcut(key: "c", modifiers: [.command, .control])
+    let f5 = KeyboardShortcut(key: ShortcutKey.f5, modifiers: [])
+    check(store.keys(forID: "copyToOtherPane:", builtIn: copyBuiltIn) == [copyBuiltIn, f5], "the default layout adds F5 as a second key for copy")
+    check(store.shortcut(forID: "copyToOtherPane:", builtIn: copyBuiltIn) == copyBuiltIn, "the first key is the one the menu shows")
+
+    let optionJ = KeyboardShortcut(key: "j", modifiers: [.option])
+    let optionK = KeyboardShortcut(key: "k", modifiers: [.option])
+    store.setKeys([optionJ, optionK, optionJ, f5], forID: "refresh:")
+    check(store.keys(forID: "refresh:", builtIn: nil) == [optionJ, optionK], "a command keeps at most two different keys")
+    let reloaded = ShortcutStore(defaults: defaults, storageKey: "s")
+    check(reloaded.keys(forID: "refresh:", builtIn: nil) == [optionJ, optionK], "both keys persist")
+    store.saveLayout(named: "Two")
+    store.setPreset(.standard)
+    store.useLayout(named: "Two")
+    check(store.keys(forID: "refresh:", builtIn: nil) == [optionJ, optionK], "a saved layout keeps both keys")
+    store.setKeys([], forID: "refresh:")
+    check(store.keys(forID: "refresh:", builtIn: KeyboardShortcut(key: "r", modifiers: [.command])).isEmpty, "both keys can be removed")
+    store.reset(id: "refresh:")
+
+    // A layout saved before second keys existed still loads.
+    let old = #"{"refresh:":{"key":"j","modifiers":4}}"#
+    defaults.set(Data(old.utf8), forKey: "old")
+    let oldStore = ShortcutStore(defaults: defaults, storageKey: "old")
+    check(oldStore.keys(forID: "refresh:", builtIn: nil) == [optionJ], "keys saved before second keys existed are read")
+
+    // Each key goes to one command: own before preset before built-in.
+    let resolveStore = ShortcutStore(defaults: defaults, storageKey: "resolve")
+    resolveStore.setPreset(.windowsLinux)
+    let optionLeft = KeyboardShortcut(key: ShortcutKey.leftArrow, modifiers: [.option])
+    let items: [(id: String, builtIn: KeyboardShortcut?)] = [
+        ("other:", optionLeft),
+        ("goBack:", KeyboardShortcut(key: "[", modifiers: [.command])),
+        ("third:", KeyboardShortcut(key: "y", modifiers: [.control]))
+    ]
+    var resolved = resolveStore.resolvedKeys(for: items)
+    check(resolved["goBack:"]?.first == optionLeft, "the layout's key goes to its command")
+    check(resolved["other:"] == [], "a built-in key the layout gave away is dropped")
+    check(resolved["third:"] == [KeyboardShortcut(key: "y", modifiers: [.control])], "other built-in keys stay")
+    resolveStore.setKeys([optionLeft], forID: "third:")
+    resolved = resolveStore.resolvedKeys(for: items)
+    check(resolved["third:"] == [optionLeft], "the user's own key wins over the layout's")
+    check(resolved["goBack:"]?.contains(optionLeft) == false, "and the layout's command loses that key only")
+    check(resolved["goBack:"]?.count == 1, "its other key stays")
 }
 
 // MARK: - Terminal

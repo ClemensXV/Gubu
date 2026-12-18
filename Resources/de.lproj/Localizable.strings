@@ -93,7 +93,6 @@
 "Choose the folder to search in" = "Ordner auswählen, der durchsucht werden soll";
 "Choose…" = "Auswählen …";
 "Classic Commander" = "Klassischer Commander";
-"Classic two-pane function keys: F3 view, F5 copy, F6 move, F7 new folder, F8 delete, F2 refresh." = "Klassische Funktionstasten für zwei Bereiche: F3 Ansehen, F5 Kopieren, F6 Bewegen, F7 Neuer Ordner, F8 Löschen, F2 Aktualisieren.";
 "clean" = "sauber";
 "Clear" = "Leeren";
 "Clear Activity Log" = "Aktivitätsprotokoll löschen";
@@ -172,7 +171,6 @@
 "Document" = "Dokument";
 "Documents" = "Dokumente";
 "Done" = "Fertig";
-"Double-click a command to record a new shortcut." = "Doppelklicken Sie auf einen Befehl, um einen neuen Tastaturkurzbefehl aufzunehmen.";
 "Download %ld items" = "%ld Objekte herunterladen";
 "Download to Other Pane" = "In anderen Bereich laden";
 "Download “%@”" = "„%@“ herunterladen";
@@ -352,7 +350,6 @@
 "Remove all entries from the activity list" = "Alle Einträge aus der Aktivitätsliste entfernen";
 "Remove all entries from the activity log" = "Alle Einträge aus dem Aktivitätsprotokoll entfernen";
 "Remove all results" = "Alle Ergebnisse entfernen";
-"Remove the shortcut from the selected command" = "Tastaturkurzbefehl vom ausgewählten Befehl entfernen";
 "Rename" = "Umbenennen";
 "Rename %ld items" = "Umbenennen von %ld Objekten";
 "Rename all items as shown in the preview" = "Alle Objekte wie in der Vorschau gezeigt umbenennen";
@@ -693,7 +690,6 @@
 "Discard" = "Verwerfen";
 "My Shortcuts" = "Meine Tastenkürzel";
 "Give every command its default key again?" = "Allen Befehlen wieder ihre Standardtaste geben?";
-"Bold keys were changed in this layout" = "Fett gedruckte Tasten wurden in dieser Belegung geändert";
 "Change any key, then use Save As… to keep your layout under a name." = "Ändere beliebige Tasten und speichere deine Belegung dann mit „Sichern unter …“ unter einem Namen.";
 "They are not saved in a layout yet. Use Save As… first to keep them." = "Sie sind noch in keiner Belegung gespeichert. Nutze zuerst „Sichern unter …“, um sie zu behalten.";
 "Delete the layout “%@”?" = "Die Belegung „%@“ löschen?";
@@ -704,7 +700,6 @@
 "Give the selected command its default key again" = "Dem ausgewählten Befehl wieder seine Standardtaste geben";
 "Discard your changed keys?" = "Deine geänderten Tasten verwerfen?";
 "All keys you changed go back to those of “%@”." = "Alle geänderten Tasten gehen zurück auf die von „%@“.";
-"Gubu's own keys, as close to Finder as a two-pane manager allows." = "Gubus eigene Tasten, so nah am Finder, wie es ein Zwei-Fenster-Manager erlaubt.";
 "Save Layout As" = "Belegung sichern unter";
 "Use Here" = "Hier verwenden";
 "Give the saved layout another name" = "Der gespeicherten Belegung einen anderen Namen geben";
@@ -942,3 +937,15 @@
 "Trust and Connect" = "Vertrauen und verbinden";
 "The server’s host key is not known. Connect again and confirm its fingerprint." = "Der Host-Schlüssel des Servers ist nicht bekannt. Verbinde dich erneut und bestätige den Fingerabdruck.";
 "The name contains characters that cannot be sent to the server" = "Der Name enthält Zeichen, die nicht an den Server gesendet werden können";
+"Windows and Linux" = "Windows und Linux";
+"Gubu's own keys, as close to Finder as a two-pane manager allows. F5 and F6 copy and move to the other pane as well." = "Gubus eigene Tasten, so nah am Finder, wie es ein Zwei-Fenster-Manager erlaubt. F5 und F6 kopieren und bewegen zusätzlich ins andere Fenster.";
+"The function keys of Total Commander and its relatives: F3 view, F4 edit, F5 copy, F6 move, F7 new folder, F8 delete. The usual Mac keys stay where they do not collide." = "Die Funktionstasten von Total Commander und seinen Verwandten: F3 Ansehen, F4 Bearbeiten, F5 Kopieren, F6 Bewegen, F7 Neuer Ordner, F8 Löschen. Die gewohnten Mac-Tasten bleiben, wo sie nicht kollidieren.";
+"As in Windows Explorer and the Linux file managers, with ⌘ in place of Ctrl: F2 rename, Return open, ⌦ delete, F5 refresh, ⌥↑ enclosing folder." = "Wie im Windows-Explorer und in den Linux-Dateimanagern, mit ⌘ statt Strg: F2 Umbenennen, Eingabetaste Öffnen, ⌦ Löschen, F5 Aktualisieren, ⌥↑ Übergeordneter Ordner.";
+"The key shown in the menu. Bold keys were changed in this layout." = "Die Taste, die im Menü steht. Fett gedruckte Tasten wurden in dieser Belegung geändert.";
+"Second Key" = "Zweite Taste";
+"Another key that does the same. It works like the first but is not shown in the menu." = "Eine weitere Taste für denselben Befehl. Sie wirkt wie die erste, steht aber nicht im Menü.";
+"Second Key…" = "Zweite Taste …";
+"Record a second key for the selected command" = "Eine zweite Taste für den ausgewählten Befehl aufnehmen";
+"Remove both keys from the selected command" = "Beide Tasten vom ausgewählten Befehl entfernen";
+"Double-click a key to record a new one." = "Doppelklicken Sie auf eine Taste, um eine neue aufzunehmen.";
+"Second key for “%@”" = "Zweite Taste für „%@“";

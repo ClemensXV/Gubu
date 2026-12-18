@@ -111,6 +111,16 @@ final class TestingBridge: NSObject {
                   Self.allowedSelectors.contains(name) else { return }
             _ = controller.testInvoke(name)
 
+        case "shortcutPreset":
+            controller.testSetShortcutPreset(payload.value("name") ?? "")
+
+        case "menuKey":
+            // `key` as a menu item spells it; `modifiers` as the sum of
+            // command 1, shift 2, option 4, control 8.
+            guard let key = payload.value("key") else { return }
+            let handled = controller.testPressMenuKey(key, modifiers: ShortcutModifiers(rawValue: Int(payload.value("modifiers") ?? "") ?? 0))
+            ScriptedDialogAnswers.log("[menuKey] \(handled)")
+
         case "navigate":
             guard let path = payload.value("path") else { return }
             controller.testNavigate(to: URL(fileURLWithPath: path, isDirectory: true))

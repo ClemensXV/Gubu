@@ -3184,7 +3184,8 @@ enum MenuKeyRouting {
     static func performMenuKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .option, .control])
         let isFunctionKey = (event.charactersIgnoringModifiers?.unicodeScalars.first?.value).map { (0xF704...0xF70F).contains($0) } ?? false
-        guard !flags.isEmpty || isFunctionKey, !flags.contains(.command) else { return false }
+        // ⌦ (key code 117) is a layout's key for Move to Trash.
+        guard !flags.isEmpty || isFunctionKey || event.keyCode == 117, !flags.contains(.command) else { return false }
         return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
     }
 }

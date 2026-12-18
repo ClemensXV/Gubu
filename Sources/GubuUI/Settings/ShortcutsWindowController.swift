@@ -19,6 +19,15 @@ enum ShortcutFormatting {
         switch key {
         case "\r": return "↩"
         case "\u{8}": return "⌫"
+        case ShortcutKey.forwardDelete: return "⌦"
+        case ShortcutKey.upArrow: return "↑"
+        case ShortcutKey.downArrow: return "↓"
+        case ShortcutKey.leftArrow: return "←"
+        case ShortcutKey.rightArrow: return "→"
+        case "\u{F729}": return "↖"
+        case "\u{F72B}": return "↘"
+        case "\u{F72C}": return "⇞"
+        case "\u{F72D}": return "⇟"
         case "\t": return "⇥"
         case " ": return NSLocalizedString("Space", comment: "Name of the space bar in a shortcut")
         case "\u{1b}": return "⎋"
@@ -68,6 +77,7 @@ enum ShortcutFormatting {
         case 48: key = "\t"
         case 49: key = " "
         case 51: key = "\u{8}"
+        case 117: key = ShortcutKey.forwardDelete
         case 53: return nil
         default:
             if let function = functionKeyCodes[event.keyCode] {
@@ -90,6 +100,7 @@ enum ShortcutFormatting {
         if modifiers.isEmpty,
            key != "\r",
            key != "\u{8}",
+           key != ShortcutKey.forwardDelete,
            !ShortcutKey.isFunctionKey(key) {
             return nil
         }
@@ -196,6 +207,8 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
     private let scrollView = NSScrollView()
     private var allEntries: [ShortcutEntry] = []
     private var shown: [ShortcutEntry] = []
+    /// The keys every command has now, each key with one command only.
+    private var resolved: [String: [KeyboardShortcut]] = [:]
 
     public init(store: ShortcutStore = ShortcutStore()) {
         self.store = store
@@ -278,38 +291,46 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
 
         let commandColumn = NSTableColumn(identifier: .init("Command"))
         commandColumn.title = NSLocalizedString("Command", comment: "Shortcuts table column title")
-        commandColumn.width = 380
+        commandColumn.width = 340
         commandColumn.headerToolTip = NSLocalizedString("Where the command is in the menu bar", comment: "Shortcuts window tooltip")
         tableView.addTableColumn(commandColumn)
 
         let shortcutColumn = NSTableColumn(identifier: .init("Shortcut"))
         shortcutColumn.title = NSLocalizedString("Shortcut", comment: "Shortcuts table column title")
-        shortcutColumn.width = 140
-        shortcutColumn.headerToolTip = NSLocalizedString("Bold keys were changed in this layout", comment: "Shortcuts window tooltip")
+        shortcutColumn.width = 110
+        shortcutColumn.headerToolTip = NSLocalizedString("The key shown in the menu. Bold keys were changed in this layout.", comment: "Shortcuts window tooltip")
         tableView.addTableColumn(shortcutColumn)
+
+        let secondColumn = NSTableColumn(identifier: .init("Second"))
+        secondColumn.title = NSLocalizedString("Second Key", comment: "Shortcuts table column title")
+        secondColumn.width = 110
+        secondColumn.headerToolTip = NSLocalizedString("Another key that does the same. It works like the first but is not shown in the menu.", comment: "Shortcuts window tooltip")
+        tableView.addTableColumn(secondColumn)
 
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
         let changeButton = NSButton(title: NSLocalizedString("Change…", comment: "Shortcuts window button"), target: self, action: #selector(changeShortcut(_:)))
+        let secondButton = NSButton(title: NSLocalizedString("Second Key…", comment: "Shortcuts window button"), target: self, action: #selector(changeSecondShortcut(_:)))
         let removeButton = NSButton(title: NSLocalizedString("Remove", comment: "Shortcuts window button: clear a shortcut"), target: self, action: #selector(removeShortcut(_:)))
         let resetButton = NSButton(title: NSLocalizedString("Reset", comment: "Shortcuts window button: one command back to its default"), target: self, action: #selector(resetShortcut(_:)))
         let restoreButton = NSButton(title: NSLocalizedString("Reset All", comment: "Shortcuts window button"), target: self, action: #selector(restoreDefaults(_:)))
-        for button in [changeButton, removeButton, resetButton, restoreButton] {
+        for button in [changeButton, secondButton, removeButton, resetButton, restoreButton] {
             button.bezelStyle = .rounded
             button.controlSize = .small
         }
         changeButton.toolTip = NSLocalizedString("Record a new shortcut for the selected command", comment: "Shortcuts window tooltip")
-        removeButton.toolTip = NSLocalizedString("Remove the shortcut from the selected command", comment: "Shortcuts window tooltip")
+        secondButton.toolTip = NSLocalizedString("Record a second key for the selected command", comment: "Shortcuts window tooltip")
+        removeButton.toolTip = NSLocalizedString("Remove both keys from the selected command", comment: "Shortcuts window tooltip")
         resetButton.toolTip = NSLocalizedString("Give the selected command its default key again", comment: "Shortcuts window tooltip")
         restoreButton.toolTip = NSLocalizedString("Give every command its default key again", comment: "Shortcuts window tooltip")
 
-        let hint = NSTextField(labelWithString: NSLocalizedString("Double-click a command to record a new shortcut.", comment: "Shortcuts window hint"))
+        let hint = NSTextField(labelWithString: NSLocalizedString("Double-click a key to record a new one.", comment: "Shortcuts window hint"))
         hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         hint.textColor = .secondaryLabelColor
 
-        let bottomRow = NSStackView(views: [hint, NSView(), changeButton, removeButton, resetButton, restoreButton])
+        let bottomRow = NSStackView(views: [hint, NSView(), changeButton, secondButton, removeButton, resetButton, restoreButton])
         bottomRow.orientation = .horizontal
         bottomRow.spacing = 8
         bottomRow.translatesAutoresizingMaskIntoConstraints = false
@@ -350,8 +371,9 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
         allEntries = entries?() ?? []
         // A key "changed" to what it already was is no change; drop it so
         // the window does not report unsaved changes.
-        if store.preset == .standard, store.activeLayoutName == nil {
-            for entry in allEntries where store.isCustomized(id: entry.id) && effective(entry) == entry.builtIn {
+        if store.activeLayoutName == nil {
+            for entry in allEntries where store.isCustomized(id: entry.id)
+                && store.keys(forID: entry.id, builtIn: entry.builtIn) == store.defaultKeys(forID: entry.id, builtIn: entry.builtIn) {
                 store.reset(id: entry.id)
             }
         }
@@ -359,8 +381,8 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
         applyFilter()
     }
 
-    private func effective(_ entry: ShortcutEntry) -> KeyboardShortcut? {
-        store.shortcut(forID: entry.id, builtIn: entry.builtIn)
+    private func keys(_ entry: ShortcutEntry) -> [KeyboardShortcut] {
+        resolved[entry.id] ?? []
     }
 
     private func rebuildLayoutPopup() {
@@ -403,10 +425,11 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
     }
 
     private func applyFilter() {
+        resolved = store.resolvedKeys(for: allEntries.map { ($0.id, $0.builtIn) })
         let query = searchField.stringValue.trimmingCharacters(in: .whitespaces)
-        shown = query.isEmpty ? allEntries : allEntries.filter {
-            $0.title.localizedCaseInsensitiveContains(query)
-                || ShortcutFormatting.displayString(for: effective($0)).localizedCaseInsensitiveContains(query)
+        shown = query.isEmpty ? allEntries : allEntries.filter { entry in
+            entry.title.localizedCaseInsensitiveContains(query)
+                || keys(entry).contains { ShortcutFormatting.displayString(for: $0).localizedCaseInsensitiveContains(query) }
         }
         tableView.reloadData()
     }
@@ -510,12 +533,33 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
 
     // MARK: - Editing keys
 
+    /// Double-click and Change… record the first key; a double-click in
+    /// the Second Key column records the second.
     @objc private func changeShortcut(_ sender: Any?) {
+        let onSecond = (sender as? NSTableView) === tableView
+            && tableView.clickedColumn >= 0
+            && tableView.tableColumns[tableView.clickedColumn].identifier.rawValue == "Second"
+        record(slot: onSecond ? 1 : 0)
+    }
+
+    @objc private func changeSecondShortcut(_ sender: Any?) {
+        record(slot: 1)
+    }
+
+    private func record(slot: Int) {
         guard let entry = selectedEntry else { return }
+        var current = keys(entry)
+        // A second key needs a first one: without it this becomes the first.
+        let slot = min(slot, current.count)
 
         let recorder = ShortcutRecorderView(frame: NSRect(x: 0, y: 0, width: 280, height: 46))
         let alert = NSAlert()
-        alert.messageText = String(format: NSLocalizedString("Shortcut for “%@”", comment: "Shortcut recorder alert title; argument is a command name"), entry.title)
+        alert.messageText = String(
+            format: slot == 0
+                ? NSLocalizedString("Shortcut for “%@”", comment: "Shortcut recorder alert title; argument is a command name")
+                : NSLocalizedString("Second key for “%@”", comment: "Shortcut recorder alert title; argument is a command name"),
+            entry.title
+        )
         alert.informativeText = NSLocalizedString("Press the key combination you want to use, including F-keys.", comment: "Shortcut recorder alert text")
         alert.accessoryView = recorder
         alert.addButton(withTitle: NSLocalizedString("Save", comment: "Shortcut recorder alert button"))
@@ -541,7 +585,7 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
         switch response {
         case .alertFirstButtonReturn:
             guard let shortcut = recorder.captured else { return }
-            let others = allEntries.filter { $0.id != entry.id && effective($0) == shortcut }
+            let others = allEntries.filter { $0.id != entry.id && keys($0).contains(shortcut) }
             if !others.isEmpty {
                 let warning = NSAlert()
                 warning.messageText = String(
@@ -553,11 +597,14 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
                 warning.addButton(withTitle: NSLocalizedString("Use Here", comment: "Alert button"))
                 warning.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
                 guard warning.runModal() == .alertFirstButtonReturn else { return }
-                for other in others { store.set(nil, forID: other.id) }
+                for other in others { store.setKeys(keys(other).filter { $0 != shortcut }, forID: other.id) }
             }
-            store.set(shortcut, forID: entry.id)
+            current.removeAll { $0 == shortcut }
+            if slot < current.count { current[slot] = shortcut } else { current.append(shortcut) }
+            store.setKeys(current, forID: entry.id)
         case .alertSecondButtonReturn:
-            store.set(nil, forID: entry.id)
+            if slot < current.count { current.remove(at: slot) }
+            store.setKeys(current, forID: entry.id)
         default:
             return
         }
@@ -566,7 +613,7 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
 
     @objc private func removeShortcut(_ sender: Any?) {
         guard let entry = selectedEntry else { return }
-        store.set(nil, forID: entry.id)
+        store.setKeys([], forID: entry.id)
         changed()
     }
 
@@ -601,21 +648,28 @@ extension ShortcutsWindowController: NSTableViewDataSource, NSTableViewDelegate 
     public func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard row < shown.count else { return nil }
         let entry = shown[row]
-        let isShortcut = tableColumn?.identifier.rawValue == "Shortcut"
-        let shortcut = effective(entry)
+        let column = tableColumn?.identifier.rawValue
+        let slot = column == "Shortcut" ? 0 : (column == "Second" ? 1 : nil)
+        let entryKeys = keys(entry)
         let customized = store.isCustomized(id: entry.id)
-        let field = NSTextField(labelWithString: isShortcut
-            ? ShortcutFormatting.displayString(for: shortcut)
-            : entry.title)
-        field.font = isShortcut
+        let text: String
+        if let slot {
+            // The second column stays empty rather than showing a dash in every row.
+            text = slot < entryKeys.count ? ShortcutFormatting.displayString(for: entryKeys[slot]) : (slot == 0 ? "—" : "")
+        } else {
+            text = entry.title
+        }
+        let field = NSTextField(labelWithString: text)
+        field.font = slot != nil
             ? (customized ? .boldSystemFont(ofSize: NSFont.smallSystemFontSize) : .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular))
             : .systemFont(ofSize: NSFont.smallSystemFontSize)
-        field.textColor = isShortcut && shortcut == nil ? .tertiaryLabelColor : .labelColor
+        field.textColor = slot != nil && entryKeys.isEmpty ? .tertiaryLabelColor : .labelColor
         field.lineBreakMode = .byTruncatingTail
-        if isShortcut, customized {
+        if slot != nil, customized {
+            let defaults = store.defaultKeys(forID: entry.id, builtIn: entry.builtIn)
             field.toolTip = String(
                 format: NSLocalizedString("Changed in this layout; default: %@", comment: "Shortcuts window tooltip; default key"),
-                ShortcutFormatting.displayString(for: entry.builtIn)
+                defaults.isEmpty ? "—" : defaults.map { ShortcutFormatting.displayString(for: $0) }.joined(separator: ", ")
             )
         }
         return field

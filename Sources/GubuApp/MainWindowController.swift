@@ -484,6 +484,8 @@ public final class MainWindowController: NSWindowController {
         var seen = Set<String>()
         func visit(_ menu: NSMenu, path: [String]) {
             for item in menu.items where !item.isSeparatorItem {
+                // The hidden items that carry second keys are no commands of their own.
+                if item.identifier == Self.secondKeyItemID { continue }
                 if let submenu = item.submenu {
                     // Menus filled while open (servers, tags, Open With) hold
                     // items that come and go, so they get no fixed keys.
@@ -525,12 +527,39 @@ public final class MainWindowController: NSWindowController {
         shortcutsWindowController?.present()
     }
 
-    /// Pushes the layout's keys onto every menu item.
+    /// Marks the hidden menu items that carry a command's second key.
+    private static let secondKeyItemID = NSUserInterfaceItemIdentifier("gubu.secondKey")
+
+    /// Pushes the layout's keys onto every menu item. A menu item takes one
+    /// key only, so a command's second key sits on a hidden twin behind it.
     public func applyShortcuts() {
-        for (entry, item) in shortcutEntries() {
-            let shortcut = shortcuts.shortcut(forID: entry.id, builtIn: entry.builtIn)
-            item.keyEquivalent = shortcut?.key ?? ""
-            item.keyEquivalentModifierMask = shortcut?.modifiers.eventFlags ?? []
+        func removeTwins(_ menu: NSMenu) {
+            for item in menu.items {
+                if item.identifier == Self.secondKeyItemID {
+                    menu.removeItem(item)
+                } else if let submenu = item.submenu, submenu.delegate == nil {
+                    removeTwins(submenu)
+                }
+            }
+        }
+        if let mainMenu = NSApp.mainMenu { removeTwins(mainMenu) }
+
+        let entries = shortcutEntries()
+        let resolved = shortcuts.resolvedKeys(for: entries.map { ($0.entry.id, $0.entry.builtIn) })
+        for (entry, item) in entries {
+            let keys = resolved[entry.id] ?? []
+            item.keyEquivalent = keys.first?.key ?? ""
+            item.keyEquivalentModifierMask = keys.first?.modifiers.eventFlags ?? []
+            guard keys.count > 1, let menu = item.menu, let action = item.action else { continue }
+            let twin = NSMenuItem(title: item.title, action: action, keyEquivalent: keys[1].key)
+            twin.keyEquivalentModifierMask = keys[1].modifiers.eventFlags
+            twin.target = item.target
+            twin.representedObject = item.representedObject
+            twin.tag = item.tag
+            twin.identifier = Self.secondKeyItemID
+            twin.isHidden = true
+            twin.allowsKeyEquivalentWhenHidden = true
+            menu.insertItem(twin, at: menu.index(of: item) + 1)
         }
     }
 
@@ -1548,6 +1577,24 @@ public final class MainWindowController: NSWindowController {
         activePane.activate()
     }
     #endif
+
+    /// Chooses a ready-made shortcut layout, as the shortcuts window does.
+    func testSetShortcutPreset(_ name: String) {
+        guard let preset = ShortcutPreset(rawValue: name) else { return }
+        shortcuts.setPreset(preset)
+        applyShortcuts()
+    }
+
+    /// Offers a key to the menu bar, as a key press in the file list does.
+    @discardableResult
+    func testPressMenuKey(_ key: String, modifiers: ShortcutModifiers) -> Bool {
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers.eventFlags,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window?.windowNumber ?? 0,
+            context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0
+        ) else { return false }
+        return NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+    }
 
     /// Invokes a whitelisted selector on the active pane or the controller.
     @discardableResult

@@ -206,4 +206,32 @@ func runInterfaceTests(_ driver: AppDriver) {
     Thread.sleep(forTimeInterval: 0.5)
     check(driver.report(timeout: 5) != nil, "a folder that does not exist does not stop the app from answering")
     check(driver.navigate(to: left) != nil, "and the pane opens a real folder again")
+
+    // MARK: Keys
+
+    // F5 is the second key of Copy to Other Pane in the default layout, on
+    // a menu item nobody sees.
+    func press(_ key: String, _ modifiers: Int = 0) { driver.send("menuKey", ["key": key, "modifiers": "\(modifiers)"]) }
+    let f5 = "\u{F708}"
+    try? "k1".write(to: left.appendingPathComponent("key1.txt"), atomically: true, encoding: .utf8)
+    try? "k2".write(to: left.appendingPathComponent("key2.txt"), atomically: true, encoding: .utf8)
+    invoke("refresh:")
+    _ = expect("the new files are listed") { $0.active.first.contains("key2.txt") }
+    select("key1.txt")
+    _ = expect("a file is selected for F5") { $0.active.selected == ["key1.txt"] }
+    press(f5)
+    check(waitUntil { fm.fileExists(atPath: right.appendingPathComponent("key1.txt").path) }, "F5, a command's second key, copies to the other pane")
+
+    // In the Windows and Linux layout F5 refreshes, and Copy keeps its key.
+    driver.send("shortcutPreset", ["name": "windowsLinux"])
+    select("key2.txt")
+    _ = expect("a file is selected for the other layout") { $0.active.selected == ["key2.txt"] }
+    press(f5)
+    Thread.sleep(forTimeInterval: 0.8)
+    check(!fm.fileExists(atPath: right.appendingPathComponent("key2.txt").path), "another layout takes F5 away from copying")
+    select("key2.txt")
+    _ = expect("the file is still selected") { $0.active.selected == ["key2.txt"] }
+    press("c", 1 + 8)
+    check(waitUntil { fm.fileExists(atPath: right.appendingPathComponent("key2.txt").path) }, "and the command's first key still copies")
+    driver.send("shortcutPreset", ["name": "standard"])
 }

@@ -32,7 +32,12 @@ public struct KeyboardShortcut: Codable, Hashable, Sendable {
 public enum ShortcutKey {
     public static let returnKey = "\r"
     public static let backspace = "\u{8}"
+    public static let forwardDelete = "\u{7F}"
+    public static let home = "\u{F729}"
     public static let upArrow = "\u{F700}"
+    public static let downArrow = "\u{F701}"
+    public static let leftArrow = "\u{F702}"
+    public static let rightArrow = "\u{F703}"
     public static let f1 = "\u{F704}"
     public static let f2 = "\u{F705}"
     public static let f3 = "\u{F706}"
@@ -52,31 +57,6 @@ public enum ShortcutKey {
 
     public static func isFunctionKey(_ key: String) -> Bool {
         functionKeys.contains(key)
-    }
-}
-
-/// Ready-made shortcut layouts.
-public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
-    case standard
-    case classicCommander
-
-    public var title: String {
-        switch self {
-        case .standard: return NSLocalizedString("Gubu Default", comment: "Shortcut preset name")
-        case .classicCommander: return NSLocalizedString("Classic Commander", comment: "Shortcut preset name")
-        }
-    }
-
-    public var detail: String {
-        switch self {
-        case .standard:
-            return NSLocalizedString("Gubu's own keys, as close to Finder as a two-pane manager allows.", comment: "Shortcut preset description")
-        case .classicCommander:
-            return NSLocalizedString(
-                "Classic two-pane function keys: F3 view, F5 copy, F6 move, F7 new folder, F8 delete, F2 refresh.",
-                comment: "Shortcut preset description"
-            )
-        }
     }
 }
 
@@ -195,58 +175,10 @@ public enum ShortcutCommand: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// The shortcut this command gets in a preset.
+    /// The first key this command gets in a preset.
     public func shortcut(in preset: ShortcutPreset) -> KeyboardShortcut? {
-        switch preset {
-        case .standard:
-            return defaultShortcut
-        case .classicCommander:
-            return classicCommanderShortcut
-        }
-    }
-
-    /// Function-key layout modelled on classic two-pane commanders.
-    private var classicCommanderShortcut: KeyboardShortcut? {
-        switch self {
-        case .openItem:
-            return KeyboardShortcut(key: ShortcutKey.returnKey, modifiers: [])
-        case .goUp:
-            return KeyboardShortcut(key: ShortcutKey.backspace, modifiers: [])
-        case .newFolder:
-            return KeyboardShortcut(key: ShortcutKey.f7, modifiers: [])
-        case .rename:
-            return KeyboardShortcut(key: ShortcutKey.f6, modifiers: [.shift])
-        case .duplicate:
-            return KeyboardShortcut(key: ShortcutKey.f5, modifiers: [.shift])
-        case .moveToTrash:
-            return KeyboardShortcut(key: ShortcutKey.f8, modifiers: [])
-        case .quickLook:
-            return KeyboardShortcut(key: ShortcutKey.f3, modifiers: [])
-        case .getInfo:
-            return KeyboardShortcut(key: "\r", modifiers: [.option])
-        case .editSelection:
-            return KeyboardShortcut(key: ShortcutKey.f4, modifiers: [])
-        case .calculateFolderSize:
-            return KeyboardShortcut(key: "s", modifiers: [.command, .shift])
-        case .findInFolder:
-            return KeyboardShortcut(key: "f", modifiers: [.control])
-        case .advancedSearch:
-            return KeyboardShortcut(key: ShortcutKey.f7, modifiers: [.option])
-        case .refresh:
-            return KeyboardShortcut(key: ShortcutKey.f2, modifiers: [])
-        case .toggleHidden:
-            return KeyboardShortcut(key: "h", modifiers: [.control])
-        case .copyToOtherPane:
-            return KeyboardShortcut(key: ShortcutKey.f5, modifiers: [])
-        case .moveToOtherPane:
-            return KeyboardShortcut(key: ShortcutKey.f6, modifiers: [])
-        case .activity:
-            return KeyboardShortcut(key: ShortcutKey.f12, modifiers: [])
-        case .singlePane:
-            return KeyboardShortcut(key: ShortcutKey.f11, modifiers: [])
-        case .swapPanes:
-            return KeyboardShortcut(key: "u", modifiers: [.control])
-        }
+        if let keys = preset.keys[menuID] { return keys.first }
+        return defaultShortcut
     }
 }
 
@@ -258,6 +190,20 @@ public final class ShortcutStore: @unchecked Sendable {
     private struct Stored: Codable, Equatable {
         var key: String?
         var modifiers: ShortcutModifiers
+        /// The second key; layouts saved before commands could have two
+        /// keys have none.
+        var second: KeyboardShortcut?
+
+        init(_ keys: [KeyboardShortcut]) {
+            key = keys.first?.key
+            modifiers = keys.first?.modifiers ?? []
+            second = keys.count > 1 ? keys[1] : nil
+        }
+
+        var keys: [KeyboardShortcut] {
+            guard let key else { return [] }
+            return [KeyboardShortcut(key: key, modifiers: modifiers)] + (second.map { [$0] } ?? [])
+        }
     }
 
     /// A shortcut layout saved under a name: a preset to start from plus the
@@ -294,10 +240,7 @@ public final class ShortcutStore: @unchecked Sendable {
     /// The effective shortcut, or `nil` when the command has none.
     public func shortcut(for command: ShortcutCommand) -> KeyboardShortcut? {
         queue.sync {
-            if let stored = loadMap()[command.menuID] {
-                guard let key = stored.key else { return nil }
-                return KeyboardShortcut(key: key, modifiers: stored.modifiers)
-            }
+            if let stored = loadMap()[command.menuID] { return stored.keys.first }
             return command.shortcut(in: loadPreset())
         }
     }
@@ -325,20 +268,49 @@ public final class ShortcutStore: @unchecked Sendable {
 
     // MARK: - Any menu item
 
-    /// The shortcut a menu item gets, given the key it was built with.
+    /// The first key a menu item gets, given the key it was built with.
     /// Order: the user's own key, then the preset's, then the built-in one.
     public func shortcut(forID id: String, builtIn: KeyboardShortcut?) -> KeyboardShortcut? {
+        keys(forID: id, builtIn: builtIn).first
+    }
+
+    /// The keys a menu item gets, at most two: the user's own, else the
+    /// preset's, else the one it was built with.
+    public func keys(forID id: String, builtIn: KeyboardShortcut?) -> [KeyboardShortcut] {
         queue.sync {
-            if let stored = loadMap()[id] {
-                guard let key = stored.key else { return nil }
-                return KeyboardShortcut(key: key, modifiers: stored.modifiers)
+            if let stored = loadMap()[id] { return stored.keys }
+            return loadPreset().keys[id] ?? (builtIn.map { [$0] } ?? [])
+        }
+    }
+
+    /// The keys a menu item has in the layout before the user changes any.
+    public func defaultKeys(forID id: String, builtIn: KeyboardShortcut?) -> [KeyboardShortcut] {
+        queue.sync { loadPreset().keys[id] ?? (builtIn.map { [$0] } ?? []) }
+    }
+
+    /// The keys of every menu item, with each key going to one item only.
+    /// A key the user chose wins over the preset's, and the preset's over
+    /// the one another item was built with: a preset can so give ⌥← to one
+    /// command without naming the command that had it before.
+    public func resolvedKeys(for items: [(id: String, builtIn: KeyboardShortcut?)]) -> [String: [KeyboardShortcut]] {
+        queue.sync {
+            let map = loadMap()
+            let preset = loadPreset().keys
+            var taken = Set<KeyboardShortcut>()
+            var result: [String: [KeyboardShortcut]] = [:]
+            func assign(_ keys: [KeyboardShortcut], to id: String) {
+                result[id] = keys.filter { taken.insert($0).inserted }
             }
-            let preset = loadPreset()
-            if preset != .standard,
-               let command = ShortcutCommand.allCases.first(where: { $0.menuID == id }) {
-                return command.shortcut(in: preset)
+            for item in items {
+                if let stored = map[item.id] { assign(stored.keys, to: item.id) }
             }
-            return builtIn
+            for item in items where result[item.id] == nil {
+                if let keys = preset[item.id] { assign(keys, to: item.id) }
+            }
+            for item in items where result[item.id] == nil {
+                assign(item.builtIn.map { [$0] } ?? [], to: item.id)
+            }
+            return result
         }
     }
 
@@ -346,11 +318,18 @@ public final class ShortcutStore: @unchecked Sendable {
         queue.sync { loadMap()[id] != nil }
     }
 
-    /// Gives a menu item its own key; `nil` removes its shortcut.
+    /// Gives a menu item its own key; `nil` removes its shortcuts.
     public func set(_ shortcut: KeyboardShortcut?, forID id: String) {
+        setKeys(shortcut.map { [$0] } ?? [], forID: id)
+    }
+
+    /// Gives a menu item its own keys: none, one or two.
+    public func setKeys(_ keys: [KeyboardShortcut], forID id: String) {
+        var unique: [KeyboardShortcut] = []
+        for key in keys where !unique.contains(key) { unique.append(key) }
         queue.sync {
             var map = loadMap()
-            map[id] = Stored(key: shortcut?.key, modifiers: shortcut?.modifiers ?? [])
+            map[id] = Stored(Array(unique.prefix(2)))
             save(map)
             saveActiveLayout()
         }

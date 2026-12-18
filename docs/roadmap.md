@@ -48,7 +48,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ planned
 - [x] Icon view (`NSCollectionView`)
 - [x] Settings window (General, Activity, About)
 - [x] Keyboard shortcut customization (recorder, conflict check, defaults)
-- [x] Shortcut presets (Gubu Default, Classic Commander)
+- [x] Shortcut presets (Gubu Default, Classic Commander, Windows and Linux), two keys per command
 
 ## M4 — Stabilization 🚧
 

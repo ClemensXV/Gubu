@@ -280,12 +280,14 @@ into the pane's current folder. A folder can't be dropped into itself.
   own** in Settings (New…, Edit…): each color is the default, a macOS color
   that follows your accent and light or dark mode, or your own from the
   palette or as a hex code. Changes show live while you edit.
-- Keyboard shortcuts: every command in the menu bar can get any key
-  (Settings ▸ Keyboard Shortcuts, with search by name or key). Start from
-  **Gubu Default** (close to Finder) or **Classic Commander** (F3 view,
-  F5 copy, F6 move, F7 new folder, F8 delete, …) and save your own layouts
-  under a name; changes go straight into the layout in use. Taking a key
-  that is already used offers to move it.
+- Keyboard shortcuts: every command in the menu bar can get any key, and
+  a second one beside it (Settings ▸ Keyboard Shortcuts, with search by
+  name or key). Start from **Gubu Default** (close to Finder, plus F5 copy
+  and F6 move), **Classic Commander** (F3 view, F4 edit, F5 copy, F6 move,
+  F7 new folder, F8 delete, …) or **Windows and Linux** (F2 rename, Return
+  open, ⌦ delete, F5 refresh) and save your own layouts under a name;
+  changes go straight into the layout in use. Taking a key that is already
+  used offers to move it.
 - Languages: English by default, with German included. Settings ▸ Language
   can follow the system language.
 
