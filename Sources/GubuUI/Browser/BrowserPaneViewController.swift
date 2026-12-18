@@ -36,6 +36,13 @@ public final class BrowserPaneViewController: NSViewController {
     public var onOperation: ((FileOperationRecord) -> Void)?
 
     private let pathControl = PathBarControl()
+    /// Back, Forward and Enclosing Folder for this pane, left of its path.
+    private let backButton = HistoryButton()
+    private let forwardButton = HistoryButton()
+    private let upButton = NSButton()
+    private let navStack = NSStackView()
+    /// List or icons, at the right end of the path bar.
+    private let viewModeControl = NSSegmentedControl()
     private let remotePathLabel = NSTextField(labelWithString: "")
     /// Replaces the path bar while the user types a path.
     private let pathEditField = NSTextField()
@@ -143,6 +150,9 @@ public final class BrowserPaneViewController: NSViewController {
         configureCollectionView()
         configureStatusBar()
 
+        configureNavigation()
+        container.addSubview(navStack)
+        container.addSubview(viewModeControl)
         container.addSubview(pathControl)
         container.addSubview(remotePathLabel)
         container.addSubview(pathEditField)
@@ -165,8 +175,11 @@ public final class BrowserPaneViewController: NSViewController {
         self.pathHeight = pathHeight
 
         NSLayoutConstraint.activate([
+            navStack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 6),
+            navStack.centerYAnchor.constraint(equalTo: pathControl.centerYAnchor),
+
             pathControl.topAnchor.constraint(equalTo: container.topAnchor, constant: 6),
-            pathControl.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
+            pathControl.leadingAnchor.constraint(equalTo: navStack.trailingAnchor, constant: 4),
             pathControl.trailingAnchor.constraint(equalTo: searchOptionsButton.leadingAnchor, constant: -6),
             pathHeight,
 
@@ -178,7 +191,10 @@ public final class BrowserPaneViewController: NSViewController {
             pathEditField.trailingAnchor.constraint(equalTo: pathControl.trailingAnchor),
             pathEditField.centerYAnchor.constraint(equalTo: pathControl.centerYAnchor),
 
-            searchOptionsButton.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            viewModeControl.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+            viewModeControl.centerYAnchor.constraint(equalTo: pathControl.centerYAnchor),
+
+            searchOptionsButton.trailingAnchor.constraint(equalTo: viewModeControl.leadingAnchor, constant: -6),
             searchOptionsButton.centerYAnchor.constraint(equalTo: pathControl.centerYAnchor),
             searchOptionsButton.widthAnchor.constraint(equalToConstant: 22),
             searchOptionsButton.heightAnchor.constraint(equalToConstant: 22),
@@ -313,6 +329,122 @@ public final class BrowserPaneViewController: NSViewController {
         remotePathLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         remotePathLabel.isHidden = true
         remotePathLabel.translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    private func configureNavigation() {
+        func style(_ button: NSButton, symbol: String, label: String, tip: String) {
+            button.bezelStyle = .inline
+            button.isBordered = false
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
+                .withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
+            button.imagePosition = .imageOnly
+            button.toolTip = tip
+            button.target = self
+            button.translatesAutoresizingMaskIntoConstraints = false
+            button.widthAnchor.constraint(equalToConstant: 20).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 22).isActive = true
+        }
+        style(backButton, symbol: "chevron.backward", label: NSLocalizedString("Back", comment: "Toolbar item label"),
+              tip: NSLocalizedString("Go back. Hold or right-click for the folders before.", comment: "Toolbar item tooltip"))
+        backButton.action = #selector(goBackAction)
+        backButton.historyMenu = { [weak self] in self?.historyMenu(forward: false) }
+        style(forwardButton, symbol: "chevron.forward", label: NSLocalizedString("Forward", comment: "Toolbar item label"),
+              tip: NSLocalizedString("Go forward. Hold or right-click for the folders ahead.", comment: "Toolbar item tooltip"))
+        forwardButton.action = #selector(goForwardAction)
+        forwardButton.historyMenu = { [weak self] in self?.historyMenu(forward: true) }
+        style(upButton, symbol: "arrow.up", label: NSLocalizedString("Enclosing Folder", comment: "Toolbar item label"),
+              tip: NSLocalizedString("Go to the enclosing folder", comment: "Toolbar item tooltip"))
+        upButton.action = #selector(goUpAction)
+        navStack.orientation = .horizontal
+        navStack.spacing = 0
+        navStack.setViews([backButton, forwardButton, upButton], in: .leading)
+        navStack.translatesAutoresizingMaskIntoConstraints = false
+        navStack.setHuggingPriority(.required, for: .horizontal)
+        navStack.setContentHuggingPriority(.required, for: .horizontal)
+        navStack.setContentCompressionResistancePriority(.required, for: .horizontal)
+        viewModeControl.setContentHuggingPriority(.required, for: .horizontal)
+        viewModeControl.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        viewModeControl.segmentCount = 2
+        viewModeControl.trackingMode = .selectOne
+        viewModeControl.segmentStyle = .rounded
+        viewModeControl.controlSize = .small
+        let listLabel = NSLocalizedString("as List", comment: "View menu item")
+        let iconsLabel = NSLocalizedString("as Icons", comment: "View menu item")
+        viewModeControl.setImage(NSImage(systemSymbolName: "list.bullet", accessibilityDescription: listLabel), forSegment: 0)
+        viewModeControl.setImage(NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: iconsLabel), forSegment: 1)
+        viewModeControl.setToolTip(NSLocalizedString("Show as a list", comment: "View toggle tooltip"), forSegment: 0)
+        viewModeControl.setToolTip(NSLocalizedString("Show as icons", comment: "View toggle tooltip"), forSegment: 1)
+        viewModeControl.setWidth(24, forSegment: 0)
+        viewModeControl.setWidth(24, forSegment: 1)
+        viewModeControl.target = self
+        viewModeControl.action = #selector(viewModeChanged(_:))
+        viewModeControl.translatesAutoresizingMaskIntoConstraints = false
+        updateNavigation()
+    }
+
+    /// Enables the arrows and shows the view mode for what the pane shows now.
+    private func updateNavigation() {
+        let browsing = !model.isSearchResults
+        backButton.isEnabled = browsing && model.canGoBack
+        forwardButton.isEnabled = browsing && model.canGoForward
+        upButton.isEnabled = browsing && model.canGoUp
+        navStack.isHidden = !browsing
+        viewModeControl.isHidden = !browsing
+        viewModeControl.selectedSegment = model.settings.mode == .icon ? 1 : 0
+    }
+
+    @objc private func goBackAction() {
+        activate()
+        guard !model.isSearchResults else { return }
+        model.goBack()
+    }
+
+    @objc private func goForwardAction() {
+        activate()
+        guard !model.isSearchResults else { return }
+        model.goForward()
+    }
+
+    @objc private func goUpAction() {
+        activate()
+        guard !model.isSearchResults else { return }
+        model.goUp()
+    }
+
+    @objc private func viewModeChanged(_ sender: NSSegmentedControl) {
+        activate()
+        model.settings.mode = sender.selectedSegment == 1 ? .icon : .list
+    }
+
+    /// The folders behind (or ahead of) this pane, nearest first.
+    private func historyMenu(forward: Bool) -> NSMenu {
+        let stack = forward ? model.forwardStack : model.backStack
+        let menu = NSMenu()
+        for (offset, url) in stack.reversed().enumerated() {
+            var title = url.isFileURL ? FileManager.default.displayName(atPath: url.path) : url.lastPathComponent
+            if url.path.hasSuffix("/com~apple~CloudDocs") { title = "iCloud Drive" }
+            let item = NSMenuItem(title: title.isEmpty ? "/" : title, action: #selector(jumpInHistory(_:)), keyEquivalent: "")
+            item.tag = forward ? offset + 1 : -(offset + 1)
+            item.target = self
+            let image = url.isFileURL && FileManager.default.fileExists(atPath: url.path)
+                ? NSWorkspace.shared.icon(forFile: url.path)
+                : NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+            image?.size = NSSize(width: 16, height: 16)
+            item.image = image
+            item.toolTip = url.isFileURL ? (url.path as NSString).abbreviatingWithTildeInPath : url.absoluteString
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func jumpInHistory(_ sender: NSMenuItem) {
+        activate()
+        if sender.tag > 0 {
+            model.goForward(steps: sender.tag)
+        } else if sender.tag < 0 {
+            model.goBack(steps: -sender.tag)
+        }
     }
 
     private func configureSearchOptionsButton() {
@@ -779,6 +911,7 @@ public final class BrowserPaneViewController: NSViewController {
             remotePathLabel.toolTip = text
         }
         searchOptionsButton.isHidden = resultsMode || virtualLocation
+        updateNavigation()
         if !resultsMode, !model.isRemote {
             pathControl.url = model.directory
         }

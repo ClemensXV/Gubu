@@ -1,6 +1,6 @@
 import AppKit
 
-/// A Back or Forward toolbar button that also lists the folders in that
+/// A Back or Forward button that also lists the folders in that
 /// direction: hold it down or right-click it, as in Finder and browsers.
 final class HistoryButton: NSButton {
     var historyMenu: (() -> NSMenu?)?
@@ -31,17 +31,5 @@ final class HistoryButton: NSButton {
     private func showHistory() {
         guard let menu = historyMenu?(), !menu.items.isEmpty else { return }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height + 4), in: self)
-    }
-}
-
-/// A toolbar item whose button is enabled by a check the window supplies,
-/// since view-based items are not validated through their action.
-final class HistoryToolbarItem: NSToolbarItem {
-    var isEnabledCheck: (() -> Bool)?
-
-    override func validate() {
-        let enabled = isEnabledCheck?() ?? true
-        isEnabled = enabled
-        (view as? NSControl)?.isEnabled = enabled
     }
 }

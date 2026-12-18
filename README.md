@@ -85,9 +85,14 @@ was called Hippo before.
 - List view with sortable columns (name, size, kind, date modified). Right-click
   a column header to show more (date created, date added, tags, permissions)
   or to reset the columns, folders first,
-  grouping by kind or name, and an icon view (⌘1 / ⌘2).
+  grouping by kind or name, and an icon view (⌘1 / ⌘2, or the list/icons
+  switch at the right end of each path bar).
 - Each folder remembers its sort order, grouping and list/icon choice. Each
   tab remembers where the cursor was in every folder it visited.
+- Each path bar starts with Back, Forward and Enclosing Folder for its own
+  side (hold or right-click Back or Forward for the folders in that
+  direction). Undo and Redo of file operations sit in the toolbar; their
+  tooltips name what they would undo or redo.
 - One global **Show Hidden Files** switch (⇧⌘.) with an eye button in the
   toolbar that follows it.
 - Live refresh through FSEvents, rounded rows, an orange accent on the active

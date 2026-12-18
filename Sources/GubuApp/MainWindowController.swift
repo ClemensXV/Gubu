@@ -1885,31 +1885,6 @@ public final class MainWindowController: NSWindowController {
         return image
     }
 
-    /// The folders behind (or ahead of) the active tab, nearest first.
-    func historyMenu(forward: Bool) -> NSMenu {
-        let model = activePane.model
-        let stack = forward ? model.forwardStack : model.backStack
-        let menu = NSMenu()
-        for (offset, url) in stack.reversed().enumerated() {
-            let item = NSMenuItem(title: Self.historyTitle(for: url), action: #selector(jumpInHistory(_:)), keyEquivalent: "")
-            item.tag = forward ? offset + 1 : -(offset + 1)
-            item.target = self
-            item.image = Self.historyIcon(for: url)
-            item.toolTip = url.isFileURL ? (url.path as NSString).abbreviatingWithTildeInPath : url.absoluteString
-            menu.addItem(item)
-        }
-        return menu
-    }
-
-    @objc private func jumpInHistory(_ sender: NSMenuItem) {
-        let model = activePane.model
-        if sender.tag > 0 {
-            model.goForward(steps: sender.tag)
-        } else if sender.tag < 0 {
-            model.goBack(steps: -sender.tag)
-        }
-    }
-
     @objc public func goBack(_ sender: Any?) {
         guard !activePane.model.isSearchResults else { return }
         activePane.model.goBack()
@@ -2256,7 +2231,7 @@ public final class MainWindowController: NSWindowController {
 
 extension MainWindowController: NSToolbarDelegate {
     private static let identifiers: [NSToolbarItem.Identifier] = [
-        .init("back"), .init("forward"), .init("up"), .flexibleSpace,
+        .init("undo"), .init("redo"), .flexibleSpace,
         .init("singlePane"), .init("newFolder"), .init("trash"), .init("hidden")
     ]
 
@@ -2276,38 +2251,20 @@ extension MainWindowController: NSToolbarDelegate {
         if identifier == .flexibleSpace || identifier == .space {
             return nil
         }
-        if identifier.rawValue == "back" || identifier.rawValue == "forward" {
-            let forward = identifier.rawValue == "forward"
-            let item = HistoryToolbarItem(itemIdentifier: identifier)
-            item.label = forward
-                ? NSLocalizedString("Forward", comment: "Toolbar item label")
-                : NSLocalizedString("Back", comment: "Toolbar item label")
-            item.paletteLabel = item.label
-            let button = HistoryButton(
-                image: NSImage(systemSymbolName: forward ? "chevron.forward" : "chevron.backward", accessibilityDescription: item.label)!,
-                target: self,
-                action: forward ? #selector(goForward(_:)) : #selector(goBack(_:))
-            )
-            button.bezelStyle = .toolbar
-            button.toolTip = forward
-                ? NSLocalizedString("Go forward. Hold or right-click for the folders ahead.", comment: "Toolbar item tooltip")
-                : NSLocalizedString("Go back. Hold or right-click for the folders before.", comment: "Toolbar item tooltip")
-            button.historyMenu = { [weak self] in self?.historyMenu(forward: forward) }
-            item.view = button
-            item.isEnabledCheck = { [weak self] in
-                guard let self, !self.activePane.model.isSearchResults else { return false }
-                return forward ? self.activePane.model.canGoForward : self.activePane.model.canGoBack
-            }
-            return item
-        }
         let item = NSToolbarItem(itemIdentifier: identifier)
         switch identifier.rawValue {
-        case "up":
-            item.label = NSLocalizedString("Enclosing Folder", comment: "Toolbar item label")
+        case "undo":
+            item.label = NSLocalizedString("Undo", comment: "Edit menu item")
             item.paletteLabel = item.label
-            item.toolTip = NSLocalizedString("Go to the enclosing folder", comment: "Toolbar item tooltip")
-            item.image = NSImage(systemSymbolName: "arrow.up", accessibilityDescription: item.label)
-            item.action = #selector(goUp(_:))
+            item.toolTip = item.label
+            item.image = NSImage(systemSymbolName: "arrow.uturn.backward", accessibilityDescription: item.label)
+            item.action = #selector(undo(_:))
+        case "redo":
+            item.label = NSLocalizedString("Redo", comment: "Edit menu item")
+            item.paletteLabel = item.label
+            item.toolTip = item.label
+            item.image = NSImage(systemSymbolName: "arrow.uturn.forward", accessibilityDescription: item.label)
+            item.action = #selector(redo(_:))
         case "singlePane":
             item.label = NSLocalizedString("Single Pane", comment: "Toolbar item label")
             item.paletteLabel = item.label

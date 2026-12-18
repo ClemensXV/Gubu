@@ -226,12 +226,13 @@ extension MainWindowController: NSToolbarItemValidation {
     public func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
         let results = activePane.model.isSearchResults
         switch item.itemIdentifier.rawValue {
-        case "back":
-            return !results && activePane.model.canGoBack
-        case "forward":
-            return !results && activePane.model.canGoForward
-        case "up":
-            return !results && activePane.model.canGoUp
+        case "undo":
+            // The tooltip names what would be undone, as the Edit menu does.
+            item.toolTip = history.undoTitle
+            return history.canUndo && !terminalHasFocus
+        case "redo":
+            item.toolTip = history.redoTitle
+            return history.canRedo && !terminalHasFocus
         case "newFolder":
             return !results && !activePane.model.isArchive
         case "trash":
