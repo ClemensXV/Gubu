@@ -1,7 +1,7 @@
 import AppKit
 import GubuCore
 
-/// Connection sheet for SFTP / FTP / FTPS.
+/// Connection sheet for SFTP / FTP / FTPS / WebDAV / SMB.
 ///
 /// Passwords stay in memory for this session (an empty password uses the SSH
 /// agent or keys for SFTP). Nothing is written to disk.
@@ -17,6 +17,8 @@ public final class RemoteConnectionWindowController: NSWindowController {
     private let identityField = NSTextField()
     private let identityButton = NSButton(title: NSLocalizedString("Choose…", comment: "Connect to Server button: pick an SSH key file"), target: nil, action: nil)
     private let identityRow = NSStackView()
+    private let passwordRow = NSStackView()
+    private lazy var portLabel = label(NSLocalizedString("Port:", comment: "Connect to Server field label"))
     private let pathField = NSTextField()
     private let hintLabel = NSTextField(wrappingLabelWithString: "")
     private let saveBookmarkButton = NSButton(
@@ -119,11 +121,11 @@ public final class RemoteConnectionWindowController: NSWindowController {
 
         let protocolRow = NSStackView(views: [
             label(NSLocalizedString("Protocol:", comment: "Connect to Server field label")), protocolPopup,
-            label(NSLocalizedString("Port:", comment: "Connect to Server field label")), portField
+            portLabel, portField
         ])
         let hostRow = NSStackView(views: [label(NSLocalizedString("Host:", comment: "Connect to Server field label")), hostField])
         let userRow = NSStackView(views: [label(NSLocalizedString("User:", comment: "Connect to Server field label")), userField])
-        let passwordRow = NSStackView(views: [label(NSLocalizedString("Password:", comment: "Connect to Server field label")), passwordField])
+        passwordRow.setViews([label(NSLocalizedString("Password:", comment: "Connect to Server field label")), passwordField], in: .leading)
         identityRow.setViews([label(NSLocalizedString("Key:", comment: "Connect to Server field label")), identityField, identityButton], in: .leading)
         identityRow.orientation = .horizontal
         identityRow.spacing = 8
@@ -266,7 +268,13 @@ public final class RemoteConnectionWindowController: NSWindowController {
             hintLabel.stringValue = NSLocalizedString("FTP/FTPS credentials are used for this session only and are not saved.", comment: "Connect to Server hint")
         case .webdav, .webdavs:
             hintLabel.stringValue = NSLocalizedString("WebDAV uses HTTP basic authentication over HTTP/HTTPS. Credentials are not saved.", comment: "Connect to Server hint")
+        case .smb:
+            hintLabel.stringValue = NSLocalizedString("SMB shares are mounted by macOS, which asks for the password and can keep it in the keychain. Path is the share name; leave it empty to pick one. The share then appears under Locations.", comment: "Connect to Server hint")
         }
+        let smb = selectedProtocol == .smb
+        passwordRow.isHidden = smb
+        portLabel.isHidden = smb
+        portField.isHidden = smb
     }
 
     private func updateConnectState() {

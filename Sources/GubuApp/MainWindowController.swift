@@ -1281,6 +1281,11 @@ public final class MainWindowController: NSWindowController {
             let controller = RemoteConnectionWindowController()
             controller.onConnect = { [weak self] connection, save in
                 guard let self else { return }
+                if connection.proto == .smb {
+                    if save { self.bookmarkStore.add(RemoteBookmark(connection: connection)) }
+                    self.mountSMB(connection)
+                    return
+                }
                 Task { [weak self] in
                     // A new SFTP server: its fingerprint has to be confirmed first.
                     guard await SSHHostKeyPrompt.confirm(connection), let self else { return }
@@ -1300,31 +1305,6 @@ public final class MainWindowController: NSWindowController {
     }
 
     // MARK: - SMB shares
-
-    @objc func connectToSMBShare(_ sender: Any?) {
-        let alert = NSAlert()
-        alert.messageText = NSLocalizedString("Connect to SMB Share", comment: "SMB connect alert title")
-        alert.informativeText = NSLocalizedString(
-            "Enter a server address, for example smb://nas.local/Media or \\\\server\\share. macOS asks for the password and can keep it in the keychain.",
-            comment: "SMB connect alert message"
-        )
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-        field.placeholderString = "smb://server/share"
-        field.stringValue = UserDefaults.standard.string(forKey: "Gubu.lastSMBAddress") ?? "smb://"
-        field.toolTip = NSLocalizedString("Server address; the share name is optional, macOS lets you pick one", comment: "SMB connect field tooltip")
-        alert.accessoryView = field
-        alert.addButton(withTitle: NSLocalizedString("Connect", comment: "Connect to Server button"))
-        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        guard let url = NetworkShares.smbURL(from: field.stringValue) else {
-            NSSound.beep()
-            return
-        }
-        UserDefaults.standard.set(url.absoluteString, forKey: "Gubu.lastSMBAddress")
-        mountShare(url)
-    }
 
     /// Mounts an SMB share through macOS and opens it in the active pane.
     private func mountShare(_ url: URL) {
@@ -1366,7 +1346,24 @@ public final class MainWindowController: NSWindowController {
         guard let raw = (sender as? NSMenuItem)?.representedObject as? String,
               let id = UUID(uuidString: raw),
               let bookmark = bookmarkStore.load().first(where: { $0.id == id }) else { return }
+        // A saved share needs nothing typed: macOS asks for the password.
+        if bookmark.proto == .smb {
+            mountSMB(bookmark.connection)
+            return
+        }
         presentRemoteConnection(prefill: bookmark.connection)
+    }
+
+    /// Mounts an SMB server or share given in the Connect to Server dialog.
+    func mountSMB(_ connection: RemoteConnection) {
+        let user = connection.username.trimmingCharacters(in: .whitespaces)
+        let share = connection.path.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))
+        let address = "smb://" + (user.isEmpty ? "" : user + "@") + connection.host + (share.isEmpty ? "" : "/" + share)
+        guard let url = NetworkShares.smbURL(from: address) else {
+            NSSound.beep()
+            return
+        }
+        mountShare(url)
     }
 
     @objc private func forgetBookmarks(_ sender: Any?) {

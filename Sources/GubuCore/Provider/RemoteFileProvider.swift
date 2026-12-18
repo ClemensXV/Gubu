@@ -8,9 +8,13 @@ public enum RemoteProtocol: String, CaseIterable, Codable, Sendable {
     case ftps
     case webdav
     case webdavs
+    /// A Windows, NAS or Mac file share. macOS mounts it (and asks for the
+    /// password); it then shows as a drive, not through a remote provider.
+    case smb
 
     public var title: String {
         switch self {
+        case .smb: return "SMB"
         case .sftp: return "SFTP"
         case .ftp: return "FTP"
         case .ftps: return "FTPS"
@@ -25,6 +29,7 @@ public enum RemoteProtocol: String, CaseIterable, Codable, Sendable {
         case .ftp, .ftps: return 21
         case .webdav: return 80
         case .webdavs: return 443
+        case .smb: return 445
         }
     }
 
@@ -34,6 +39,7 @@ public enum RemoteProtocol: String, CaseIterable, Codable, Sendable {
         case .ftp, .ftps: return "ftp"
         case .webdav: return "http"
         case .webdavs: return "https"
+        case .smb: return "smb"
         }
     }
 
@@ -129,6 +135,10 @@ public enum RemoteProviderFactory {
             return FTPRemoteProvider(connection: connection)
         case .webdav, .webdavs:
             return WebDAVRemoteProvider(connection: connection)
+        case .smb:
+            // Shares are mounted by macOS and browsed as local folders;
+            // callers mount them instead of asking for a provider.
+            return LocalFileProvider()
         }
     }
 }

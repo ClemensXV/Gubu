@@ -254,8 +254,9 @@ into the pane's current folder. A folder can't be dropped into itself.
 - **SFTP** (password, SSH agent or key file), **FTP/FTPS** and
   **WebDAV/WebDAVS** (⌘K): browse, download and upload between panes, new
   folder, rename and delete. Servers can be saved without their passwords.
-- **SMB** shares (⇧⌘K), plus a Network section that lists servers on the
-  local network.
+- **SMB** shares, also through Connect to Server (⌘K): macOS mounts the
+  share and asks for the password; it then appears under Locations. A
+  Network section lists servers on the local network.
 - Cloud drives (iCloud Drive, Dropbox, Google Drive, OneDrive, Box) through
   their desktop sync folders.
 
@@ -391,7 +392,7 @@ can be changed in Settings ▸ Keyboard Shortcuts.
 | Calculate Folder Size | ⇧⌘S |
 | Open Archive / Extract to Other Pane | ⌥⌘O / ⌥⌘E |
 | Find in Folder / Advanced Search | ⌘F / ⇧⌘F |
-| Connect to Server / SMB Share | ⌘K / ⇧⌘K |
+| Connect to Server (SFTP, FTP, WebDAV, SMB) | ⌘K |
 | Download / Upload to Other Pane | ⌥⌘D / ⌥⌘U |
 | Git Commit / Stage / Unstage | ⌥⌘K / ⌃⌘S / ⇧⌃⌘S |
 | as List / as Icons | ⌘1 / ⌘2 |
