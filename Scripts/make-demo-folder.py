@@ -134,6 +134,154 @@ def make_stl(path, R=30.0, r=10.0, nu=64, nv=32):
         f.write(out)
 
 
+# ---------------------------------------------------------------- more 3D models
+
+def write_stl(path, tris, title):
+    out = bytearray(title.encode().ljust(80, b" ") + struct.pack("<I", len(tris)))
+    for a, b, c in tris:
+        ux, uy, uz = (b[k] - a[k] for k in range(3))
+        vx, vy, vz = (c[k] - a[k] for k in range(3))
+        n = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
+        ln = math.sqrt(sum(k * k for k in n)) or 1
+        out += struct.pack("<3f", *(k / ln for k in n))
+        for v in (a, b, c):
+            out += struct.pack("<3f", *v)
+        out += b"\x00\x00"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(out)
+
+
+def grid(p, nu, nv):
+    """Triangles of a surface p(u, v) with u and v in 0…1."""
+    tris = []
+    for i in range(nu):
+        for j in range(nv):
+            u0, u1 = i / nu, (i + 1) / nu
+            v0, v1 = j / nv, (j + 1) / nv
+            a, b, c, d = p(u0, v0), p(u1, v0), p(u1, v1), p(u0, v1)
+            tris += [(a, b, c), (a, c, d)]
+    return tris
+
+
+def make_vase(path):
+    def radius(t):
+        return 14 + 9 * math.sin(t * math.pi * 1.1 + 0.3) + 3 * math.sin(t * math.pi * 4)
+
+    def p(u, v):
+        a = 2 * math.pi * u
+        return (radius(v) * math.cos(a), radius(v) * math.sin(a), 60 * v)
+    write_stl(path, grid(p, 72, 40), "Gubu demo vase")
+
+
+def make_knot(path, p_=2, q=3, R=22.0, r=8.0, tube=4.0):
+    """A trefoil knot as a tube."""
+    def centre(t):
+        a = 2 * math.pi * t
+        rr = R + r * math.cos(q * a)
+        return (rr * math.cos(p_ * a), rr * math.sin(p_ * a), r * math.sin(q * a) + 20)
+
+    def p(u, v):
+        c = centre(u)
+        n = centre(u + 1e-4)
+        tx, ty, tz = (n[k] - c[k] for k in range(3))
+        ln = math.sqrt(tx * tx + ty * ty + tz * tz)
+        tx, ty, tz = tx / ln, ty / ln, tz / ln
+        bx, by, bz = ty, -tx, 0.0
+        lb = math.hypot(bx, by) or 1
+        bx, by = bx / lb, by / lb
+        nx, ny, nz = by * tz - bz * ty, bz * tx - bx * tz, bx * ty - by * tx
+        a = 2 * math.pi * v
+        return tuple(c[k] + tube * (math.cos(a) * (bx, by, bz)[k] + math.sin(a) * (nx, ny, nz)[k]) for k in range(3))
+    write_stl(path, grid(p, 240, 20), "Gubu demo knot")
+
+
+def make_gear(path, teeth=14, r_in=20.0, r_out=26.0, h=8.0, hole=6.0):
+    pts = []
+    for i in range(teeth * 4):
+        a = 2 * math.pi * i / (teeth * 4)
+        pts.append((r_out if i % 4 in (1, 2) else r_in, a))
+    ring = [(r * math.cos(a), r * math.sin(a)) for r, a in pts]
+    inner = [(hole * math.cos(a), hole * math.sin(a)) for _, a in pts]
+    tris = []
+    n = len(ring)
+    for i in range(n):
+        j = (i + 1) % n
+        (ax, ay), (bx, by) = ring[i], ring[j]
+        (cx, cy), (dx, dy) = inner[i], inner[j]
+        tris += [((ax, ay, 0), (bx, by, h), (ax, ay, h)), ((ax, ay, 0), (bx, by, 0), (bx, by, h))]
+        tris += [((cx, cy, 0), (cx, cy, h), (dx, dy, h)), ((cx, cy, 0), (dx, dy, h), (dx, dy, 0))]
+        tris += [((ax, ay, h), (bx, by, h), (dx, dy, h)), ((ax, ay, h), (dx, dy, h), (cx, cy, h))]
+        tris += [((ax, ay, 0), (dx, dy, 0), (bx, by, 0)), ((ax, ay, 0), (cx, cy, 0), (dx, dy, 0))]
+    write_stl(path, tris, "Gubu demo gear")
+
+
+def stand_up(path):
+    """Turns a flat model upright (y and z swapped), so Quick Look's
+    thumbnail, which looks at it from the front, shows its face."""
+    with open(path, "rb") as f:
+        data = bytearray(f.read())
+    count = struct.unpack_from("<I", data, 80)[0]
+    for i in range(count):
+        o = 84 + i * 50
+        v = list(struct.unpack_from("<12f", data, o))
+        for k in range(0, 12, 3):
+            v[k + 1], v[k + 2] = v[k + 2], v[k + 1]
+        v[6:9], v[9:12] = v[9:12], v[6:9]   # keep the winding outward
+        struct.pack_into("<12f", data, o, *v)
+    with open(path, "wb") as f:
+        f.write(data)
+
+# ---------------------------------------------------------------- scripts
+
+HIPPO_PY = '''
+"""hippo.py: a very serious hippo, living between two panes."""
+
+class Hippo:
+    panes = 2            # one is never enough
+    bytes_lost = 0       # and it stays that way
+
+    def look_right(self):
+        # Over there: Git already knows what you changed.
+        # Below it: a real terminal, in the same folder.
+        return "M  ??  A"
+
+    def move(self, files, to="the other pane"):
+        for f in files:
+            f.swim(to)   # staging name, then rename: no splash
+        return "done (undo with ⌘Z)"
+
+    def nap(self):
+        raise NotImplementedError("hippos never sleep on the job")
+
+
+if __name__ == "__main__":
+    Hippo().move(["everything"])
+'''
+
+
+def make_scripts():
+    write("Scripts/hippo.py", HIPPO_PY)
+    write("Scripts/pond.py", '"""The pond: where the hippo keeps its files."""\n\nPOND = ["Aurora", "Photos", "Data"]\n')
+    write("Scripts/tidy.sh", "#!/bin/sh\n# Sorts the Downloads folder. Gently.\nmkdir -p ~/Downloads/Sorted\n")
+    write("Scripts/backup.rb", "# Copies Photos to the Photo Archive disk.\nputs 'Backing up…'\n")
+
+
+def make_explainers():
+    write("Data/What is this.md", """
+# What is this?
+
+The colourful thing on the left is a **treemap** of this folder.
+
+- Every rectangle is a file.
+- The bigger it is, the more space it takes.
+- Colours group the files by folder.
+- **Click** a rectangle, and the file shows up over here.
+- **Double-click** to zoom into a folder; Reload goes back up.
+
+Looks like the *Raw* folder is the culprit.
+""")
+
 # ---------------------------------------------------------------- PDF
 
 def make_pdf(path, pages):
@@ -279,6 +427,27 @@ struct Dashboard {
     }
 }
 """,
+    "Sources/Aurora/Workspace.swift": """
+import Foundation
+
+/// A workspace: the tabs of both sides, under a name.
+///
+/// Arrange both panes the way you like them, then
+/// click New Workspace… in the sidebar.
+/// One click on its name brings every tab back,
+/// left and right, each in its own folder.
+///
+/// The tabs you had before are not lost: they wait
+/// at the end of the section. Click them to go back.
+struct Workspace: Codable {
+    let name: String
+    var leftTabs: [URL] = []
+    var rightTabs: [URL] = []
+}
+
+let aurora = Workspace(name: "Aurora")
+let photos = Workspace(name: "Photo Sorting")
+""",
     "Tests/AuroraTests/StationTests.swift": """
 import XCTest
 @testable import Aurora
@@ -294,11 +463,11 @@ final class StationTests: XCTestCase {
 }
 
 
-def git(*args):
+def git(*args, date="2026-11-02T10:00:00"):
     env = dict(os.environ,
                GIT_AUTHOR_NAME="Aurora Demo", GIT_AUTHOR_EMAIL="demo@example.com",
                GIT_COMMITTER_NAME="Aurora Demo", GIT_COMMITTER_EMAIL="demo@example.com",
-               GIT_AUTHOR_DATE="2026-11-02T10:00:00", GIT_COMMITTER_DATE="2026-11-02T10:00:00")
+               GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
     subprocess.run(["git", "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false", *args],
                    cwd=os.path.join(TARGET, "Aurora"), env=env, check=True, capture_output=True)
 
@@ -309,13 +478,22 @@ def make_project():
     git("init")
     git("add", "-A")
     git("commit", "-m", "First version of the station")
+    # Two more commits, so `git log` in the terminal has something to say.
+    with open(os.path.join(TARGET, "Aurora/Sources/Aurora/main.swift"), "a") as f:
+        f.write("// The hippo swims between the panes.\n")
+    git("commit", "-am", "Teach the hippo to swim between panes", date="2026-11-09T10:00:00")
+    with open(os.path.join(TARGET, "Aurora/Sources/Aurora/main.swift"), "a") as f:
+        f.write("// Files move. Mountains stay.\n")
+    git("commit", "-am", "Move files, not mountains", date="2026-11-16T10:00:00")
     # Changes for the status letters: M (modified), A (staged), ? (untracked).
     with open(os.path.join(TARGET, "Aurora/Sources/Aurora/Station.swift"), "a") as f:
         f.write("\nextension Station {\n    var latest: Reading? { readings.last }\n}\n")
     write("Aurora/Sources/Aurora/Chart.swift",
           "import Foundation\n\n/// Draws the readings as an SVG line chart.\nstruct Chart {\n    let readings: [Station.Reading]\n}\n")
     git("add", "Sources/Aurora/Chart.swift")
-    write("Aurora/notes.txt", "Try a second sensor on the balcony.\n")
+    with open(os.path.join(TARGET, "Aurora/Sources/Aurora/Dashboard.swift"), "a") as f:
+        f.write("\n// TODO: a dark theme for night owls.\n")
+    write("Aurora/Sources/Aurora/notes.txt", "TODO: never lose a byte.\n")
 
 
 # ---------------------------------------------------------------- the rest
@@ -383,6 +561,7 @@ dashboard:
   days: 14
 logging:
   level: info
+compare: files
 """
     write("Compare/settings-old.yaml", base)
     write("Compare/settings-new.yaml", base
@@ -390,7 +569,10 @@ logging:
           .replace("theme: light", "theme: dark")
           .replace("days: 14", "days: 30")
           .replace("    bus: 1\n", "    bus: 1\n  - id: rain\n    pin: 17\n")
-          .replace("level: info", "level: debug"))
+          .replace("level: info", "level: debug")
+          .replace("compare: files\n",
+                   "compare: [files, folders]\n"
+                   "sync: [left, right, both ways, mirror]\n"))
 
 
 def make_documents():
@@ -418,6 +600,16 @@ def make_archives():
             for name in files:
                 full = os.path.join(root, name)
                 z.write(full, os.path.join("Aurora-1.0", os.path.relpath(full, src)))
+    # Its names read as a note about the 3D model in the other pane.
+    with zipfile.ZipFile(os.path.join(TARGET, "Archives/Look right.zip"), "w", zipfile.ZIP_DEFLATED) as z:
+        for name, text in [
+            ("Look right/1 - That is not a picture.txt", "It's a 3D model.\n"),
+            ("Look right/2 - It is a 3D model.txt", "Gubu shows STL, OBJ, USDZ and more.\n"),
+            ("Look right/3 - Drag it to turn it.txt", "Grab it with the mouse.\n"),
+            ("Look right/4 - Option-scroll to zoom.txt", "Or pinch.\n"),
+            ("Look right/5 - No 3D app needed.txt", "It's all in the preview.\n"),
+        ]:
+            z.writestr(name, text)
     with tarfile.open(os.path.join(TARGET, "Archives/photos-backup.tar.gz"), "w:gz") as t:
         t.add(os.path.join(TARGET, "Photos"), arcname="Photos")
 
@@ -429,10 +621,17 @@ def main():
     make_project()
     make_photos()
     make_stl(os.path.join(TARGET, "3D/Ring.stl"))
+    make_vase(os.path.join(TARGET, "3D/Vase.stl"))
+    make_knot(os.path.join(TARGET, "3D/Knot.stl"))
+    make_gear(os.path.join(TARGET, "3D/Gear.stl"))
+    for name in ("Ring", "Gear", "Knot"):
+        stand_up(os.path.join(TARGET, f"3D/{name}.stl"))
+    make_scripts()
     make_data()
     make_compare()
     make_documents()
     make_archives()
+    make_explainers()
     print(TARGET)
 
 

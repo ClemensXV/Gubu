@@ -13,8 +13,8 @@ The name comes from *ngubu*, the hippo in Lingala, spoken in Kinshasa. Gubu
 was called Hippo before.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
-  <img src="docs/screenshots/overview-light.png" alt="Gubu with two panes: a project folder with Git status and a terminal under it on the left, photos as thumbnails with a large preview on the right">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png">
+  <img src="docs/screenshots/home-light.png" alt="Gubu with two panes: a Python script with syntax colors in a large preview on the left, a Git project with status letters and a terminal running git status on the right">
 </picture>
 
 ## Why Gubu
@@ -41,26 +41,35 @@ was called Hippo before.
 
 ## A closer look
 
-**A preview under every pane.** A CSV file as a table on the left, a 3D
-model you can turn with the mouse on the right.
+**Tables and workspaces.** A CSV file as a table on the left. On the right,
+a Swift file explains workspaces: save the tabs of both sides under a name
+and bring them back with one click. Each side's preview has its own height.
 
-<img src="docs/screenshots/preview-light.png" alt="A CSV file shown as a table and an STL model in 3D in the two preview areas">
+<img src="docs/screenshots/workspaces-light.png" alt="A CSV file shown as a table on the left, a Swift file with syntax colors on the right, terminal tabs under both previews">
 
-**Compare Files.** Two files side by side, the changed lines and characters
-highlighted, scrolling in sync.
+**Compare files and folders.** Two files side by side, the changed lines and
+characters highlighted, scrolling in sync. Folders compare too, and sync
+left to right, right to left, both ways or as a mirror.
 
-<img src="docs/screenshots/compare-light.png" alt="Two YAML files compared side by side with changes highlighted in red and green">
+<img src="docs/screenshots/compare-dark.png" alt="Two YAML files compared side by side with changes highlighted in red and green">
 
-**Code, Git and archives.** Syntax colors in about 190 languages, Git status
-letters on the files and the branch in the status bar, and an archive's
-contents as a tree, without unpacking it.
+**Archives and 3D.** A ZIP's contents as a tree, without unpacking it. 3D
+models get real thumbnails, and the preview shows them in 3D: drag to turn,
+⌥-scroll to zoom.
 
-<img src="docs/screenshots/code-dark.png" alt="A Swift file with syntax colors and Git status letters on the left, the contents of a ZIP archive as a tree on the right">
+<img src="docs/screenshots/models-light.png" alt="The contents of a ZIP archive as a tree on the left, STL models as thumbnails and a knot in 3D on the right">
 
 **Where the space went.** Folder sizes in the Size column, and a treemap of
-any folder: click a rectangle to show that file in the other pane.
+any folder: click a rectangle to show that file in the other pane. Markdown
+shows rendered.
 
-<img src="docs/screenshots/treemap-dark.png" alt="A treemap of a data folder with rectangles sized by the space each file takes">
+<img src="docs/screenshots/space-dark.png" alt="A treemap of a data folder on the left, a rendered Markdown file explaining it on the right">
+
+**Advanced Search.** By name, extension and text inside files, in
+subfolders and hidden files, with a preview of each hit and the results
+open as a tab.
+
+<img src="docs/screenshots/search-light.png" alt="The Advanced Search window with Swift files containing the word Station and a preview of one of them, in front of the main window">
 
 ## Install
 
