@@ -400,6 +400,7 @@ public final class BrowserTabsViewController: NSViewController {
         }
         pane.onOperation = { [weak self] record in self?.onOperation?(record) }
         pane.onOpenSearchResultFolder = { [weak self] url in self?.newTab(at: url) }
+        pane.onOpenInNewTab = { [weak self] url in self?.newTab(at: url) }
         pane.setPreviewButtonState(isPreviewVisible)
         pane.onTogglePreview = { [weak self] in self?.togglePreview() }
         pane.onSelectionChanged = { [weak self, weak pane] in

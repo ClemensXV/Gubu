@@ -438,4 +438,89 @@ func runInterfaceTests(_ driver: AppDriver) {
     activate(0)
     let reclosedBar = searchBar(["click": "magnifier"])
     check(reclosedBar.contains("visible=no") && reclosedBar.contains("link=hidden"), "a second click on the magnifier closes the filter, as ⌘F does (\(reclosedBar))")
+
+    // MARK: Opening with keys held
+
+    // ⌘ opens in a new tab, ⌥ in the other pane, ⌥⌘ in a new tab there.
+    let insideFolder = left.appendingPathComponent("KeysOne", isDirectory: true)
+    let archiveFolder = left.appendingPathComponent("KeysTwo", isDirectory: true)
+    write(insideFolder.appendingPathComponent("one.txt"), "1")
+    write(archiveFolder.appendingPathComponent("two.txt"), "2")
+    /// The same folder, whether the path came through /private or not.
+    func same(_ path: String, _ folder: URL) -> Bool {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path
+    }
+    func shows(_ folder: URL) -> (Report) -> Bool {
+        { !$0.active.loading && same($0.active.directory, folder) }
+    }
+    func openWithKeys(_ place: String, _ keys: String, _ path: URL? = nil) {
+        let before = driver.mark
+        var arguments = ["place": place, "keys": keys]
+        if let path { arguments["path"] = path.path }
+        driver.send("openWithKeys", arguments)
+        _ = driver.waitForLine(after: before) { $0.hasPrefix("[openWithKeys]") }
+    }
+    activate(1)
+    check(driver.navigate(to: right) != nil, "the right pane shows its folder")
+    activate(0)
+    check(driver.navigate(to: left) != nil, "the left pane shows its folder")
+    select("KeysOne")
+    guard let start = expect("a folder is selected", { $0.active.selected == ["KeysOne"] }) else { return }
+    openWithKeys("doubleClick", "command")
+    _ = expect("⌘-double-click opens the folder in a new tab, the other pane stays put") {
+        $0.openTabs == start.openTabs + 1 && shows(insideFolder)($0) && same($0.other.directory, right) && $0.otherOpenTabs == start.otherOpenTabs
+    }
+    check(driver.navigate(to: left) != nil, "the new tab goes back to the folder")
+    select("KeysTwo")
+    _ = expect("another folder is selected") { $0.active.selected == ["KeysTwo"] }
+    openWithKeys("doubleClick", "option")
+    _ = expect("⌥-double-click opens the folder in the other pane, which takes the cursor, and this pane stays put") {
+        shows(archiveFolder)($0) && same($0.other.directory, left) && $0.openTabs == start.otherOpenTabs
+    }
+    activate(0)
+    select("KeysOne")
+    guard let beforeKey = expect("the folder is selected again", { $0.active.selected == ["KeysOne"] }) else { return }
+    openWithKeys("returnKey", "both")
+    _ = expect("⌥⌘↩ opens the folder in a new tab in the other pane, the cursor stays here") {
+        $0.otherOpenTabs == beforeKey.otherOpenTabs + 1 && same($0.other.directory, insideFolder)
+            && same($0.active.directory, left) && $0.openTabs == beforeKey.openTabs
+    }
+    select("KeysTwo")
+    _ = expect("the other folder is selected again") { $0.active.selected == ["KeysTwo"] }
+    openWithKeys("returnKey", "option")
+    _ = expect("⌥↩ in the standard layout opens it in the other pane") {
+        shows(archiveFolder)($0) && same($0.other.directory, left)
+    }
+    activate(0)
+    select("KeysOne")
+    _ = expect("and the first folder once more") { $0.active.selected == ["KeysOne"] }
+    openWithKeys("returnKey", "command")
+    _ = expect("⌘↩ opens it in a new tab here") { $0.openTabs == beforeKey.openTabs + 1 && shows(insideFolder)($0) }
+    activate(0)
+    check(driver.navigate(to: archiveFolder) != nil, "this tab opens another folder, with history behind it")
+    guard let beforeBack = driver.report() else { return }
+    openWithKeys("back", "option")
+    _ = expect("⌥-click on Back opens the folder before in the other pane; this pane does not move") {
+        shows(insideFolder)($0) && same($0.other.directory, archiveFolder) && $0.otherOpenTabs == beforeBack.openTabs
+    }
+    activate(0)
+    guard let beforeUp = driver.report() else { return }
+    openWithKeys("up", "command")
+    _ = expect("⌘-click on Enclosing Folder opens it in a new tab") {
+        $0.openTabs == beforeUp.openTabs + 1 && shows(left)($0)
+    }
+    openWithKeys("crumb", "option", root)
+    _ = expect("⌥-click on a folder of the path bar opens it in the other pane") {
+        shows(root)($0) && same($0.other.directory, left)
+    }
+    activate(0)
+    guard let beforeSidebar = driver.report() else { return }
+    openWithKeys("sidebar", "both", third)
+    _ = expect("⌥⌘-click on a sidebar folder opens it in a new tab on the other side") {
+        $0.otherOpenTabs == beforeSidebar.otherOpenTabs + 1 && same($0.other.directory, third) && $0.active.directory == beforeSidebar.active.directory
+    }
+    openWithKeys("sidebar", "command", third)
+    _ = expect("⌘-click on a sidebar folder opens it in a new tab here") {
+        $0.openTabs == beforeSidebar.openTabs + 1 && shows(third)($0)
+    }
 }

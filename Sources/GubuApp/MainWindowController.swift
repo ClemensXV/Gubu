@@ -299,6 +299,9 @@ public final class MainWindowController: NSWindowController {
         sidebarViewController.onSelect = { [weak self] url in
             self?.showFolder(url)
         }
+        sidebarViewController.onOpenLocation = { [weak self] url, destination in
+            self?.showFolder(url, in: destination)
+        }
     }
 
     /// The pane that carries out a drop on a sidebar folder: the active
@@ -309,8 +312,13 @@ public final class MainWindowController: NSWindowController {
     }
 
     /// Shows a local folder in the active pane, or in a new tab when that
-    /// pane lists search results, a server or an archive.
-    private func showFolder(_ url: URL) {
+    /// pane lists search results, a server or an archive. With ⌘ or ⌥
+    /// held it opens where `destination` says, as a folder in the list does.
+    private func showFolder(_ url: URL, in destination: OpenDestination = .here) {
+        guard destination == .here else {
+            activePane.openFolder(url, in: destination)
+            return
+        }
         if activePane.model.isSearchResults || activePane.model.isRemote || activePane.model.isArchive {
             activeTabs.newTab(at: url)
         } else {
@@ -1677,6 +1685,9 @@ public final class MainWindowController: NSWindowController {
         presentAdvancedSearch(root: root, recursive: recursive, focusContent: focusContent)
     }
 
+    /// How many tabs the side without the cursor has.
+    var testOtherTabCount: Int { otherTabs.panes.count }
+
     /// Whether the Advanced Search window is on screen.
     var testAdvancedSearchShown: Bool { searchWindowController?.window?.isVisible == true }
 
@@ -1946,7 +1957,14 @@ public final class MainWindowController: NSWindowController {
         guard let sender = notification.object as? BrowserPaneViewController,
               let url = notification.userInfo?["url"] as? URL else { return }
         let target = sender === leftTabs.activePane ? rightTabs : leftTabs
-        target.activePane.model.navigate(to: url)
+        // A results list, server or archive cannot show a local folder, so
+        // the folder gets a tab of its own there, as from the sidebar.
+        let pane = target.activePane
+        if pane.model.isSearchResults || pane.model.isRemote || pane.model.isArchive {
+            target.newTab(at: url)
+        } else {
+            pane.model.navigate(to: url)
+        }
         target.activePane.activate()
     }
 

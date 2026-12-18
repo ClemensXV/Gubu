@@ -148,11 +148,14 @@ struct Report {
     /// Every tab of the active side, results tabs too (`tabs` counts only
     /// the ones saved with the window).
     var openTabs: Int
+    /// Every tab of the side without the cursor.
+    var otherOpenTabs: Int
 
     init(_ object: [String: Any]) {
         active = PaneReport(object["active"] as? [String: Any] ?? [:])
         other = PaneReport(object["other"] as? [String: Any] ?? [:])
         tabs = object["tabs"] as? Int ?? -1
         openTabs = object["openTabs"] as? Int ?? -1
+        otherOpenTabs = object["otherOpenTabs"] as? Int ?? -1
     }
 }

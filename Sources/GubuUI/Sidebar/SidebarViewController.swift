@@ -14,6 +14,9 @@ public final class SidebarViewController: NSViewController {
     private let observers = ObserverBag()
     /// Called when the user picks a location.
     public var onSelect: ((URL) -> Void)?
+    /// Called when a location is clicked with ⌘ or ⌥ held, with where it
+    /// should open; the row does not stay selected.
+    public var onOpenLocation: ((URL, OpenDestination) -> Void)?
     /// Called when the user picks a server in the Network section.
     public var onSelectServer: ((NetworkServer) -> Void)?
     /// Called when the user picks a tag in the Tags section.
@@ -237,8 +240,33 @@ public final class SidebarViewController: NSViewController {
     /// A click on a section title opens or closes the section.
     @objc private func sidebarClicked(_ sender: Any?) {
         let row = outlineView.clickedRow
-        guard row >= 0, let node = outlineView.item(atRow: row) as? FavoriteNode, node.isSection else { return }
-        toggle(node)
+        guard row >= 0, let node = outlineView.item(atRow: row) as? FavoriteNode else { return }
+        if node.isSection {
+            toggle(node)
+            return
+        }
+        // A location clicked with ⌘ or ⌥ opens elsewhere; the selection
+        // change of the same click left it alone.
+        let destination = mouseClickDestination
+        guard destination != .here, let url = locationURL(of: node) else { return }
+        outlineView.deselectAll(nil)
+        onOpenLocation?(url, destination)
+    }
+
+    /// Where the click being handled asks to open; `.here` for any event
+    /// that is not a click, so the arrow keys with ⌥ held still select.
+    private var mouseClickDestination: OpenDestination {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseDown || event.type == .leftMouseUp else { return .here }
+        return .forKeys(event.modifierFlags)
+    }
+
+    /// The folder of a row that opens in a pane: favorites, locations,
+    /// cloud drives and volumes, not servers, tags, workspaces or Recents.
+    private func locationURL(of node: FavoriteNode) -> URL? {
+        let id = node.favorite.id
+        guard bookmarkRows[id] == nil, networkServers[id] == nil, tagRows[id] == nil,
+              workspaceRows[id] == nil, !isRecents(node) else { return nil }
+        return node.url
     }
 
     private func toggle(_ section: FavoriteNode) {
@@ -251,6 +279,12 @@ public final class SidebarViewController: NSViewController {
     }
 
     #if DEBUG
+    /// Opens a location row's folder as a click with keys held does; with
+    /// no keys, as a plain click selects it.
+    public func testClickLocation(_ url: URL, in destination: OpenDestination) {
+        if destination == .here { onSelect?(url) } else { onOpenLocation?(url, destination) }
+    }
+
     /// Opens or closes a section as a click on its title does, then builds
     /// the sidebar anew, as a mounted disk would.
     public func testToggleSection(_ key: String) {
@@ -997,7 +1031,7 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         cell.textField?.textColor = isHeader ? .secondaryLabelColor : .labelColor
         cell.toolTip = isHeader
             ? NSLocalizedString("Click to show or hide the items of this section. Right-click to choose the sections shown.", comment: "Sidebar section title tooltip")
-            : node.url.map { ($0.path as NSString).abbreviatingWithTildeInPath }
+            : node.url.map { ($0.path as NSString).abbreviatingWithTildeInPath + "\n" + OpenDestination.clickHint }
         cell.imageView?.contentTintColor = nil
         if let bookmark = bookmarkRows[node.favorite.id] {
             // Green while connected, as a light on the server.
@@ -1055,6 +1089,7 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
             return
         }
         guard let url = node.url else { return }
+        if mouseClickDestination != .here { return }
         onSelect?(url)
     }
 }

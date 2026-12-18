@@ -267,7 +267,8 @@ final class TestingBridge: NSObject {
                 "active": pane(controller.activePane),
                 "other": pane(controller.otherPane),
                 "tabs": controller.activeTabs.tabStates().count,
-                "openTabs": controller.activeTabs.panes.count
+                "openTabs": controller.activeTabs.panes.count,
+                "otherOpenTabs": controller.testOtherTabCount
             ]
             if let data = try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]) {
                 ScriptedDialogAnswers.log("[report] " + String(decoding: data, as: UTF8.self))
@@ -335,6 +336,29 @@ final class TestingBridge: NSObject {
             let width = payload.value("width").flatMap(Double.init).map { CGFloat($0) }
             let advanced = controller.testAdvancedSearchShown ? "yes" : "no"
             ScriptedDialogAnswers.log("[searchBar] \(pane.testSearchBarState(paneWidth: width)) advanced=\(advanced)")
+
+        case "openWithKeys":
+            // Opens with keys held (`keys`: command, option or both), the
+            // way `place` does it: `doubleClick` on the selected row,
+            // `returnKey` for the focused item, `back`, `forward`, `up`,
+            // `crumb` or `sidebar` with `path`.
+            let destination = OpenDestination.from(
+                command: ["command", "both"].contains(payload.value("keys") ?? ""),
+                option: ["option", "both"].contains(payload.value("keys") ?? "")
+            )
+            let pane = controller.activePane
+            let path = payload.value("path").map { URL(fileURLWithPath: $0, isDirectory: true) }
+            switch payload.value("place") {
+            case "doubleClick": pane.testDoubleClickSelectedRow(in: destination)
+            case "returnKey": pane.testPressReturn(in: destination)
+            case "back": pane.goBack(in: destination)
+            case "forward": pane.goForward(in: destination)
+            case "up": pane.goUp(in: destination)
+            case "crumb": if let path { pane.openPathFolder(path, in: destination) }
+            case "sidebar": if let path { controller.testSidebar.testClickLocation(path, in: destination) }
+            default: break
+            }
+            ScriptedDialogAnswers.log("[openWithKeys] \(destination.rawValue)")
 
         case "quit":
             NSApp.terminate(nil)

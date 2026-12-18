@@ -2257,6 +2257,23 @@ do {
     check(RecentFiles.query.contains("kMDItemLastUsedDate") && RecentFiles.query.contains("public.content"), "Recents asks Spotlight as Finder does")
 }
 
+// MARK: - Opening with keys held
+
+do {
+    check(OpenDestination.from(command: false, option: false) == .here, "a plain open stays where it was clicked")
+    check(OpenDestination.from(command: true, option: false) == .newTab, "⌘ opens in a new tab, as in Finder")
+    check(OpenDestination.from(command: false, option: true) == .otherPane, "⌥ opens in the other pane")
+    check(OpenDestination.from(command: true, option: true) == .newTabInOtherPane, "⌥⌘ opens in a new tab in the other pane, as ⌥⌘T")
+    check(OpenDestination.allCases.allSatisfy { $0.resolved(hasOtherPane: true) == $0 }, "with two panes every destination stays as it is")
+    check(OpenDestination.otherPane.resolved(hasOtherPane: false) == .here
+          && OpenDestination.newTabInOtherPane.resolved(hasOtherPane: false) == .newTab
+          && OpenDestination.newTab.resolved(hasOtherPane: false) == .newTab,
+          "in Single Pane mode ⌥ opens here and ⌥⌘ in a new tab here")
+    check(OpenDestination.newTabInOtherPane.isOtherPane && OpenDestination.newTabInOtherPane.isNewTab
+          && !OpenDestination.here.isOtherPane && !OpenDestination.otherPane.isNewTab,
+          "a destination knows its side and whether it takes a new tab")
+}
+
 // MARK: - Terminal
 
 do {

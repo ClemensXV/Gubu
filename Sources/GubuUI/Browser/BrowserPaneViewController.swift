@@ -32,6 +32,8 @@ public final class BrowserPaneViewController: NSViewController {
     /// Called when a folder in a search-results tab is opened; the container
     /// turns it into a new browser tab.
     public var onOpenSearchResultFolder: ((URL) -> Void)?
+    /// Called to open a folder in a new tab on this side (⌘-click).
+    public var onOpenInNewTab: ((URL) -> Void)?
     /// Called with a reversible record after a mutating operation succeeds.
     public var onOperation: ((FileOperationRecord) -> Void)?
 
@@ -349,6 +351,7 @@ public final class BrowserPaneViewController: NSViewController {
             return self.acceptDrop(info, into: folder)
         }
         pathControl.toolTip = NSLocalizedString("Click a folder to open it, or click the current folder to type a path", comment: "Tooltip of the path bar")
+            + "\n" + OpenDestination.clickHint
 
         pathEditField.isHidden = true
         pathEditField.delegate = self
@@ -381,15 +384,15 @@ public final class BrowserPaneViewController: NSViewController {
             button.heightAnchor.constraint(equalToConstant: 22).isActive = true
         }
         style(backButton, symbol: "chevron.backward", label: NSLocalizedString("Back", comment: "Toolbar item label"),
-              tip: NSLocalizedString("Go back. Hold or right-click for the folders before.", comment: "Toolbar item tooltip"))
+              tip: NSLocalizedString("Go back. Hold or right-click for the folders before.", comment: "Toolbar item tooltip") + "\n" + OpenDestination.clickHint)
         backButton.action = #selector(goBackAction)
         backButton.historyMenu = { [weak self] in self?.historyMenu(forward: false) }
         style(forwardButton, symbol: "chevron.forward", label: NSLocalizedString("Forward", comment: "Toolbar item label"),
-              tip: NSLocalizedString("Go forward. Hold or right-click for the folders ahead.", comment: "Toolbar item tooltip"))
+              tip: NSLocalizedString("Go forward. Hold or right-click for the folders ahead.", comment: "Toolbar item tooltip") + "\n" + OpenDestination.clickHint)
         forwardButton.action = #selector(goForwardAction)
         forwardButton.historyMenu = { [weak self] in self?.historyMenu(forward: true) }
         style(upButton, symbol: "arrow.up", label: NSLocalizedString("Enclosing Folder", comment: "Toolbar item label"),
-              tip: NSLocalizedString("Go to the enclosing folder", comment: "Toolbar item tooltip"))
+              tip: NSLocalizedString("Go to the enclosing folder", comment: "Toolbar item tooltip") + "\n" + OpenDestination.clickHint)
         upButton.action = #selector(goUpAction)
         navStack.orientation = .horizontal
         navStack.spacing = 0
@@ -430,22 +433,40 @@ public final class BrowserPaneViewController: NSViewController {
         viewModeControl.selectedSegment = model.settings.mode == .icon ? 1 : 0
     }
 
-    @objc private func goBackAction() {
+    @objc private func goBackAction() { goBack(in: .forCurrentEvent) }
+    @objc private func goForwardAction() { goForward(in: .forCurrentEvent) }
+    @objc private func goUpAction() { goUp(in: .forCurrentEvent) }
+
+    /// Back; with ⌘ or ⌥ held the folder before opens elsewhere and this
+    /// pane stays where it is.
+    public func goBack(in destination: OpenDestination) {
         activate()
         guard !model.isSearchResults else { return }
+        if openElsewhere(model.backStack.last, in: destination) { return }
         model.goBack()
     }
 
-    @objc private func goForwardAction() {
+    public func goForward(in destination: OpenDestination) {
         activate()
         guard !model.isSearchResults else { return }
+        if openElsewhere(model.forwardStack.last, in: destination) { return }
         model.goForward()
     }
 
-    @objc private func goUpAction() {
+    public func goUp(in destination: OpenDestination) {
         activate()
         guard !model.isSearchResults else { return }
+        if model.canGoUp, openElsewhere(model.directory.deletingLastPathComponent(), in: destination) { return }
         model.goUp()
+    }
+
+    /// Opens a folder of this pane's history or path in a new tab or the
+    /// other pane. False when the pane itself should go there: no keys
+    /// held, or a server or archive, whose folders only this pane can show.
+    private func openElsewhere(_ url: URL?, in destination: OpenDestination) -> Bool {
+        guard destination != .here, let url, !model.isRemote, !model.isArchive, url.isFileURL else { return false }
+        openFolder(url, in: destination)
+        return true
     }
 
     @objc private func viewModeChanged(_ sender: NSSegmentedControl) {
@@ -476,6 +497,9 @@ public final class BrowserPaneViewController: NSViewController {
 
     @objc private func jumpInHistory(_ sender: NSMenuItem) {
         activate()
+        let stack = sender.tag > 0 ? model.forwardStack : model.backStack
+        let index = stack.count - abs(sender.tag)
+        if stack.indices.contains(index), openElsewhere(stack[index], in: .forCurrentEvent) { return }
         if sender.tag > 0 {
             model.goForward(steps: sender.tag)
         } else if sender.tag < 0 {
@@ -589,6 +613,27 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     #if DEBUG
+    /// Test runs: a double-click with keys held on the selected row, as
+    /// the list's double-click handles it.
+    public func testDoubleClickSelectedRow(in destination: OpenDestination) {
+        openDoubleClicked(row: tableView.selectedRow, in: destination)
+    }
+
+    /// Test runs: Return with the destination's keys, pressed in the list
+    /// (the menu bar has its turn first, as for a real key).
+    public func testPressReturn(in destination: OpenDestination) {
+        var flags: NSEvent.ModifierFlags = []
+        if destination.isNewTab { flags.insert(.command) }
+        if destination.isOtherPane { flags.insert(.option) }
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: view.window?.windowNumber ?? 0,
+            context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36
+        ) else { return }
+        if NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return }
+        if model.settings.mode == .icon { collectionView.keyDown(with: event) } else { tableView.keyDown(with: event) }
+    }
+
     /// Test runs: clicks the magnifier in the path row.
     public func testClickMagnifier() { searchOptionsButton.performClick(nil) }
     /// Test runs: clicks "Advanced Search…" beside the search bar.
@@ -650,6 +695,7 @@ public final class BrowserPaneViewController: NSViewController {
         collectionView.onQuickLook = { [weak self] in self?.performQuickLook() }
         collectionView.onContextMenu = { [weak self] in self?.updateContextMenuItems() }
         collectionView.onOpen = { [weak self] in self?.openSelection() }
+        collectionView.onOpenElsewhere = { [weak self] destination in self?.openFocused(in: destination) }
         collectionView.onZoomScroll = { [weak self] event in self?.zoomIcons(scroll: event) }
         collectionView.onMagnify = { [weak self] event in self?.zoomIcons(magnify: event) }
         observers.add(NotificationCenter.default.addObserver(forName: .gubuIconSizeDidChange, object: nil, queue: .main) { [weak self] _ in
@@ -688,6 +734,7 @@ public final class BrowserPaneViewController: NSViewController {
         tableView.onQuickLook = { [weak self] in self?.performQuickLook() }
         tableView.onContextMenu = { [weak self] in self?.updateContextMenuItems() }
         tableView.onOpen = { [weak self] in self?.openSelection() }
+        tableView.onOpenElsewhere = { [weak self] destination in self?.openFocused(in: destination) }
         tableView.target = self
         tableView.doubleAction = #selector(tableDoubleClicked(_:))
         tableView.menu = makeContextMenu()
@@ -1936,6 +1983,13 @@ public final class BrowserPaneViewController: NSViewController {
     @objc private func pathControlClicked(_ sender: NSPathControl) {
         activate()
         guard let url = sender.clickedPathItem?.url else { return }
+        openPathFolder(url, in: .forCurrentEvent)
+    }
+
+    /// A folder of the path bar: this pane goes there, or with ⌘ or ⌥ held
+    /// it opens elsewhere.
+    public func openPathFolder(_ url: URL, in destination: OpenDestination) {
+        if openElsewhere(url, in: destination) { return }
         model.navigate(to: url)
     }
 
@@ -1982,10 +2036,35 @@ public final class BrowserPaneViewController: NSViewController {
 
     @objc private func tableDoubleClicked(_ sender: Any?) {
         activate()
-        openSelection()
+        openDoubleClicked(row: tableView.clickedRow, in: .forCurrentEvent)
+    }
+
+    /// A double-click in the list. With ⌘ or ⌥ held it opens the row that
+    /// was double-clicked: ⌘ toggled that row's selection with each of the
+    /// two clicks, so the selection alone could name another item. The
+    /// row is then the only one selected, so what opened is plain to see.
+    func openDoubleClicked(row: Int, in destination: OpenDestination) {
+        let rows = self.rows
+        guard destination != .here, row >= 0, row < rows.count, case .item(let item) = rows[row] else {
+            openSelection()
+            return
+        }
+        tableView.selectRowIndexes([row], byExtendingSelection: false)
+        open(item, in: destination)
     }
 
     private func collectionDoubleClicked(at point: NSPoint) {
+        let destination = OpenDestination.forCurrentEvent
+        if destination != .here, let indexPath = collectionView.indexPathForItem(at: point),
+           indexPath.section < iconSections.count, indexPath.item < iconSections[indexPath.section].items.count {
+            // As in the list: the tile double-clicked opens, alone selected.
+            let item = iconSections[indexPath.section].items[indexPath.item]
+            collectionView.selectionIndexPaths = [indexPath]
+            selectedURLCache = [item.url]
+            activate()
+            open(item, in: destination)
+            return
+        }
         if let indexPath = collectionView.indexPathForItem(at: point),
            !collectionView.selectionIndexPaths.contains(indexPath) {
             collectionView.selectionIndexPaths = [indexPath]
@@ -1997,6 +2076,49 @@ public final class BrowserPaneViewController: NSViewController {
 
     @objc public func openSelection() {
         guard let item = focusedItem else { return }
+        openItem(item)
+    }
+
+    /// The focused item opened with keys held, as ⌘↩, ⌥↩ and ⌥⌘↩ do.
+    func openFocused(in destination: OpenDestination) {
+        guard let item = focusedItem else { return }
+        open(item, in: destination)
+    }
+
+    /// Opens an item with keys held: a folder goes where `destination`
+    /// says. Files, archives and whatever a server or archive lists open
+    /// as a plain open does.
+    func open(_ item: FileItem, in destination: OpenDestination) {
+        guard destination != .here, item.isBrowsableDirectory, !model.isRemote, !model.isArchive else {
+            openItem(item)
+            return
+        }
+        openFolder(item.url, in: destination)
+    }
+
+    /// Opens a local folder where `destination` says: here, a new tab on
+    /// this side, the other pane, or a new tab there. In Single Pane mode
+    /// the other side's choices open on this side.
+    public func openFolder(_ url: URL, in destination: OpenDestination) {
+        let hasOtherPane = (view.window?.windowController as? OtherPaneAvailability)?.hasOtherPane ?? true
+        switch destination.resolved(hasOtherPane: hasOtherPane) {
+        case .here:
+            if model.isSearchResults {
+                onOpenSearchResultFolder?(url)
+            } else {
+                model.navigate(to: url)
+            }
+        case .newTab:
+            onOpenInNewTab?(url)
+        case .otherPane:
+            NotificationCenter.default.post(name: .gubuOpenInOtherPane, object: self, userInfo: ["url": url])
+        case .newTabInOtherPane:
+            NotificationCenter.default.post(name: .gubuOpenInNewTabInOtherPane, object: self, userInfo: ["urls": [url]])
+        }
+    }
+
+    /// A plain open: a folder here, a file in its app, an archive in a tab.
+    private func openItem(_ item: FileItem) {
         if model.isRemote {
             if item.isBrowsableDirectory {
                 model.navigate(to: item.url)
@@ -3176,7 +3298,9 @@ private final class PathBarControl: NSPathControl, NSMenuDelegate {
         let point = convert(event.locationInWindow, from: nil)
         if let cell = cell as? NSPathCell {
             let component = cell.pathComponentCell(at: point, withFrame: bounds, in: self)
-            if component == nil || component === cell.pathComponentCells.last {
+            // With ⌘ or ⌥ held the current folder opens elsewhere instead.
+            let opensElsewhere = OpenDestination.forKeys(event.modifierFlags) != .here
+            if component == nil || (component === cell.pathComponentCells.last && !opensElsewhere) {
                 onEditRequest?()
                 return
             }
@@ -3441,12 +3565,15 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
     }
 
     var onOpen: (() -> Void)?
+    /// ⌘↩, ⌥↩ or ⌥⌘↩: open the focused folder elsewhere.
+    var onOpenElsewhere: ((OpenDestination) -> Void)?
 
     override func keyDown(with event: NSEvent) {
         renameClick.cancel()
         // A key the user gave a menu command (⌥J, ⌃R, F5 …) must reach the
         // menu before type-select turns it into a letter.
         if MenuKeyRouting.performMenuKey(event) { return }
+        if MenuKeyRouting.performOpenElsewhereKey(event, onOpenElsewhere) { return }
         // ⌘↓ opens the selection, as in Finder.
         if event.keyCode == 125, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function]) == .command,
            let onOpen {
@@ -3497,6 +3624,20 @@ public enum MenuKeyRouting {
         case "*": return NSApp.sendAction(Selector(("invertSelection:")), to: nil, from: sender)
         default: return false
         }
+    }
+
+    /// Return with ⌘, ⌥ or both opens the focused folder in a new tab, the
+    /// other pane or a new tab there, as the same keys do with a
+    /// double-click. Called after the menu had its turn, so a layout that
+    /// gives one of these keys to a command (⌥↩ is Get Info in the
+    /// Commander and Windows layouts) keeps it.
+    static func performOpenElsewhereKey(_ event: NSEvent, _ open: ((OpenDestination) -> Void)?) -> Bool {
+        guard event.keyCode == 36 || event.keyCode == 76, let open else { return false }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let destination = OpenDestination.forKeys(flags)
+        guard destination != .here, flags.isSubset(of: [.command, .option]) else { return false }
+        open(destination)
+        return true
     }
 
     /// Offers a key without ⌘ to the menu bar. The menu item with exactly
@@ -3662,9 +3803,13 @@ private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
         return super.menu(for: event)
     }
 
+    /// ⌘↩, ⌥↩ or ⌥⌘↩: open the focused folder elsewhere.
+    var onOpenElsewhere: ((OpenDestination) -> Void)?
+
     override func keyDown(with event: NSEvent) {
         renameClick.cancel()
         if MenuKeyRouting.performMenuKey(event) { return }
+        if MenuKeyRouting.performOpenElsewhereKey(event, onOpenElsewhere) { return }
         if event.keyCode == 125, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function]) == .command,
            let onOpen {
             onOpen()
