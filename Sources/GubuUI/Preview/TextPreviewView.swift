@@ -142,12 +142,31 @@ public final class TextPreviewView: NSView {
     /// The theme's preview background, or nil for the system colors.
     public func applyBackground(_ color: NSColor?) {
         let background = color ?? .textBackgroundColor
+        themeBackground = color
         wantsLayer = true
         layer?.backgroundColor = color?.cgColor
         plainText.backgroundColor = background
         richText.backgroundColor = background
-        modelView.backgroundColor = background
         pdfView.backgroundColor = background
+        updateModelBackground()
+    }
+
+    /// The theme's preview background, kept for the 3D view.
+    private var themeBackground: NSColor?
+
+    /// A light gray model disappears on a light background, so in a light
+    /// appearance the 3D view gets a mid gray, as slicers use; in a dark
+    /// one it keeps the preview's own background.
+    private func updateModelBackground() {
+        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        modelView.backgroundColor = isDark
+            ? (themeBackground ?? .textBackgroundColor)
+            : NSColor(calibratedWhite: 0.42, alpha: 1)
+    }
+
+    override public func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateModelBackground()
     }
 
     public init(compact: Bool = false) {
@@ -398,11 +417,11 @@ public final class TextPreviewView: NSView {
         ]
         modelView.allowsCameraControl = true
         modelView.autoenablesDefaultLighting = true
-        modelView.backgroundColor = .textBackgroundColor
         modelView.antialiasingMode = .multisampling4X
         modelView.isHidden = true
         modelView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(modelView)
+        updateModelBackground()
 
         treemap.isHidden = true
         treemap.translatesAutoresizingMaskIntoConstraints = false
