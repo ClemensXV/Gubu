@@ -280,10 +280,15 @@ final class TestingBridge: NSObject {
 
         case "middleDrag":
             // Drags with the middle mouse button in the active pane, `by`
-            // points up the screen; answers with how far it scrolled.
+            // points up the screen; answers with that distance if the view
+            // scrolled as far as the pointer went.
             let distance = payload.value("by").flatMap(Double.init) ?? 0
-            controller.activePane.testMiddleDrag(by: CGFloat(distance)) { moved in
-                ScriptedDialogAnswers.log(String(format: "[middleDrag] %.0f", moved))
+            controller.activePane.testMiddleDrag(by: CGFloat(distance)) { moved, dragged in
+                if dragged != 0, abs(moved - dragged) < 1 {
+                    ScriptedDialogAnswers.log(String(format: "[middleDrag] %.0f", distance))
+                } else {
+                    ScriptedDialogAnswers.log(String(format: "[middleDrag] scrolled %.1f, dragged %.1f", moved, dragged))
+                }
             }
 
         case "iconSize":

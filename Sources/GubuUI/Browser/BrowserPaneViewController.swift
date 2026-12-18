@@ -1482,9 +1482,14 @@ public final class BrowserPaneViewController: NSViewController {
     /// Test runs: drags with the middle mouse button over the shown list or
     /// icons, `distance` points up the screen, through the event queue as a
     /// real drag goes. `done` gets how far the content scrolled.
-    public func testMiddleDrag(by distance: CGFloat, done: @escaping (CGFloat) -> Void) {
+    public func testMiddleDrag(by distance: CGFloat, done: @escaping (_ moved: CGFloat, _ dragged: CGFloat) -> Void) {
         let scroll = model.settings.mode == .icon ? iconScrollView : scrollView
-        guard let window = view.window else { return done(0) }
+        guard let window = view.window else { return done(0, distance) }
+        // The events pass through screen coordinates; on a display with a
+        // scale of its own they come back a little off, so the distance
+        // the app is really handed is measured here.
+        var first: CGFloat?
+        var last: CGFloat = 0
         let start = scroll.convert(NSPoint(x: scroll.bounds.midX, y: scroll.bounds.midY), to: nil)
         let before = scroll.contentView.bounds.origin.y
         let steps: [(NSEvent.EventType, CGFloat)] = [(.otherMouseDown, 0), (.otherMouseDragged, distance / 2), (.otherMouseDragged, distance), (.otherMouseUp, distance)]
@@ -1495,10 +1500,15 @@ public final class BrowserPaneViewController: NSViewController {
                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1
             ), let middle = event.cgEvent else { continue }
             middle.setIntegerValueField(.mouseEventButtonNumber, value: 2)
-            if let posted = NSEvent(cgEvent: middle) { NSApp.postEvent(posted, atStart: false) }
+            if let posted = NSEvent(cgEvent: middle) {
+                if first == nil { first = posted.locationInWindow.y }
+                last = posted.locationInWindow.y
+                NSApp.postEvent(posted, atStart: false)
+            }
         }
+        let dragged = last - (first ?? last)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            done(scroll.contentView.bounds.origin.y - before)
+            done(scroll.contentView.bounds.origin.y - before, dragged)
         }
     }
 
