@@ -197,7 +197,7 @@ into the pane's current folder. A folder can't be dropped into itself.
   terminals keep running while it is closed. Close a terminal with its X,
   drag it to the other side's bottom area, or drop files and folders on it
   to type in their paths.
-- Safety Net (**experimental**, only on the test branch `feature/ai`): switch it on for a folder tab (right-click the tab, or View ›
+- Safety Net (**experimental, a first idea**, only on the test branch `feature/ai`): switch it on for a folder tab (right-click the tab, or View ›
   Safety Net for This Tab) and every command typed into a Gubu terminal
   can be taken back with ⌘Z, also while Claude Code or a script runs in
   it. Before each Return, Gubu keeps the folder (subfolders included) as an
@@ -324,7 +324,7 @@ into the pane's current folder. A folder can't be dropped into itself.
 
 ## Share with AI (MCP)
 
-**Experimental**, only on the test branch `feature/ai`; not in a release.
+**Experimental, a first idea**, only on the test branch `feature/ai`; not in a release.
 
 Gubu is an MCP server, so an AI tool such as Claude Code (for example in one
 of Gubu's own terminal tabs) can see what the window shows and steer it.

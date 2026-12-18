@@ -140,11 +140,11 @@ Decided on 2026-12-18; not started.
       tested): per folder tab, each Return in a Gubu terminal first keeps
       the folder as an APFS clone, so ⌘Z takes back what a command, a
       script or Claude Code did there. Empty steps are dropped; snapshots
-      live as long as their terminal. Experimental. Risk to solve before
+      live as long as their terminal. Experimental, a first idea. Risk to solve before
       it can ship: Undo resets the whole folder, so changes made there
       meanwhile from other sources (Gubu, another terminal, Finder, other
       apps) are lost too.
-- [ ] 🚧 Gubu as an MCP server for Claude Code (experimental, on branch
+- [ ] 🚧 Gubu as an MCP server for Claude Code (experimental, a first idea, on branch
       `feature/ai`, not merged): a “Share with AI” switch per
       window; while it is on, an AI tool sees the visible tab of each pane
       (folder, selection, preview) and can open folders, select items, show
