@@ -2662,6 +2662,7 @@ do {
     check(SizeTree.scan(root, cancel: cancelled) == nil, "a cancelled treemap scan returns nothing")
     try? fm.removeItem(at: root)
 }
+runTreemapStyleTests()
 
 // MARK: - Case-sensitive filter
 

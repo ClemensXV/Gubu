@@ -47,7 +47,14 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   Invert Selection (*) selects everything else.
 - **Treemap.** Select a folder and click the large Show Treemap area in the preview (or
   right-click › Show Treemap): every file and folder becomes a rectangle sized
-  by the space it takes. Hover for name, size and share; click an item to
+  by the space it takes. Files are coloured by kind (images, video, audio,
+  code and text, documents, archives, 3D models, other), with a legend below
+  the map listing the kinds it shows, largest first. Each file is shaded like
+  a small cushion, folders are framed and set apart by a little space, with
+  their name and size on top, so the nesting reads at a glance. Large enough
+  rectangles show name and size, shortened with the extension kept; small
+  ones stay unlabelled. The colours follow light and dark mode and keep
+  their labels readable. Hover for name, size and share; click an item to
   open its folder in the other pane with it selected. Each map has a tab of
   its own there, reused by its later clicks; once you navigate in that tab
   yourself it is yours, and the next click opens a new one. ⌘-click always
