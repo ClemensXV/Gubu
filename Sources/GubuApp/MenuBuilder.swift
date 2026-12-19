@@ -185,8 +185,11 @@ public enum MenuBuilder {
 
         let sortItem = NSMenuItem(title: NSLocalizedString("Sort By", comment: "View menu item"), action: nil, keyEquivalent: "")
         let sortMenu = NSMenu(title: NSLocalizedString("Sort By", comment: "View submenu title"))
+        // Finder's keys: ⌃⌥⌘1 name, 2 kind, 5 date modified, 6 size.
+        let sortKeys: [SortKey: String] = [.name: "1", .kind: "2", .modified: "5", .size: "6"]
         for key in SortKey.allCases {
-            sortMenu.addItem(makeItem(key.title, #selector(MainWindowController.sortBy(_:)), "", [], target, represented: key.rawValue))
+            let keyEquivalent = sortKeys[key] ?? ""
+            sortMenu.addItem(makeItem(key.title, #selector(MainWindowController.sortBy(_:)), keyEquivalent, keyEquivalent.isEmpty ? [] : [.control, .option, .command], target, represented: key.rawValue))
         }
         sortItem.submenu = sortMenu
         menu.addItem(sortItem)
@@ -254,6 +257,8 @@ public enum MenuBuilder {
         menu.addItem(makeItem(NSLocalizedString("Forward", comment: "Go menu item"), #selector(MainWindowController.goForward(_:)), "]", [.command], target))
         menu.addItem(makeItem(NSLocalizedString("Enclosing Folder", comment: "Go menu item"), #selector(MainWindowController.goUp(_:)), String(UnicodeScalar(NSUpArrowFunctionKey)!), [.command], target))
         menu.addItem(makeItem(NSLocalizedString("Home", comment: "Go menu item"), #selector(MainWindowController.goHome(_:)), "h", [.command, .shift], target))
+        menu.addItem(makeItem(NSLocalizedString("Top of Disk", comment: "Go menu item: the top folder of the disk, share or server shown"), #selector(MainWindowController.goToVolumeRoot(_:)), "\\", [.control], target))
+        menu.addItem(makeItem(NSLocalizedString("Folder History…", comment: "Go menu item: the folders before this one, as a menu"), #selector(MainWindowController.showFolderHistory(_:)), String(UnicodeScalar(NSDownArrowFunctionKey)!), [.option], target))
         menu.addItem(.separator())
         for (title, key, keyEquivalent, modifiers) in [
             (NSLocalizedString("Desktop", comment: "Go menu item"), "desktop", "d", NSEvent.ModifierFlags([.command, .shift])),
@@ -275,8 +280,15 @@ public enum MenuBuilder {
         menu.addItem(makeItem(NSLocalizedString("Go to Folder…", comment: "Go menu item"), #selector(MainWindowController.goToFolder(_:)), "g", [.command, .shift], target))
         // Total Commander's directory hotlist: ⌃D, then a favorite's letter.
         menu.addItem(makeItem(NSLocalizedString("Favorites…", comment: "Go menu item: a menu of the sidebar favorites, each with a letter"), #selector(MainWindowController.showFavoritesHotlist(_:)), "d", [.control], target))
+        // Total Commander's drive lists for the left and right side.
+        menu.addItem(makeItem(NSLocalizedString("Locations for Left Side…", comment: "Go menu item: a menu of disks and servers for the left side"), #selector(MainWindowController.showLocationsMenuLeft(_:)), String(UnicodeScalar(NSF1FunctionKey)!), [.option], target))
+        menu.addItem(makeItem(NSLocalizedString("Locations for Right Side…", comment: "Go menu item: a menu of disks and servers for the right side"), #selector(MainWindowController.showLocationsMenuRight(_:)), String(UnicodeScalar(NSF2FunctionKey)!), [.option], target))
+        menu.addItem(.separator())
+        menu.addItem(makeItem(NSLocalizedString("Open in Left Side", comment: "Go menu item: the selected folder opens in the left side"), #selector(MainWindowController.openInLeftSide(_:)), String(UnicodeScalar(NSLeftArrowFunctionKey)!), [.control, .shift], target))
+        menu.addItem(makeItem(NSLocalizedString("Open in Right Side", comment: "Go menu item: the selected folder opens in the right side"), #selector(MainWindowController.openInRightSide(_:)), String(UnicodeScalar(NSRightArrowFunctionKey)!), [.control, .shift], target))
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("Connect to Server…", comment: "Go menu item"), #selector(MainWindowController.connectToServer(_:)), "k", [.command], target))
+        menu.addItem(makeItem(NSLocalizedString("Disconnect", comment: "Go menu item: disconnect the server or share the active side shows"), #selector(MainWindowController.disconnectActivePane(_:)), "f", [.control, .shift], target))
         let serversItem = NSMenuItem(title: NSLocalizedString("Servers", comment: "Go menu item"), action: nil, keyEquivalent: "")
         let serversMenu = NSMenu(title: NSLocalizedString("Servers", comment: "Go submenu title"))
         serversMenu.identifier = NSUserInterfaceItemIdentifier("servers")

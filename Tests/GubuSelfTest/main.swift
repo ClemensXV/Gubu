@@ -1530,8 +1530,8 @@ do {
     )
     check(
         ShortcutCommand.calculateFolderSize.shortcut(in: .classicCommander)
-            == KeyboardShortcut(key: ShortcutKey.returnKey, modifiers: [.option, .shift]),
-        "classic folder sizes are on Option-Shift-Return"
+            == KeyboardShortcut(key: "l", modifiers: [.control]),
+        "classic folder sizes are on Control-L, as in Total Commander"
     )
     check(
         ShortcutCommand.refresh.shortcut(in: .classicCommander) == KeyboardShortcut(key: "r", modifiers: [.control]),
@@ -1553,6 +1553,17 @@ do {
             "\(preset.rawValue): no key that macOS keeps for itself"
         )
     }
+
+    // The Total Commander keys of 2026-12-19.
+    let classic = ShortcutPreset.classicCommander.keys
+    check(classic["togglePreviewArea:"]?.first == KeyboardShortcut(key: "q", modifiers: [.control]), "classic: Control-Q shows the preview")
+    check(classic["calculateFolderSizes:"]?.first == KeyboardShortcut(key: "l", modifiers: [.control]), "classic: Control-L sizes folders")
+    check(classic["goUp:"]?.contains(KeyboardShortcut(key: ShortcutKey.pageUp, modifiers: [.control])) == true, "classic: Control-Page Up goes up")
+    check(classic["openSelection:"]?.contains(KeyboardShortcut(key: ShortcutKey.pageDown, modifiers: [.control])) == true, "classic: Control-Page Down opens")
+    check(classic["makeAlias:"]?.first == KeyboardShortcut(key: ShortcutKey.f5, modifiers: [.control, .shift]), "classic: Control-Shift-F5 makes an alias")
+    check(classic["openInLeftSide:"] == [KeyboardShortcut(key: ShortcutKey.leftArrow, modifiers: [.control, .shift]), KeyboardShortcut(key: ShortcutKey.leftArrow, modifiers: [.control])], "classic: Control-Shift-Left, then Control-Left, open on the left")
+    check(ShortcutPreset.allCases.allSatisfy { $0.keys["goToVolumeRoot:"]?.count == 2 }, "every layout has two keys for the top of the disk")
+    check(FavoritesHotlist.keys(for: ["Macintosh HD", "Medien", "Musik", "iCloud Drive"]) == ["m", "e", "u", "i"], "location menus share the hotlist's letters")
 
     let classicShortcuts = ShortcutCommand.allCases.compactMap { $0.shortcut(in: .classicCommander) }
     check(Set(classicShortcuts).count == classicShortcuts.count, "classic shortcuts are unique")

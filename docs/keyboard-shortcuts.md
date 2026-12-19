@@ -27,6 +27,12 @@ where the layouts Classic Commander and Windows and Linux are too.
 | Invert Selection | ⌃⌘I, or * in the file list |
 | Home / Go to Folder | ⇧⌘H / ⇧⌘G |
 | Favorites (the hotlist: then a favorite's letter) | ⌃D |
+| Locations for the left / right side (then a letter) | ⌥F1 / ⌥F2 |
+| Folder History (the folders before this one) | ⌥↓ |
+| Top of Disk (the top folder of the disk, share or server) | ⌃\ or ⌃⌘↑ |
+| Open the selected folder in the left / right side | ⌃⇧← / ⌃⇧→ |
+| Disconnect the server or share shown | ⌃⇧F |
+| Sort by Name / Kind / Date Modified / Size | ⌃⌥⌘1 / ⌃⌥⌘2 / ⌃⌥⌘5 / ⌃⌥⌘6 |
 | Desktop / Documents / Downloads | ⇧⌘D / ⇧⌘O / ⌥⌘L |
 | Applications / Utilities / iCloud Drive | ⇧⌘A / ⇧⌘U / ⇧⌘I |
 | Refresh | ⌘R |

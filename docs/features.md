@@ -94,6 +94,16 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   pane, as the directory hotlist of Total Commander: each folder shows a
   letter (the first free one of its name) that opens it at once; the arrow
   keys and Return work too.
+- Go ▸ Locations for Left Side… / Right Side… (⌥F1 / ⌥F2) list the disks,
+  shares, iCloud Drive and the saved servers not connected, each with a
+  letter, as Total Commander's drive list; the side picked becomes active.
+  Go ▸ Folder History… (⌥↓) shows the folders before this one where
+  holding Back does, and Top of Disk (⌃\ or ⌃⌘↑) goes to the top folder
+  of the disk, share or server shown. Open in Left Side / Right Side
+  (⌃⇧← / ⌃⇧→) opens the selected folder, or the one shown, on that side,
+  and Disconnect (⌃⇧F) closes the server or share the active side shows.
+  View ▸ Sort By has Finder's keys (⌃⌥⌘1 name, 2 kind, 5 date modified,
+  6 size).
 - Recents at the top of Favorites lists the 200 files you used last
   (found through Spotlight as Finder finds them), latest change first, in
   a results tab that each click fills afresh. Remove from Sidebar hides it;
@@ -337,7 +347,9 @@ into the pane's current folder. A folder can't be dropped into itself.
   a second one beside it (Settings ▸ Keyboard Shortcuts, with search by
   name or key). Start from **Gubu Default** (close to Finder, plus F5 copy
   and F6 move), **Classic Commander** (F3 view, F4 edit, F5 copy, F6 move,
-  F7 new folder, F8 delete, …) or **Windows and Linux** (F2 rename, Return
+  F7 new folder, F8 delete, ⌃Q preview, ⌃L folder size, ⌃⇞ / ⌃⇟ up and
+  open, ⌃⇧F5 alias, ⌃← / ⌃→ open in the left or right side, ⌃\ top of
+  the disk, …) or **Windows and Linux** (F2 rename, Return
   open, ⌦ delete, F5 refresh) and save your own layouts under a name;
   changes go straight into the layout in use. Taking a key that is already
   used offers to move it.

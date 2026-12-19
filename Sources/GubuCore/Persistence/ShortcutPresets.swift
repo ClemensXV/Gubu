@@ -55,17 +55,24 @@ public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
     /// function keys every two-pane manager shares.
     private static let standardKeys: [String: [KeyboardShortcut]] = [
         "copyToOtherPane:": [key("c", [.command, .control]), key(ShortcutKey.f5)],
-        "moveToOtherPane:": [key("m", [.command, .control]), key(ShortcutKey.f6)]
+        "moveToOtherPane:": [key("m", [.command, .control]), key(ShortcutKey.f6)],
+        // ⌃\ needs four fingers on many keyboards (⌃⌥⇧7 on a German one).
+        "goToVolumeRoot:": [key("\\", [.control]), key(ShortcutKey.upArrow, [.command, .control])]
     ]
 
     /// Total Commander's keys, with Ctrl as ⌃ and Alt as ⌥. Where a Mac
     /// key is as much a habit (⌘T, ⌘F, ⌘⌫), it stays and the commander's
     /// key is the second one.
     private static let commanderKeys: [String: [KeyboardShortcut]] = [
-        "openSelection:": [key(ShortcutKey.returnKey), key("o", [.command])],
-        "goUp:": [key(ShortcutKey.backspace), key(ShortcutKey.upArrow, [.command])],
+        "openSelection:": [key(ShortcutKey.returnKey), key(ShortcutKey.pageDown, [.control])],
+        "goUp:": [key(ShortcutKey.backspace), key(ShortcutKey.pageUp, [.control])],
         "goBack:": [key(ShortcutKey.leftArrow, [.option]), key("[", [.command])],
         "goForward:": [key(ShortcutKey.rightArrow, [.option]), key("]", [.command])],
+        "togglePreviewArea:": [key("q", [.control]), key("p", [.command, .shift])],
+        "makeAlias:": [key(ShortcutKey.f5, [.control, .shift]), key("a", [.command, .control])],
+        "openInLeftSide:": [key(ShortcutKey.leftArrow, [.control, .shift]), key(ShortcutKey.leftArrow, [.control])],
+        "openInRightSide:": [key(ShortcutKey.rightArrow, [.control, .shift]), key(ShortcutKey.rightArrow, [.control])],
+        "goToVolumeRoot:": [key("\\", [.control]), key(ShortcutKey.upArrow, [.command, .control])],
         "quickLook:": [key(ShortcutKey.f3), key("y", [.command])],
         "viewFile:": [key(ShortcutKey.f3, [.option])],
         "editSelection:": [key(ShortcutKey.f4), key("e", [.command])],
@@ -80,7 +87,7 @@ public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
         "moveToTrash:": [key(ShortcutKey.f8), key(ShortcutKey.backspace, [.command])],
         "extractToOtherPane:": [key(ShortcutKey.f9, [.option])],
         "showInfo:": [key(ShortcutKey.returnKey, [.option]), key("i", [.command])],
-        "calculateFolderSizes:": [key(ShortcutKey.returnKey, [.option, .shift]), key("s", [.command, .shift])],
+        "calculateFolderSizes:": [key("l", [.control]), key(ShortcutKey.returnKey, [.option, .shift])],
         "find:": [key("f", [.command]), key("s", [.control])],
         "refresh:": [key("r", [.control]), key("r", [.command])],
         "swapPanes:": [key("u", [.control]), key("x", [.command, .shift])],
@@ -110,6 +117,7 @@ public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
         "addTerminal:": [key(ShortcutKey.f4), key("t", [.command, .shift])],
         "openInTerminal:": [key(ShortcutKey.f4, [.shift]), key("t", [.command, .control])],
         "toggleSidebar:": [key(ShortcutKey.f9), key("s", [.command, .option])],
-        "goHome:": [key(ShortcutKey.home, [.option]), key("h", [.command, .shift])]
+        "goHome:": [key(ShortcutKey.home, [.option]), key("h", [.command, .shift])],
+        "goToVolumeRoot:": [key("\\", [.control]), key(ShortcutKey.upArrow, [.command, .control])]
     ]
 }

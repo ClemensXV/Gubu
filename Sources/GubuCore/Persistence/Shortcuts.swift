@@ -38,6 +38,8 @@ public enum ShortcutKey {
     public static let downArrow = "\u{F701}"
     public static let leftArrow = "\u{F702}"
     public static let rightArrow = "\u{F703}"
+    public static let pageUp = "\u{F72C}"
+    public static let pageDown = "\u{F72D}"
     public static let f1 = "\u{F704}"
     public static let f2 = "\u{F705}"
     public static let f3 = "\u{F706}"

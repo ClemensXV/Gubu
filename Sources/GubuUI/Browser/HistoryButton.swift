@@ -28,8 +28,11 @@ final class HistoryButton: NSButton {
         showHistory()
     }
 
-    private func showHistory() {
-        guard let menu = historyMenu?(), !menu.items.isEmpty else { return }
+    /// Opens the list under the button; false when there is nothing in it.
+    @discardableResult
+    func showHistory() -> Bool {
+        guard let menu = historyMenu?(), !menu.items.isEmpty else { return false }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height + 4), in: self)
+        return true
     }
 }

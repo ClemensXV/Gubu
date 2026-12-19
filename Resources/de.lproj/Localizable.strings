@@ -226,6 +226,13 @@
 "Go to Folder…" = "Gehe zum Ordner …";
 "Favorites…" = "Favoriten …";
 "No Favorites" = "Keine Favoriten";
+"Top of Disk" = "Oberster Ordner";
+"Folder History…" = "Ordnerverlauf …";
+"Locations for Left Side…" = "Orte für die linke Seite …";
+"Locations for Right Side…" = "Orte für die rechte Seite …";
+"Open in Left Side" = "In der linken Seite öffnen";
+"Open in Right Side" = "In der rechten Seite öffnen";
+"Disconnect" = "Verbindung trennen";
 "Go to the enclosing folder" = "Zum übergeordneten Ordner wechseln";
 "Graphite" = "Graphite";
 "Group by" = "Gruppieren nach";

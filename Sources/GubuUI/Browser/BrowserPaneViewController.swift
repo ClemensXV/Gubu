@@ -478,6 +478,13 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     /// The folders behind (or ahead of) this pane, nearest first.
+    /// ⌥↓: the folders before this one, where holding Back shows them.
+    /// False when there are none.
+    @discardableResult
+    public func showBackHistory() -> Bool {
+        backButton.showHistory()
+    }
+
     private func historyMenu(forward: Bool) -> NSMenu {
         let stack = forward ? model.forwardStack : model.backStack
         let menu = NSMenu()

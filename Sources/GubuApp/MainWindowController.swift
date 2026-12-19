@@ -1751,12 +1751,20 @@ public final class MainWindowController: NSWindowController {
             if let volume = mountPoint(of: bookmark) { eject(volume) }
             return
         }
-        for (tabs, pane) in remotePanes(of: bookmark).reversed() {
-            guard let index = tabs.panes.firstIndex(where: { $0 === pane }) else { continue }
-            if tabs.panes.count == 1 {
-                tabs.newTab(at: URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true))
+        let host = SidebarViewController.hostKey(bookmark.host)
+        closeRemoteTabs { $0.scheme?.lowercased() == bookmark.proto.urlScheme && SidebarViewController.hostKey($0.host ?? "") == host }
+    }
+
+    /// Closes the tabs showing a server; a side left without tabs gets a
+    /// Home tab.
+    private func closeRemoteTabs(where matches: (URL) -> Bool) {
+        for tabs in [leftTabs, rightTabs] {
+            for (index, pane) in tabs.panes.enumerated().reversed() where pane.model.isRemote && matches(pane.model.directory) {
+                if tabs.panes.count == 1 {
+                    tabs.newTab(at: URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true))
+                }
+                tabs.closeTab(index)
             }
-            tabs.closeTab(index)
         }
         sidebarViewController.reloadFavorites()
     }
@@ -2397,11 +2405,139 @@ public final class MainWindowController: NSWindowController {
             item.toolTip = (entry.path as NSString).abbreviatingWithTildeInPath
             menu.addItem(item)
         }
-        // At the top left of the active pane's list, where the eye is.
-        let view = activePane.view
+        popUp(menu, over: activePane)
+    }
+
+    /// A menu at the top left of a pane's list, where the eye is.
+    private func popUp(_ menu: NSMenu, over pane: BrowserPaneViewController) {
+        let view = pane.view
         let inset: CGFloat = 60
         let point = NSPoint(x: 24, y: view.isFlipped ? inset : view.bounds.height - inset)
         menu.popUp(positioning: menu.items.first, at: point, in: view)
+    }
+
+    // MARK: - Total Commander commands
+
+    /// ⌥F1 / ⌥F2: the disks, shares and saved servers as a menu over the
+    /// left or right side, each with a letter, as Total Commander's drive
+    /// list. The side that is picked becomes the active one.
+    @objc public func showLocationsMenuLeft(_ sender: Any?) { showLocationsMenu(onLeft: true) }
+    @objc public func showLocationsMenuRight(_ sender: Any?) { showLocationsMenu(onLeft: false) }
+
+    private func showLocationsMenu(onLeft: Bool) {
+        let tabs = (onLeft || isSinglePane) ? leftTabs : rightTabs
+        let entries = locationEntries()
+        let menu = NSMenu(title: NSLocalizedString("Locations", comment: "Sidebar section"))
+        menu.autoenablesItems = false
+        for (entry, key) in zip(entries, FavoritesHotlist.keys(for: entries.map(\.name))) {
+            let item = NSMenuItem(title: entry.name, action: #selector(openLocationFromMenu(_:)), keyEquivalent: key ?? "")
+            item.keyEquivalentModifierMask = []
+            item.target = self
+            item.image = entry.image
+            item.representedObject = LocationChoice(url: entry.url, bookmark: entry.bookmark, tabs: tabs)
+            menu.addItem(item)
+        }
+        popUp(menu, over: tabs.activePane)
+    }
+
+    private final class LocationChoice: NSObject {
+        let url: URL?
+        let bookmark: RemoteBookmark?
+        weak var tabs: BrowserTabsViewController?
+        init(url: URL?, bookmark: RemoteBookmark?, tabs: BrowserTabsViewController) {
+            self.url = url
+            self.bookmark = bookmark
+            self.tabs = tabs
+        }
+    }
+
+    /// Mounted volumes (the startup disk first), iCloud Drive, then the
+    /// saved servers that are not connected.
+    private func locationEntries() -> [(name: String, url: URL?, bookmark: RemoteBookmark?, image: NSImage?)] {
+        func icon(_ path: String) -> NSImage {
+            let image = NSWorkspace.shared.icon(forFile: path)
+            image.size = NSSize(width: 16, height: 16)
+            return image
+        }
+        let keys: [URLResourceKey] = [.volumeNameKey, .volumeIsBrowsableKey]
+        let volumes = (FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? [])
+            .filter { (try? $0.resourceValues(forKeys: Set(keys)))?.volumeIsBrowsable ?? true }
+        var entries = volumes.map { url -> (name: String, url: URL?, bookmark: RemoteBookmark?, image: NSImage?) in
+            let name = url.path == "/" ? "Macintosh HD" : ((try? url.resourceValues(forKeys: [.volumeNameKey]))?.volumeName ?? url.lastPathComponent)
+            return (name, url, nil, icon(url.path))
+        }
+        entries.sort { lhs, rhs in
+            if lhs.url?.path == "/" { return true }
+            if rhs.url?.path == "/" { return false }
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        }
+        let iCloud = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true).appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+        if FileManager.default.fileExists(atPath: iCloud.path) {
+            entries.append(("iCloud Drive", iCloud, nil, icon(iCloud.path)))
+        }
+        for bookmark in bookmarkStore.load() where !isConnected(bookmark) {
+            var host = bookmark.host
+            if host.lowercased().hasSuffix(".local") { host = String(host.dropLast(6)) }
+            let share = NetworkSidebar.shareName(bookmark)
+            let name = bookmark.proto == .smb && !share.isEmpty ? "\(share) (\(host))" : host
+            entries.append((name, nil, bookmark, NSImage(systemSymbolName: "server.rack", accessibilityDescription: nil)))
+        }
+        return entries
+    }
+
+    @objc private func openLocationFromMenu(_ sender: NSMenuItem) {
+        guard let choice = sender.representedObject as? LocationChoice, let tabs = choice.tabs else { return }
+        tabs.activePane.activate()
+        if let bookmark = choice.bookmark {
+            openSavedServer(bookmark)
+        } else if let url = choice.url {
+            showFolder(url)
+        }
+    }
+
+    /// ⌃⇧← / ⌃⇧→: the selected folder (or, with none selected, the folder
+    /// shown) opens in the left or right side, as ⌃← / ⌃→ in Total Commander.
+    @objc public func openInLeftSide(_ sender: Any?) { openSelectedFolder(onLeft: true) }
+    @objc public func openInRightSide(_ sender: Any?) { openSelectedFolder(onLeft: false) }
+
+    private func openSelectedFolder(onLeft: Bool) {
+        let pane = activePane
+        let folder = pane.selectedItems.first(where: \.isBrowsableDirectory)?.url ?? pane.model.directory
+        let here = isSinglePane || (onLeft ? 0 : 1) == activePaneIndex
+        pane.openFolder(folder, in: here ? .here : .otherPane)
+    }
+
+    /// ⌥↓: the folders before this one, as holding Back shows them.
+    @objc public func showFolderHistory(_ sender: Any?) {
+        if !activePane.showBackHistory() { NSSound.beep() }
+    }
+
+    /// ⌃\: the top folder of the disk, share or server shown.
+    @objc public func goToVolumeRoot(_ sender: Any?) {
+        let model = activePane.model
+        guard !model.isSearchResults, !model.isArchive else { NSSound.beep(); return }
+        if model.isRemote {
+            guard var components = URLComponents(url: model.directory, resolvingAgainstBaseURL: false) else { return }
+            components.path = "/"
+            if let root = components.url { model.navigate(to: root) }
+            return
+        }
+        guard let volume = (try? model.directory.resourceValues(forKeys: [.volumeURLKey]))?.volume else { NSSound.beep(); return }
+        model.navigate(to: volume)
+    }
+
+    /// ⌃⇧F: disconnects the server or network share the active side shows.
+    @objc public func disconnectActivePane(_ sender: Any?) {
+        let model = activePane.model
+        if model.isRemote {
+            let scheme = model.directory.scheme?.lowercased()
+            let host = SidebarViewController.hostKey(model.directory.host ?? "")
+            closeRemoteTabs { $0.scheme?.lowercased() == scheme && SidebarViewController.hostKey($0.host ?? "") == host }
+            return
+        }
+        let values = try? model.directory.resourceValues(forKeys: [.volumeURLKey, .volumeIsLocalKey])
+        guard let volume = values?.volume, values?.volumeIsLocal == false else { NSSound.beep(); return }
+        eject(volume)
     }
 
     @objc func openHotlistFavorite(_ sender: NSMenuItem) {
