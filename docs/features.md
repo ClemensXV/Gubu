@@ -90,6 +90,10 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   lets Gubu see into it with Full Disk Access).
 - Sidebar sections: Favorites (import them from Finder in Settings),
   Locations, Cloud Drives, Network and Tags.
+- Go ▸ Favorites… (⌃D) opens the favorites as a menu over the active
+  pane, as the directory hotlist of Total Commander: each folder shows a
+  letter (the first free one of its name) that opens it at once; the arrow
+  keys and Return work too.
 - Recents at the top of Favorites lists the 200 files you used last
   (found through Spotlight as Finder finds them), latest change first, in
   a results tab that each click fills afresh. Remove from Sidebar hides it;

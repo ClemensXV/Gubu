@@ -91,6 +91,25 @@ let decoded = try JSONDecoder().decode([Favorite].self, from: encoded)
 check(decoded == Favorite.defaults, "favorites survive a JSON round trip")
 check(FavoriteRow.flatten(Favorite.defaults).contains { $0.depth == 1 }, "flatten keeps depth")
 
+// Favorites hotlist (Go ▸ Favorites…): folders only, each with its own key.
+do {
+    let tree = [
+        Favorite(kind: .group, name: "Mine", children: [
+            Favorite(name: "Projects", path: "/p"),
+            Favorite(name: "Pictures", path: "/q"),
+            Favorite(kind: .group, name: "Inner", children: [Favorite(name: "Öffentlich", path: "/o")]),
+            Favorite(name: "pp", path: "/r"),
+            Favorite(name: "--", path: "/s")
+        ]),
+        Favorite(kind: .smart, name: "Locations", children: [Favorite(name: "Disk", path: "/")])
+    ]
+    let entries = FavoritesHotlist.entries(from: tree)
+    check(entries.map(\.path) == ["/p", "/q", "/o", "/r", "/s"], "the hotlist lists the stored folders in order, groups flattened, no locations")
+    check(entries.map(\.key) == ["p", "i", "o", "1", "2"], "the hotlist gives the first free letter of the name, then digits")
+    let defaultKeys = FavoritesHotlist.entries(from: Favorite.defaults).compactMap(\.key)
+    check(Set(defaultKeys).count == defaultKeys.count && defaultKeys.count == 5, "the default favorites each get their own key")
+}
+
 let missingURL = FileManager.default.temporaryDirectory
     .appendingPathComponent("gubu-missing-\(UUID().uuidString).json")
 check(FavoritesStore(fileURL: missingURL).load() == Favorite.defaults, "missing favorites fall back to defaults")

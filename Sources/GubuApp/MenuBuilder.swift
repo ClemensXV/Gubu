@@ -273,6 +273,8 @@ public enum MenuBuilder {
         recentItem.submenu = recentMenu
         menu.addItem(recentItem)
         menu.addItem(makeItem(NSLocalizedString("Go to Folder…", comment: "Go menu item"), #selector(MainWindowController.goToFolder(_:)), "g", [.command, .shift], target))
+        // Total Commander's directory hotlist: ⌃D, then a favorite's letter.
+        menu.addItem(makeItem(NSLocalizedString("Favorites…", comment: "Go menu item: a menu of the sidebar favorites, each with a letter"), #selector(MainWindowController.showFavoritesHotlist(_:)), "d", [.control], target))
         menu.addItem(.separator())
         menu.addItem(makeItem(NSLocalizedString("Connect to Server…", comment: "Go menu item"), #selector(MainWindowController.connectToServer(_:)), "k", [.command], target))
         let serversItem = NSMenuItem(title: NSLocalizedString("Servers", comment: "Go menu item"), action: nil, keyEquivalent: "")

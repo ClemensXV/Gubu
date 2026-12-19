@@ -26,6 +26,7 @@ where the layouts Classic Commander and Windows and Linux are too.
 | Select / Deselect by Pattern | + / − (in the file list) |
 | Invert Selection | ⌃⌘I, or * in the file list |
 | Home / Go to Folder | ⇧⌘H / ⇧⌘G |
+| Favorites (the hotlist: then a favorite's letter) | ⌃D |
 | Desktop / Documents / Downloads | ⇧⌘D / ⇧⌘O / ⌥⌘L |
 | Applications / Utilities / iCloud Drive | ⇧⌘A / ⇧⌘U / ⇧⌘I |
 | Refresh | ⌘R |

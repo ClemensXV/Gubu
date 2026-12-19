@@ -2363,6 +2363,43 @@ public final class MainWindowController: NSWindowController {
         return image
     }
 
+    /// Go ▸ Favorites… (⌃D): the favorites as a menu over the active pane,
+    /// as Total Commander's directory hotlist. Each one has a letter that
+    /// opens it at once; the arrow keys and Return work too.
+    @objc public func showFavoritesHotlist(_ sender: Any?) {
+        let menu = NSMenu(title: NSLocalizedString("Favorites", comment: "Sidebar section"))
+        menu.autoenablesItems = false
+        let entries = FavoritesHotlist.entries(from: FavoritesStore().load())
+        if entries.isEmpty {
+            let empty = menu.addItem(withTitle: NSLocalizedString("No Favorites", comment: "Favorites hotlist placeholder"), action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+        }
+        for entry in entries {
+            let item = NSMenuItem(title: entry.name, action: #selector(openHotlistFavorite(_:)), keyEquivalent: entry.key ?? "")
+            item.keyEquivalentModifierMask = []
+            item.representedObject = entry.path
+            item.target = self
+            item.image = Self.historyIcon(for: URL(fileURLWithPath: entry.path, isDirectory: true))
+            item.toolTip = (entry.path as NSString).abbreviatingWithTildeInPath
+            menu.addItem(item)
+        }
+        // At the top left of the active pane's list, where the eye is.
+        let view = activePane.view
+        let inset: CGFloat = 60
+        let point = NSPoint(x: 24, y: view.isFlipped ? inset : view.bounds.height - inset)
+        menu.popUp(positioning: menu.items.first, at: point, in: view)
+    }
+
+    @objc func openHotlistFavorite(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String else { return }
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
+            NSSound.beep()
+            return
+        }
+        showFolder(URL(fileURLWithPath: path, isDirectory: true))
+    }
+
     @objc public func goBack(_ sender: Any?) {
         guard !activePane.model.isSearchResults else { return }
         activePane.model.goBack()
