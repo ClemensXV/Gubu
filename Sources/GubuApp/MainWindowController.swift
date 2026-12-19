@@ -267,6 +267,16 @@ public final class MainWindowController: NSWindowController {
         sidebarViewController.onDisconnectBookmark = { [weak self] bookmark in
             self?.disconnect(bookmark)
         }
+        sidebarViewController.folderOfDraggedTab = { [weak self] tab in
+            guard let self else { return nil }
+            let parts = tab.split(separator: "|")
+            guard parts.count == 2, let index = Int(parts[1]),
+                  let tabs = [self.leftTabs, self.rightTabs].first(where: { $0.tabBarIdentifier == parts[0] }),
+                  index >= 0, index < tabs.panes.count else { return nil }
+            let model = tabs.panes[index].model
+            guard !model.isSearchResults, !model.isRemote, !model.isArchive, model.directory.isFileURL else { return nil }
+            return model.directory
+        }
         sidebarViewController.onForgetBookmark = { [weak self] bookmark in
             self?.bookmarkStore.remove(bookmark.id)
             self?.sidebarViewController.reloadFavorites()

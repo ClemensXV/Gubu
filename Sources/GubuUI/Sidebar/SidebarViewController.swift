@@ -75,6 +75,9 @@ public final class SidebarViewController: NSViewController {
     public var onDisconnectBookmark: ((RemoteBookmark) -> Void)?
     /// Remove from Sidebar on a saved server: forget it.
     public var onForgetBookmark: ((RemoteBookmark) -> Void)?
+    /// The local folder a dragged tab shows ("bar|index" as the tab bar
+    /// writes it), so a tab dropped on Favorites adds that folder.
+    public var folderOfDraggedTab: ((String) -> URL?)?
     /// Saved-server rows by favorite id.
     private var bookmarkRows: [UUID: RemoteBookmark] = [:]
     /// Server rows the user saved as a server (without a share).
@@ -111,7 +114,7 @@ public final class SidebarViewController: NSViewController {
         outlineView.dataSource = self
         outlineView.delegate = self
         outlineView.floatsGroupRows = false
-        outlineView.registerForDraggedTypes([.fileURL, .gubuFavorite])
+        outlineView.registerForDraggedTypes([.fileURL, .gubuFavorite, .gubuTab])
         outlineView.setDraggingSourceOperationMask(.move, forLocal: true)
         outlineView.setDraggingSourceOperationMask([], forLocal: false)
         outlineView.draggingDestinationFeedbackStyle = .sourceList
@@ -353,6 +356,10 @@ public final class SidebarViewController: NSViewController {
         if section.hasPrefix("stored-") { return favorite.id.uuidString }
         return favorite.path ?? favorite.name
     }
+
+    /// The icon color of a connected server or share: a quiet green, a hint
+    /// rather than a signal.
+    static let connectedTint = NSColor.systemGreen.withAlphaComponent(0.55)
 
     /// The Trash in Locations is off by default: macOS only lets Gubu read
     /// it with Full Disk Access.
@@ -958,6 +965,9 @@ extension SidebarViewController: NSMenuDelegate {
     }
 
     private func droppedFolders(_ info: NSDraggingInfo) -> [URL] {
+        if let tab = info.draggingPasteboard.string(forType: .gubuTab) {
+            return folderOfDraggedTab?(tab).map { [$0] } ?? []
+        }
         let urls = (info.draggingPasteboard.readObjects(
             forClasses: [NSURL.self],
             options: [.urlReadingFileURLsOnly: true]
@@ -1124,10 +1134,10 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         cell.toolTip = isHeader
             ? NSLocalizedString("Click to show or hide the items of this section. Right-click to choose the sections shown.", comment: "Sidebar section title tooltip")
             : node.url.map { OpenDestination.tip(($0.path as NSString).abbreviatingWithTildeInPath) }
-        cell.imageView?.contentTintColor = connectedRows.contains(node.favorite.id) ? .systemGreen : nil
+        cell.imageView?.contentTintColor = connectedRows.contains(node.favorite.id) ? Self.connectedTint : nil
         if let bookmark = bookmarkRows[node.favorite.id] {
             // Green while connected, as a light on the server.
-            cell.imageView?.contentTintColor = connected ? .systemGreen : nil
+            cell.imageView?.contentTintColor = connected ? Self.connectedTint : nil
             let state = connected
                 ? NSLocalizedString("connected", comment: "Sidebar server state")
                 : NSLocalizedString("not connected", comment: "Sidebar server state")

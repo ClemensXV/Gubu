@@ -138,7 +138,8 @@ final class TabItemView: NSView, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        context == .withinApplication ? [.move, .copy] : []
+        // Link: dropped on the sidebar's Favorites, the tab's folder becomes a favorite.
+        context == .withinApplication ? [.move, .copy, .link] : []
     }
 
     /// The title label would otherwise swallow clicks, so the whole tab
