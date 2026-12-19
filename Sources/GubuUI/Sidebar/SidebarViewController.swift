@@ -73,8 +73,14 @@ public final class SidebarViewController: NSViewController {
     public var onSelectBookmark: ((RemoteBookmark) -> Void)?
     /// Asked to disconnect a saved server.
     public var onDisconnectBookmark: ((RemoteBookmark) -> Void)?
+    /// Remove from Sidebar on a saved server: forget it.
+    public var onForgetBookmark: ((RemoteBookmark) -> Void)?
     /// Saved-server rows by favorite id.
     private var bookmarkRows: [UUID: RemoteBookmark] = [:]
+    /// Server rows the user saved as a server (without a share).
+    private var serverBookmarks: [UUID: RemoteBookmark] = [:]
+    /// Network rows shown green: mounted shares, and servers with one.
+    private var connectedRows: Set<UUID> = []
 
     public init(store: FavoritesStore = FavoritesStore()) {
         self.store = store
@@ -241,7 +247,10 @@ public final class SidebarViewController: NSViewController {
             let node = FavoriteNode(favorite)
             node.key = key
             node.isSection = true
-            node.children.forEach { $0.key = self.itemKey($0.favorite, in: key) }
+            node.children.forEach { child in
+                child.key = self.itemKey(child.favorite, in: key)
+                child.children.forEach { $0.key = self.itemKey($0.favorite, in: key) }
+            }
             return node
         }
         outlineView.reloadData()
@@ -253,6 +262,10 @@ public final class SidebarViewController: NSViewController {
                 outlineView.collapseItem(root)
             } else {
                 outlineView.expandItem(root)
+            }
+            // A server's shares show under it, unless the user closed it.
+            for child in root.children where !child.children.isEmpty && !collapsed.contains(child.key) {
+                outlineView.expandItem(child)
             }
         }
         isRestoringExpansion = false
@@ -354,7 +367,7 @@ public final class SidebarViewController: NSViewController {
 
     /// Builds the Locations section from mounted volumes.
     private static func dynamicLocations() -> Favorite {
-        let keys: [URLResourceKey] = [.volumeNameKey, .volumeIsLocalKey, .volumeIsBrowsableKey]
+        let keys: [URLResourceKey] = [.volumeNameKey, .volumeIsLocalKey, .volumeIsBrowsableKey, .volumeURLForRemountingKey]
         let volumes = FileManager.default.mountedVolumeURLs(
             includingResourceValuesForKeys: keys,
             options: [.skipHiddenVolumes]
@@ -364,6 +377,8 @@ public final class SidebarViewController: NSViewController {
         for url in volumes {
             let values = try? url.resourceValues(forKeys: Set(keys))
             guard values?.volumeIsBrowsable ?? true else { continue }
+            // SMB shares are listed under their server in Network.
+            guard MountedShare.smbShare(remountURL: values?.volumeURLForRemounting) == nil else { continue }
 
             let isRoot = url.path == "/"
             let name = isRoot ? "Macintosh HD" : (values?.volumeName ?? url.lastPathComponent)
@@ -386,22 +401,41 @@ public final class SidebarViewController: NSViewController {
         return Favorite(kind: .smart, name: NSLocalizedString("Locations", comment: "Sidebar section"), symbol: "externaldrive", children: children)
     }
 
-    /// Saved servers, then file servers found on the local network that are
-    /// not saved; hidden while there are none.
+    /// Each file server once (saved, found on the local network or with a
+    /// share mounted), its saved and mounted shares under it, and the saved
+    /// SFTP, FTP and WebDAV servers; hidden while there are none.
     private func networkSection() -> Favorite? {
         networkServers = [:]
         bookmarkRows = [:]
-        let saved = savedServers?() ?? []
-        var children = saved.map { bookmark -> Favorite in
-            let favorite = Favorite(kind: .smart, name: Self.shortName(for: bookmark), symbol: Self.symbol(for: bookmark))
-            bookmarkRows[favorite.id] = bookmark
-            return favorite
-        }
-        let savedHosts = Set(saved.map { Self.hostKey($0.host) })
-        for server in networkBrowser.servers where !savedHosts.contains(Self.hostKey(server.name)) {
-            let favorite = Favorite(kind: .smart, name: server.name, symbol: "server.rack")
-            networkServers[favorite.id] = server
-            children.append(favorite)
+        serverBookmarks = [:]
+        connectedRows = []
+        let rows = NetworkSidebar.rows(saved: savedServers?() ?? [], discovered: networkBrowser.servers, mounted: MountedShare.current())
+        let children = rows.map { row -> Favorite in
+            switch row {
+            case .saved(let bookmark):
+                let favorite = Favorite(kind: .smart, name: Self.shortName(for: bookmark), symbol: Self.symbol(for: bookmark))
+                bookmarkRows[favorite.id] = bookmark
+                return favorite
+            case .server(let server):
+                let shares = server.shares.map { share -> Favorite in
+                    switch share {
+                    case .saved(let bookmark, _):
+                        let favorite = Favorite(kind: .smart, name: NetworkSidebar.shareName(bookmark), symbol: "externaldrive.connected.to.line.below")
+                        bookmarkRows[favorite.id] = bookmark
+                        return favorite
+                    case .mounted(let mount):
+                        // A folder like any volume: a click opens it, eject unmounts it.
+                        let favorite = Favorite(kind: .path, name: mount.name, path: mount.path, symbol: "externaldrive.connected.to.line.below")
+                        connectedRows.insert(favorite.id)
+                        return favorite
+                    }
+                }
+                let favorite = Favorite(kind: .smart, name: server.name, symbol: "server.rack", children: shares.isEmpty ? nil : shares)
+                networkServers[favorite.id] = NetworkServer(name: server.name, url: server.url)
+                if let bookmark = server.bookmark { serverBookmarks[favorite.id] = bookmark }
+                if server.shares.contains(where: \.isMounted) { connectedRows.insert(favorite.id) }
+                return favorite
+            }
         }
         guard !children.isEmpty else { return nil }
         return Favorite(kind: .smart, name: NSLocalizedString("Network", comment: "Sidebar section"), symbol: "network", children: children)
@@ -422,11 +456,7 @@ public final class SidebarViewController: NSViewController {
 
     /// A host name compared without case and without its .local suffix.
     public static func hostKey(_ host: String) -> String {
-        var key = host.lowercased()
-        for suffix in ["._smb._tcp.local", ".local", "."] where key.hasSuffix(suffix) {
-            key = String(key.dropLast(suffix.count))
-        }
-        return key
+        NetworkSidebar.hostKey(host)
     }
 
     private func isConnected(_ node: FavoriteNode) -> Bool {
@@ -551,8 +581,9 @@ extension SidebarViewController: NSMenuDelegate {
             addSectionChoices(to: menu)
             return
         }
-        // Only the user's own favorites can be removed; only volumes ejected.
-        let editable = clickedFavorite() != nil
+        // Only the user's own favorites and saved servers can be removed;
+        // only volumes ejected.
+        let editable = clickedFavorite() != nil || clickedSavedServer() != nil
         let ejectable = clickedVolume() != nil
         let workspace = clickedWorkspace() != nil
         let workspaceActions: Set<Selector> = [
@@ -722,7 +753,18 @@ extension SidebarViewController: NSMenuDelegate {
             || values.volumeIsLocal == false || values.volumeIsInternal == false
     }
 
+    /// The saved server (or saved share) a right-click is on.
+    private func clickedSavedServer() -> RemoteBookmark? {
+        let row = outlineView.clickedRow
+        guard row >= 0, let node = outlineView.item(atRow: row) as? FavoriteNode else { return nil }
+        return bookmarkRows[node.favorite.id] ?? serverBookmarks[node.favorite.id]
+    }
+
     @objc private func removeClickedFavorite(_ sender: Any?) {
+        if let bookmark = clickedSavedServer() {
+            onForgetBookmark?(bookmark)
+            return
+        }
         guard let node = clickedFavorite() else { return }
         // Recents is no stored favorite: removing it hides it, and the
         // section menu brings it back.
@@ -984,7 +1026,8 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
     /// Keeps a section closed or open across reloads and launches.
     private func rememberExpansion(_ notification: Notification, collapsed: Bool) {
         guard !isRestoringExpansion,
-              let node = notification.userInfo?["NSObject"] as? FavoriteNode, node.isSection else { return }
+              let node = notification.userInfo?["NSObject"] as? FavoriteNode,
+              node.isSection || networkServers[node.favorite.id] != nil else { return }
         sectionState.setCollapsed(collapsed, node.key)
     }
 
@@ -1081,7 +1124,7 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         cell.toolTip = isHeader
             ? NSLocalizedString("Click to show or hide the items of this section. Right-click to choose the sections shown.", comment: "Sidebar section title tooltip")
             : node.url.map { OpenDestination.tip(($0.path as NSString).abbreviatingWithTildeInPath) }
-        cell.imageView?.contentTintColor = nil
+        cell.imageView?.contentTintColor = connectedRows.contains(node.favorite.id) ? .systemGreen : nil
         if let bookmark = bookmarkRows[node.favorite.id] {
             // Green while connected, as a light on the server.
             cell.imageView?.contentTintColor = connected ? .systemGreen : nil

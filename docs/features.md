@@ -111,7 +111,7 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
 - iCloud Drive and OneDrive: files that are only in the cloud have a small
   cloud mark; Download Now and Remove Download (File menu or right-click)
   fetch them or free the space, as in Finder.
-- Disk images, USB drives and network shares in Locations have an eject
+- Disk images, USB drives and network shares in the sidebar have an eject
   button (and Eject in the right-click menu); panes showing them move to
   the home folder first.
 
@@ -301,12 +301,17 @@ into the pane's current folder. A folder can't be dropped into itself.
   **WebDAV/WebDAVS** (⌘K): browse, new folder, rename and delete. Files go
   between a server and this Mac as between local folders: drag them (⌘
   moves), ⌃⌘C / ⌃⌘M to the other pane, or ⌘C / ⌘X and ⌘V. Servers can be
-  saved without their passwords.
+  saved without their passwords: Remember in Sidebar in the Connect dialog
+  (on by default) keeps one under Network.
 - **SMB** shares, also through Connect to Server (⌘K): macOS mounts the
-  share and asks for the password; it then appears under Locations.
-- The sidebar's **Network** section lists saved servers (all protocols) and
-  servers found on the local network. A saved server is green while
-  connected; click it to connect or to show it, eject to disconnect.
+  share and asks for the password; it then appears under its server in
+  Network.
+- The sidebar's **Network** section lists each file server once, saved,
+  found on the local network or with a share mounted, with its saved and
+  mounted shares under it, and the saved SFTP, FTP and WebDAV servers.
+  Click a server to choose among its shares, a share to connect or to show
+  it; green means connected, eject disconnects. Right-click a saved server
+  or share and choose Remove from Sidebar to forget it.
 - Cloud drives (iCloud Drive, Dropbox, Google Drive, OneDrive, Box) through
   their desktop sync folders.
 

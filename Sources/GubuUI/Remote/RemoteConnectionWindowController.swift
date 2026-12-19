@@ -22,7 +22,7 @@ public final class RemoteConnectionWindowController: NSWindowController {
     private let pathField = NSTextField()
     private let hintLabel = NSTextField(wrappingLabelWithString: "")
     private let saveBookmarkButton = NSButton(
-        checkboxWithTitle: NSLocalizedString("Save this connection in the Servers menu", comment: "Connect to Server checkbox"),
+        checkboxWithTitle: NSLocalizedString("Remember in Sidebar", comment: "Connect to Server checkbox: save the server under Network in the sidebar"),
         target: nil,
         action: nil
     )
@@ -61,7 +61,7 @@ public final class RemoteConnectionWindowController: NSWindowController {
         passwordField.stringValue = ""
         identityField.stringValue = prefill?.identityFile ?? ""
         pathField.stringValue = prefill?.path ?? "/"
-        saveBookmarkButton.state = .off
+        saveBookmarkButton.state = .on
         lastDefaultPort = proto.defaultPort
         updateHint()
         updateConnectState()
@@ -147,7 +147,7 @@ public final class RemoteConnectionWindowController: NSWindowController {
         connectButton.keyEquivalent = "\r"
         connectButton.bezelStyle = .rounded
         connectButton.toolTip = NSLocalizedString("Connect to the server with these settings", comment: "Connect to Server tooltip")
-        saveBookmarkButton.toolTip = NSLocalizedString("Add this server to the Servers menu for quick access; the password is not saved", comment: "Connect to Server tooltip")
+        saveBookmarkButton.toolTip = NSLocalizedString("Keep this server under Network in the sidebar and in Go ▸ Servers; the password is not saved. Remove it there with a right-click.", comment: "Connect to Server tooltip")
 
         let cancelButton = NSButton(title: NSLocalizedString("Cancel", comment: "Alert button"), target: self, action: #selector(cancel(_:)))
         cancelButton.keyEquivalent = "\u{1b}"

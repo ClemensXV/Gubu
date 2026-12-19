@@ -41,7 +41,7 @@
 "About" = "Über";
 "About Gubu" = "Über Gubu";
 "Activity" = "Aktivität";
-"Add this server to the Servers menu for quick access; the password is not saved" = "Diesen Server für schnellen Zugriff zum Menü „Server“ hinzufügen; das Passwort wird nicht gesichert";
+"Keep this server under Network in the sidebar and in Go ▸ Servers; the password is not saved. Remove it there with a right-click." = "Diesen Server in der Seitenleiste unter Netzwerk und unter Gehe zu ▸ Server behalten; das Passwort wird nicht gesichert. Entfernen geht dort per Rechtsklick.";
 "Added" = "Hinzugefügt";
 "Advanced Search" = "Erweiterte Suche";
 "Advanced Search…" = "Erweiterte Suche …";
@@ -374,7 +374,7 @@
 "Running %ld%%" = "Läuft: %ld %%";
 "Running…" = "Läuft …";
 "Save" = "Sichern";
-"Save this connection in the Servers menu" = "Diese Verbindung im Menü „Server“ sichern";
+"Remember in Sidebar" = "In der Seitenleiste merken";
 "Saved addresses are removed. Passwords were never stored." = "Gesicherte Adressen werden entfernt. Passwörter wurden nie gespeichert.";
 "Scanning… %1$@ items · %2$@ found" = "Durchsuchen … %1$@ Objekte · %2$@ gefunden";
 "Search" = "Suchen";

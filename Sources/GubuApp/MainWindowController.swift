@@ -267,6 +267,10 @@ public final class MainWindowController: NSWindowController {
         sidebarViewController.onDisconnectBookmark = { [weak self] bookmark in
             self?.disconnect(bookmark)
         }
+        sidebarViewController.onForgetBookmark = { [weak self] bookmark in
+            self?.bookmarkStore.remove(bookmark.id)
+            self?.sidebarViewController.reloadFavorites()
+        }
         for tabs in [leftTabs, rightTabs] {
             tabs.onTabsChanged = { [weak self] in self?.sidebarViewController.reloadFavorites() }
         }

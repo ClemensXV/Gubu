@@ -110,6 +110,43 @@ do {
     check(Set(defaultKeys).count == defaultKeys.count && defaultKeys.count == 5, "the default favorites each get their own key")
 }
 
+// Network section: each server once, its shares under it.
+do {
+    let medien = RemoteBookmark(name: "SMB", proto: .smb, host: "hirni-nas.local", port: 445, username: "clemens", path: "Medien")
+    let sftp = RemoteBookmark(name: "SFTP", proto: .sftp, host: "127.0.0.1", port: 2222, username: "clemens", path: "/")
+    let found = [
+        NetworkServer(name: "hirni-nas", url: URL(string: "smb://hirni-nas._smb._tcp.local")!),
+        NetworkServer(name: "Other Mac", url: URL(string: "smb://Other%20Mac._smb._tcp.local")!)
+    ]
+    let mounted = [
+        MountedShare(host: "hirni-nas.local", share: "Medien", path: "/Volumes/Medien", name: "Medien"),
+        MountedShare(host: "hirni-nas.local.", share: "Software", path: "/Volumes/Software", name: "Software"),
+        MountedShare(host: "hirni-nas._smb._tcp.local.", share: "Musik", path: "/Volumes/Musik", name: "Musik")
+    ]
+    let rows = NetworkSidebar.rows(saved: [medien, sftp], discovered: found, mounted: mounted)
+    check(rows.count == 3, "network: the NAS, the SFTP server and the other Mac, each once")
+    if rows.count == 3, case .server(let nas) = rows[0], case .saved(let saved) = rows[1], case .server(let mac) = rows[2] {
+        check(nas.name == "hirni-nas" && nas.bookmark == nil, "network: a saved share keeps its server in the list")
+        check(nas.url.absoluteString == "smb://hirni-nas._smb._tcp.local", "network: the found server's address offers its shares")
+        check(nas.shares == [
+            .saved(medien, mountPath: "/Volumes/Medien"),
+            .mounted(mounted[2]),
+            .mounted(mounted[1])
+        ], "network: the saved share first, mounted, then the other mounted shares by name")
+        check(saved == sftp, "network: an SFTP server is a row of its own")
+        check(mac.shares.isEmpty, "network: a found server without shares")
+    }
+    let offline = NetworkSidebar.rows(saved: [medien], discovered: [], mounted: [])
+    if case .server(let nas)? = offline.first {
+        check(nas.name == "hirni-nas" && nas.url.absoluteString == "smb://clemens@hirni-nas.local", "network: a saved share's server shows while not found")
+        check(nas.shares == [.saved(medien, mountPath: nil)], "network: a saved share not mounted")
+    } else {
+        check(false, "network: a saved share's server shows while not found")
+    }
+    check(MountedShare.smbShare(remountURL: URL(string: "smb://clemens@hirni-nas.local/Medien"))! == ("hirni-nas.local", "Medien"), "network: an SMB volume's server and share")
+    check(MountedShare.smbShare(remountURL: URL(string: "afp://server/share")) == nil, "network: other volumes are no SMB shares")
+}
+
 let missingURL = FileManager.default.temporaryDirectory
     .appendingPathComponent("gubu-missing-\(UUID().uuidString).json")
 check(FavoritesStore(fileURL: missingURL).load() == Favorite.defaults, "missing favorites fall back to defaults")

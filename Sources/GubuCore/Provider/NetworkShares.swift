@@ -110,6 +110,11 @@ public enum NetworkShares {
 public struct NetworkServer: Hashable, Sendable {
     public let name: String
     public let url: URL
+
+    public init(name: String, url: URL) {
+        self.name = name
+        self.url = url
+    }
 }
 
 /// Watches the local network for SMB servers (Macs with file sharing, NAS,
