@@ -136,6 +136,11 @@ Decided on 2026-12-18; not started.
       a checkmark per section, to choose which sections are shown.
 - [x] Sidebar: a Recents entry as in Finder, listing the files used
       last.
+- [ ] Branch view (⌃B, as in Total Commander): every file of the folder
+      and all its subfolders in one flat list, with the subfolder's path
+      beside each, to copy or move them all at once. ⌃B again goes back.
+      A warning comes first for very large folder trees. Decided on
+      2026-12-19, after the other Total Commander keys.
 
 ## Ideas 💡
 
