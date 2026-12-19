@@ -1053,3 +1053,5 @@
 "“%@” can’t keep its encoding" = "„%@“ kann seine Kodierung nicht behalten";
 "The copied text has characters that Latin-1 can’t store. Save the file as UTF-8 instead?" = "Der kopierte Text enthält Zeichen, die Latin-1 nicht speichern kann. Die Datei stattdessen als UTF-8 sichern?";
 "Save as UTF-8" = "Als UTF-8 sichern";
+"Show network shares under their server in Network" = "Netzwerkfreigaben unter ihrem Server in „Netzwerk“ zeigen";
+"On: mounted shares are listed under their server in Network. Off: under Locations, as in Finder." = "Ein: Eingehängte Freigaben stehen unter ihrem Server in „Netzwerk“. Aus: unter „Orte“, wie im Finder.";

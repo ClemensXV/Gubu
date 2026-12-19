@@ -321,7 +321,8 @@ into the pane's current folder. A folder can't be dropped into itself.
   mounted shares under it, and the saved SFTP, FTP and WebDAV servers.
   Click a server to choose among its shares, a share to connect or to show
   it; green means connected, eject disconnects. Right-click a saved server
-  or share and choose Remove from Sidebar to forget it.
+  or share and choose Remove from Sidebar to forget it. Settings can put
+  the mounted shares under Locations instead, as in Finder.
 - Drag a tab onto Favorites to add its folder there, as a folder dragged
   from the list is added; a disk, a mounted share or a cloud drive dragged
   from the sidebar itself is added the same way.

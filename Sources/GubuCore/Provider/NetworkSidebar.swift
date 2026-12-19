@@ -117,6 +117,16 @@ public enum NetworkSidebar {
         return rows.compactMap { $0 }
     }
 
+    /// The rows when mounted shares show under Locations instead: each
+    /// server keeps only its saved shares.
+    public static func withoutMountedShares(_ rows: [Row]) -> [Row] {
+        rows.map { row in
+            guard case .server(let server) = row else { return row }
+            let saved = server.shares.filter { if case .saved = $0 { return true } else { return false } }
+            return .server(Server(name: server.name, hostKey: server.hostKey, url: server.url, bookmark: server.bookmark, shares: saved))
+        }
+    }
+
     /// The share of a saved SMB server, without slashes; empty for the
     /// server itself.
     public static func shareName(_ bookmark: RemoteBookmark) -> String {

@@ -39,6 +39,11 @@ public final class SettingsWindowController: NSWindowController {
         target: nil,
         action: nil
     )
+    private let sharesUnderNetworkButton = NSButton(
+        checkboxWithTitle: NSLocalizedString("Show network shares under their server in Network", comment: "Settings checkbox"),
+        target: nil,
+        action: nil
+    )
     private let editThemeButton = NSButton(title: NSLocalizedString("Edit…", comment: "Settings button: edit the custom theme"), target: nil, action: nil)
     private var themeEditor: ThemeEditorWindowController?
     private let languagePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -149,6 +154,13 @@ public final class SettingsWindowController: NSWindowController {
             comment: "Settings tooltip"
         )
         let trashNote = secondaryLabel(NSLocalizedString("Needs Full Disk Access.", comment: "Settings note next to the Trash option"))
+        sharesUnderNetworkButton.target = self
+        sharesUnderNetworkButton.action = #selector(sharesUnderNetworkChanged(_:))
+        sharesUnderNetworkButton.state = SidebarViewController.sharesUnderNetwork ? .on : .off
+        sharesUnderNetworkButton.toolTip = NSLocalizedString(
+            "On: mounted shares are listed under their server in Network. Off: under Locations, as in Finder.",
+            comment: "Settings tooltip"
+        )
         let trashRow = NSStackView(views: [showTrashButton, trashNote, fullDiskButton])
         trashRow.orientation = .horizontal
         trashRow.spacing = 8
@@ -391,6 +403,7 @@ public final class SettingsWindowController: NSWindowController {
             firstClickButton,
             openKeyStack,
             trashRow,
+            sharesUnderNetworkButton,
             shortcutsButton,
             importFavoritesButton,
             resetButton
@@ -667,6 +680,10 @@ public final class SettingsWindowController: NSWindowController {
 
     @objc private func showTrashChanged(_ sender: NSButton) {
         SidebarViewController.showsTrash = sender.state == .on
+    }
+
+    @objc private func sharesUnderNetworkChanged(_ sender: NSButton) {
+        SidebarViewController.sharesUnderNetwork = sender.state == .on
     }
 
     @objc private func openFullDiskAccess(_ sender: Any?) {

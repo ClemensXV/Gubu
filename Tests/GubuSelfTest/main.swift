@@ -136,6 +136,11 @@ do {
         check(saved == sftp, "network: an SFTP server is a row of its own")
         check(mac.shares.isEmpty, "network: a found server without shares")
     }
+    if case .server(let nas)? = NetworkSidebar.withoutMountedShares(rows).first {
+        check(nas.shares == [.saved(medien, mountPath: "/Volumes/Medien")], "network: with shares under Locations, only the saved ones stay")
+    } else {
+        check(false, "network: with shares under Locations, only the saved ones stay")
+    }
     let offline = NetworkSidebar.rows(saved: [medien], discovered: [], mounted: [])
     if case .server(let nas)? = offline.first {
         check(nas.name == "hirni-nas" && nas.url.absoluteString == "smb://clemens@hirni-nas.local", "network: a saved share's server shows while not found")

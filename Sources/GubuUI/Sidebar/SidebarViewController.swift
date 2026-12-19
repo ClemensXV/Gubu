@@ -363,6 +363,17 @@ public final class SidebarViewController: NSViewController {
 
     /// The Trash in Locations is off by default: macOS only lets Gubu read
     /// it with Full Disk Access.
+    /// Mounted network shares under their server in Network (the default),
+    /// or under Locations, as in Finder.
+    public static let sharesUnderNetworkKey = "Gubu.sidebarSharesUnderNetwork"
+    public static var sharesUnderNetwork: Bool {
+        get { UserDefaults.standard.object(forKey: sharesUnderNetworkKey) as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: sharesUnderNetworkKey)
+            NotificationCenter.default.post(name: .gubuSidebarOptionsDidChange, object: nil)
+        }
+    }
+
     public static let showsTrashKey = "Gubu.sidebarShowsTrash"
     public static var showsTrash: Bool {
         get { UserDefaults.standard.bool(forKey: showsTrashKey) }
@@ -384,8 +395,9 @@ public final class SidebarViewController: NSViewController {
         for url in volumes {
             let values = try? url.resourceValues(forKeys: Set(keys))
             guard values?.volumeIsBrowsable ?? true else { continue }
-            // SMB shares are listed under their server in Network.
-            guard MountedShare.smbShare(remountURL: values?.volumeURLForRemounting) == nil else { continue }
+            // SMB shares are listed under their server in Network, unless
+            // the user wants them here.
+            if sharesUnderNetwork, MountedShare.smbShare(remountURL: values?.volumeURLForRemounting) != nil { continue }
 
             let isRoot = url.path == "/"
             let name = isRoot ? "Macintosh HD" : (values?.volumeName ?? url.lastPathComponent)
@@ -416,7 +428,12 @@ public final class SidebarViewController: NSViewController {
         bookmarkRows = [:]
         serverBookmarks = [:]
         connectedRows = []
-        let rows = NetworkSidebar.rows(saved: savedServers?() ?? [], discovered: networkBrowser.servers, mounted: MountedShare.current())
+        // With the shares under Locations, Network keeps only the saved ones.
+        let mounted = MountedShare.current()
+        var rows = NetworkSidebar.rows(saved: savedServers?() ?? [], discovered: networkBrowser.servers, mounted: mounted)
+        if !Self.sharesUnderNetwork {
+            rows = NetworkSidebar.withoutMountedShares(rows)
+        }
         let children = rows.map { row -> Favorite in
             switch row {
             case .saved(let bookmark):
