@@ -426,8 +426,10 @@ public final class SidebarViewController: NSViewController {
             case .server(let server):
                 let shares = server.shares.map { share -> Favorite in
                     switch share {
-                    case .saved(let bookmark, _):
-                        let favorite = Favorite(kind: .smart, name: NetworkSidebar.shareName(bookmark), symbol: "externaldrive.connected.to.line.below")
+                    case .saved(let bookmark, let mountPath):
+                        // The mount point, while mounted, so the share can be
+                        // dragged onto Favorites; a click still goes through the bookmark.
+                        let favorite = Favorite(kind: .smart, name: NetworkSidebar.shareName(bookmark), path: mountPath, symbol: "externaldrive.connected.to.line.below")
                         bookmarkRows[favorite.id] = bookmark
                         return favorite
                     case .mounted(let mount):
@@ -804,7 +806,8 @@ extension SidebarViewController: NSMenuDelegate {
     }
 
     private func section(of node: FavoriteNode) -> FavoriteNode? {
-        roots.first { $0 === node || $0.children.contains { $0 === node } }
+        // Shares sit one level deeper, under their server.
+        roots.first { $0 === node || $0.children.contains { $0 === node || $0.children.contains { $0 === node } } }
     }
 
     public func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
@@ -836,8 +839,17 @@ extension SidebarViewController: NSMenuDelegate {
             }
             outlineView.setDropItem(nil, dropChildIndex: target)
             return .move
-        case .item(let sectionKey, _):
+        case .item(let sectionKey, let key):
+            // A disk, share or cloud drive dragged onto Favorites becomes one.
+            if let group = favoritesGroup, roots.first(where: { $0.key == sectionKey }) !== group,
+               draggedFolder(section: sectionKey, key: key) != nil {
+                guard let node, section(of: node) === group else { return [] }
+                retargetFavoritesDrop(group, over: node, index: index)
+                return .link
+            }
+            // A share under its server is only dragged out, not reordered.
             guard let owner = roots.first(where: { $0.key == sectionKey }),
+                  owner.children.contains(where: { $0.key == key }),
                   let node, section(of: node) === owner else { return [] }
             if node !== owner, let row = owner.children.firstIndex(where: { $0 === node }) {
                 outlineView.setDropItem(owner, dropChildIndex: max(row + 1, firstEditableIndex(in: owner)))
@@ -861,15 +873,32 @@ extension SidebarViewController: NSMenuDelegate {
             // Between favorites, folders are added as favorites.
             guard let group = favoritesGroup, !droppedFolders(info).isEmpty,
                   let node, section(of: node) === group else { return [] }
-            if node !== group, let row = group.children.firstIndex(where: { $0 === node }) {
-                outlineView.setDropItem(group, dropChildIndex: max(row + 1, firstEditableIndex(in: group)))
-            } else if index < 0 {
-                outlineView.setDropItem(group, dropChildIndex: group.children.count)
-            } else if index < firstEditableIndex(in: group) {
-                outlineView.setDropItem(group, dropChildIndex: firstEditableIndex(in: group))
-            }
+            retargetFavoritesDrop(group, over: node, index: index)
             return .link
         }
+    }
+
+    /// A drop that adds favorites lands between them, after Recents.
+    private func retargetFavoritesDrop(_ group: FavoriteNode, over node: FavoriteNode, index: Int) {
+        if node !== group, let row = group.children.firstIndex(where: { $0 === node }) {
+            outlineView.setDropItem(group, dropChildIndex: max(row + 1, firstEditableIndex(in: group)))
+        } else if index < 0 {
+            outlineView.setDropItem(group, dropChildIndex: group.children.count)
+        } else if index < firstEditableIndex(in: group) {
+            outlineView.setDropItem(group, dropChildIndex: firstEditableIndex(in: group))
+        }
+    }
+
+    /// The local folder of a dragged sidebar row (a disk, a mounted share,
+    /// a cloud drive), found by its section and key.
+    private func draggedFolder(section sectionKey: String, key: String) -> URL? {
+        guard let owner = roots.first(where: { $0.key == sectionKey }) else { return nil }
+        let nodes = owner.children + owner.children.flatMap(\.children)
+        guard let node = nodes.first(where: { $0.key == key }),
+              tagRows[node.favorite.id] == nil, workspaceRows[node.favorite.id] == nil,
+              !isRecents(node), let url = node.url, url.isFileURL,
+              (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return nil }
+        return url
     }
 
     public func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
@@ -882,6 +911,11 @@ extension SidebarViewController: NSMenuDelegate {
             return true
         case .item(let sectionKey, let key):
             guard let owner = roots.first(where: { $0.key == sectionKey }) else { return false }
+            if let group = favoritesGroup, owner !== group, let folder = draggedFolder(section: sectionKey, key: key) {
+                let offset = firstEditableIndex(in: group)
+                apply(FavoritesEditing.add([folder], at: index < 0 ? nil : max(index - offset, 0), in: store.load()))
+                return true
+            }
             if owner === favoritesGroup, let id = UUID(uuidString: key) {
                 apply(FavoritesEditing.move(id, to: max(index - firstEditableIndex(in: owner), 0), in: store.load()))
                 return true

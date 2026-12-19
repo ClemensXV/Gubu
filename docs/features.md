@@ -323,7 +323,8 @@ into the pane's current folder. A folder can't be dropped into itself.
   it; green means connected, eject disconnects. Right-click a saved server
   or share and choose Remove from Sidebar to forget it.
 - Drag a tab onto Favorites to add its folder there, as a folder dragged
-  from the list is added.
+  from the list is added; a disk, a mounted share or a cloud drive dragged
+  from the sidebar itself is added the same way.
 - Cloud drives (iCloud Drive, Dropbox, Google Drive, OneDrive, Box) through
   their desktop sync folders.
 
