@@ -1686,6 +1686,10 @@ check(ListTextSize.clamped(3) == ListTextSize.minimum, "list text size has a low
 check(ListTextSize.clamped(99) == ListTextSize.maximum, "list text size has an upper bound")
 check(ListTextSize.bigger(than: ListTextSize.maximum) == ListTextSize.maximum, "bigger stops at the maximum")
 check(ListTextSize.smaller(than: 13) == 12, "smaller steps down by one point")
+check(ListTextSize.afterPinch(from: 13, scale: 1.03) == 13, "a small pinch keeps the size until it reaches half a point")
+check(ListTextSize.afterPinch(from: 13, scale: 1.2) == 16, "pinching out scales the text with the gesture")
+check(ListTextSize.afterPinch(from: 13, scale: 0.1) == ListTextSize.minimum, "pinching in stops at the minimum")
+check(ListTextSize.afterPinch(from: 13, scale: .nan) == 13, "a broken magnification leaves the size")
 
 // MARK: - Icon size
 

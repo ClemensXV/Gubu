@@ -96,7 +96,10 @@ public final class MainWindowController: NSWindowController {
         installTabKeyMonitor()
         applyTheme(themeStore.current, persist: false)
         rebuildThemeMenu()
-        applyListTextSize(listTextSizeStore.current)
+        showListTextSize()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(listTextSizeDidChange(_:)), name: .gubuListTextSizeDidChange, object: nil
+        )
         updateWindowTitle()
         TestWindowPlacement.placeMainWindow(window)
 
@@ -462,8 +465,16 @@ public final class MainWindowController: NSWindowController {
 
     // MARK: - List text size
 
+    /// The store tells every window, so they all follow (see below).
     private func applyListTextSize(_ size: Int) {
         listTextSizeStore.set(size)
+    }
+
+    @objc private func listTextSizeDidChange(_ note: Notification) {
+        showListTextSize()
+    }
+
+    private func showListTextSize() {
         leftTabs.applyListTextSize(listTextSizeStore.current)
         rightTabs.applyListTextSize(listTextSizeStore.current)
     }

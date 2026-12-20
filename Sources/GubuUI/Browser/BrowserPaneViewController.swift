@@ -754,6 +754,7 @@ public final class BrowserPaneViewController: NSViewController {
         tableView.onActivate = { [weak self] in self?.activate() }
         tableView.onRenameClick = { [weak self] in self?.renameAction() }
         tableView.onQuickLook = { [weak self] in self?.performQuickLook() }
+        tableView.onMagnify = { [weak self] event in self?.zoomListText(magnify: event) }
         tableView.onContextMenu = { [weak self] in self?.updateContextMenuItems() }
         tableView.onOpen = { [weak self] in self?.openSelection() }
         tableView.onOpenElsewhere = { [weak self] destination in self?.openFocused(in: destination) }
@@ -1447,6 +1448,26 @@ public final class BrowserPaneViewController: NSViewController {
         listTextSize = CGFloat(size)
         tableView.rowHeight = (22 * listTextSize / CGFloat(ListTextSize.standard)).rounded()
         tableView.reloadData()
+    }
+
+    /// The list text size and the magnification when the current pinch
+    /// began; nil between pinches.
+    private var listPinch: (start: Int, scale: Double)?
+
+    /// Pinching on the trackpad over the list sizes its text, as ⌘+ / ⌘−
+    /// do, in every pane: the store tells the windows.
+    private func zoomListText(magnify event: NSEvent) {
+        let store = ListTextSizeStore.shared
+        if event.phase.contains(.began) || listPinch == nil {
+            listPinch = (store.current, 1)
+        }
+        guard var pinch = listPinch else { return }
+        pinch.scale *= 1 + Double(event.magnification)
+        listPinch = pinch
+        store.set(ListTextSize.afterPinch(from: pinch.start, scale: pinch.scale))
+        if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+            listPinch = nil
+        }
     }
 
     // MARK: - Icon size
@@ -3531,11 +3552,18 @@ private final class ThemedRowView: NSTableRowView {
 /// active leaves commands (copy, trash, paste) pointed at the other pane.
 final class ActivatingTableView: NSTableView, FirstClickTarget {
     var onContextMenu: (() -> Void)?
+    /// Pinching: sizes the list text.
+    var onMagnify: ((NSEvent) -> Void)?
     var onActivate: (() -> Void)?
     var onQuickLook: (() -> Void)?
     /// A second, slow click on the name of the only selected item: rename it.
     var onRenameClick: (() -> Void)?
     private let renameClick = SlowClickRename()
+
+    override func magnify(with event: NSEvent) {
+        guard let onMagnify else { return super.magnify(with: event) }
+        onMagnify(event)
+    }
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)

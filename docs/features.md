@@ -78,7 +78,8 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   toolbar that follows it.
 - Live refresh through FSEvents, rounded rows, an orange accent on the active
   pane, and a gray selection in the inactive one.
-- Bigger and smaller list text with ⌘+ / ⌘− / ⌘0.
+- Bigger and smaller list text with ⌘+ / ⌘− / ⌘0, or by pinching on the
+  trackpad over a list. The size is the same in every pane and window.
 - The icon view shows thumbnails of pictures, PDFs, videos and other
   documents, made by Quick Look as in Finder; files on servers keep their
   type icon.
