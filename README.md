@@ -27,13 +27,17 @@ was called Hippo before.
 - **A terminal built in.** Open a shell in the pane's folder as a tab next to
   the preview (⇧⌘T). It keeps running while the area is closed, and files
   dropped on it type in their paths.
+- **Keys for Commander users.** Pick the Finder layout or Classic Commander:
+  F5 copy, F6 move, ⌃D for the favorites hotlist, ⌥F1 / ⌥F2 for the disk
+  and server list of each side, ⌃⇧← / ⌃⇧→ to open a folder on one side.
 - **Finder-grade drag and drop.** Drop onto a folder, use ⌥ to copy, ⌘ to
   move, ⌥⌘ to make an alias. Moves stay moves on one disk, and copies
   happen across disks.
 - **Sizes for real.** Folder sizes show up in the Size column on their own,
   while network and cloud folders are left alone unless you ask.
 - **Talks to your servers.** SFTP, FTP/FTPS, WebDAV and SMB, plus the cloud
-  folders of iCloud Drive, Dropbox, Google Drive, OneDrive and Box.
+  folders of iCloud Drive, Dropbox, Google Drive, OneDrive and Box. Each
+  file server shows in the sidebar with its shares under it.
 - **Knows Git.** Status letters on every file, branch and ahead/behind in the
   status bar, and stage, unstage, discard and commit from the menu.
 - **Never loses a byte.** Transfers write to a hidden staging name and rename
