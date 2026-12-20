@@ -79,28 +79,10 @@ Gubu runs on **macOS 14 Sonoma or newer**, on Apple silicon and Intel Macs
 (one universal app). Download `Gubu.zip` from the
 [Releases](../../releases) page, unzip it and move Gubu to Applications.
 
-Gubu is not notarized by Apple (that needs a paid developer account), so
-macOS blocks the first start. Clicking the warning away is not enough. Do
-this once:
-
-1. Open Gubu. macOS says it can't check it; click **Done** (not Move to Trash).
-2. Open System Settings › Privacy & Security and scroll down to Security.
-   There is a line about Gubu: click **Open Anyway**.
-3. Confirm with your password or Touch ID, then click **Open Anyway** once more.
-
-After that Gubu starts normally, also after updates installed the same way.
-On macOS 14 Sonoma a right-click on Gubu › Open does the same; from macOS 15
-Sequoia on that no longer works.
-
-If you are at home in Terminal, this does the same in one step (it removes
-the "downloaded from the internet" mark from the app):
-
-```bash
-xattr -dr com.apple.quarantine /Applications/Gubu.app
-```
-
-Only do this for an app you trust and got from this repository's Releases
-page.
+Gubu is signed with a Developer ID and notarized by Apple (from version
+0.3.0 on), so it opens with a double-click like any app from the web.
+Versions before 0.3.0 need System Settings › Privacy & Security ›
+**Open Anyway** once.
 
 To build Gubu from source, see [Building](docs/building.md).
 
