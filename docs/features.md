@@ -360,9 +360,11 @@ into the pane's current folder. A folder can't be dropped into itself.
   changes go straight into the layout in use. Taking a key that is already
   used offers to move it.
 - Export the layout in use to a file and import it again, on this Mac or
-  another one (Import… and Export… beside Save As…). The file is JSON with keys
-  written as text, such as `"cmd+shift+n"` or `"F5"`, so it can be read and
-  edited by hand; an imported layout is saved under a name and used.
+  another one (Import… and Export… beside Save As…). The file is JSON and lists every
+  command with its place in the menu and its keys, written as text such as
+  `"cmd+shift+n"` or `"F5"`, so it shows what there is to change and can be
+  edited by hand; on import, keys that differ from the preset's become your
+  own, and the layout is saved under a name and used.
 - Next Shortcut Layout (⌃⌥⌘L) goes through the layouts one by one, for a
   laptop keyboard here and one with real F-keys there; a short message
   names the layout and goes away by itself. That key is the same in all
