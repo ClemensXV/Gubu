@@ -884,6 +884,33 @@ func runInterfaceTests(_ driver: AppDriver) {
         driver.send("contextTargets", values)
         return driver.waitForLine(after: before) { $0.hasPrefix("[contextTargets]") }
     }
+    // A second click on a name renames only within 2.5 seconds.
+    func isRenaming(clicksApart pause: TimeInterval) -> Bool {
+        // Selected beforehand: the Finder selection takes no click while
+        // another app is in front, as in a test run.
+        select("alpha.txt")
+        Thread.sleep(forTimeInterval: 0.3)
+        click("alpha.txt")
+        Thread.sleep(forTimeInterval: pause)
+        click("alpha.txt")
+        Thread.sleep(forTimeInterval: 1.2)
+        let before = driver.mark
+        driver.send("editedText")
+        let renaming = driver.waitForLine(after: before) { $0.hasPrefix("[editedText]") } == "[editedText] alpha.txt"
+        if renaming { driver.send("numberKey", ["code": "53", "modifiers": "0", "characters": "\u{1B}"]) }
+        Thread.sleep(forTimeInterval: 0.3)
+        return renaming
+    }
+    check(driver.navigate(to: marks) != nil, "a folder opens for renaming by click")
+    for style in ["finder", "commander", "commanderLeft"] {
+        driver.send("selectionStyle", ["name": style])
+        check(isRenaming(clicksApart: 1), "a second click after a second renames (\(style))")
+        check(!isRenaming(clicksApart: 3), "after three seconds it does not (\(style))")
+        Thread.sleep(forTimeInterval: 2.6)
+    }
+    driver.send("selectionStyle", ["name": "finder"])
+    select("Sub")
+    _ = expect("the first item is selected again") { $0.active.selected == ["Sub"] }
     let down = "\u{F701}"
     driver.send("selectionStyle", ["name": "commander"])
     check(driver.navigate(to: marks) != nil, "a folder opens with the commander selection")

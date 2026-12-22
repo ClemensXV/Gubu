@@ -423,6 +423,9 @@ final class TestingBridge: NSObject {
             let ran = controller.testNumberKey(code: UInt16(payload.value("code") ?? "") ?? 0, characters: payload.values["characters"] ?? "", modifiers: with)
             ScriptedDialogAnswers.log("[numberKey] \(ran)" + (controller.testEditedText.map { " editing=\($0)" } ?? ""))
 
+        case "editedText":
+            ScriptedDialogAnswers.log("[editedText] \(controller.testEditedText ?? "-")")
+
         case "listKey":
             // `code` is the key code; `modifiers` as for `menuKey`.
             let pressed = ShortcutModifiers(rawValue: Int(payload.value("modifiers") ?? "") ?? 0)

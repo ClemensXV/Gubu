@@ -3931,8 +3931,10 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
         let clickedRow = row(at: point)
         // As in Finder: clicking the name of the item that was already the
         // only one selected, in the active list, renames it after a moment
-        // (unless it turns into a double-click or a drag).
-        let wasOnlySelected = clickedRow >= 0 && selectedRowIndexes == [clickedRow] && window?.firstResponder === self
+        // (unless it turns into a double-click or a drag). Only soon after
+        // the first click: later, a click is just a click.
+        let isSecondClick = renameClick.isSecondClick(event, on: clickedRow)
+        let wasOnlySelected = isSecondClick && clickedRow >= 0 && selectedRowIndexes == [clickedRow] && window?.firstResponder === self
         renameClick.cancel()
         onActivate?()
         // With the right button marking there is no selection frame, as in
@@ -4388,7 +4390,8 @@ final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         let path = tilePath(at: point)
-        var wasOnlySelected = path != nil && selectionIndexPaths == [path!] && window?.firstResponder === self
+        let isSecondClick = renameClick.isSecondClick(event, on: path)
+        var wasOnlySelected = isSecondClick && path != nil && selectionIndexPaths == [path!] && window?.firstResponder === self
         renameClick.cancel()
         onActivate?()
         if let commander {
@@ -5177,11 +5180,27 @@ private final class SlowClickRename {
     private var work: DispatchWorkItem?
     /// When items were last dragged out of the list, in event time.
     private var lastDragBegan: TimeInterval = 0
+    /// The last plain click: what it was on, and when, in event time.
+    private var lastClick: (target: AnyHashable, time: TimeInterval)?
+    /// How soon the second click has to follow the first to rename.
+    static let window: TimeInterval = 2.5
+
+    /// Notes a press of the left button, and tells whether it follows a
+    /// click on the same item soon enough to rename it.
+    func isSecondClick(_ event: NSEvent, on target: AnyHashable) -> Bool {
+        let isPlain = event.clickCount == 1
+            && event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty
+        let previous = lastClick
+        lastClick = isPlain ? (target, event.timestamp) : nil
+        guard isPlain, let previous, previous.target == target else { return false }
+        return event.timestamp - previous.time <= Self.window
+    }
 
     /// Items are being dragged: a pending rename must not open the name
     /// for editing in the middle of the drag or after the drop.
     func noteDragBegan() {
         cancel()
+        lastClick = nil
         lastDragBegan = ProcessInfo.processInfo.systemUptime
     }
 

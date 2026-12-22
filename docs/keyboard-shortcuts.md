@@ -15,7 +15,7 @@ where the layouts Classic Commander and Windows and Linux are too.
 | New Folder (named in place) / with Selection | ⇧⌘N / ⌃⌘N |
 | New File (an empty .txt, named in place) | ⌥⌘N |
 | Make Alias | ⌃⌘A |
-| Rename in place (or click a selected name again) / Batch Rename | ↩ / ⌥⌘R |
+| Rename in place (or click a name twice, slowly, within 2.5 seconds) / Batch Rename | ↩ / ⌥⌘R |
 | Duplicate | ⌘D |
 | Open / Edit | ⌘O or ⌘↓ / ⌘E |
 | Open folder in a new tab in the other pane / the other pane / a new tab here | ⌘↩ / ⌥↩ / ⌥⌘↩, or double-click with ⌘ / ⌥ / ⌥⌘ |
