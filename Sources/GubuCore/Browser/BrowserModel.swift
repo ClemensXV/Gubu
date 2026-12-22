@@ -274,11 +274,20 @@ public final class BrowserModel {
         if items.count != before { notify() }
     }
 
+    /// Shows a renamed item under its new name at once (also when only the
+    /// case changed), without waiting for a whole new listing.
+    public func replaceRenamed(_ old: URL, with item: FileItem) {
+        guard let index = items.firstIndex(where: { $0.url.standardizedFileURL == old.standardizedFileURL }) else { return }
+        items[index] = item
+        notify()
+    }
+
     /// Puts an item Gubu just made (New Folder, New File) into the listing
     /// at once, so it can be named without waiting for a whole new listing:
     /// in a large or busy folder that can take seconds.
     public func insertCreated(_ item: FileItem) {
-        guard item.url.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL,
+        // Compared by path: a URL with a trailing slash differs from one without.
+        guard item.url.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path,
               !items.contains(where: { $0.url.standardizedFileURL == item.url.standardizedFileURL }) else { return }
         items.append(item)
         notify()

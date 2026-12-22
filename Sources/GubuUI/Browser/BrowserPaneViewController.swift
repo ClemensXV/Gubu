@@ -799,16 +799,7 @@ public final class BrowserPaneViewController: NSViewController {
         scrollView.autohidesScrollers = true
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.borderType = .noBorder
-        // As in Finder: there is always some free space below the last row,
-        // to right-click for New Folder and Paste even in a full folder.
-        let top = scrollView.contentInsets.top
-        scrollView.automaticallyAdjustsContentInsets = false
-        scrollView.contentInsets = NSEdgeInsets(top: top, left: 0, bottom: Self.freeSpaceBelowList, right: 0)
-        scrollView.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: -Self.freeSpaceBelowList, right: 0)
     }
-
-    /// Free space kept below the last row of the list.
-    static let freeSpaceBelowList: CGFloat = 48
 
     private func addColumn(
         id: String,
@@ -1758,6 +1749,7 @@ public final class BrowserPaneViewController: NSViewController {
         tableView.backgroundColor = background
         scrollView.backgroundColor = background
         tableView.usesAlternatingRowBackgroundColors = theme.alternateBackground == nil
+        tableView.themeStripes = theme.alternateBackgroundColor.map { (background, $0) }
         iconScrollView.backgroundColor = background
         collectionView.backgroundColors = [background]
         tableView.reloadData()
@@ -2838,7 +2830,13 @@ public final class BrowserPaneViewController: NSViewController {
         Task { [weak self] in
             guard await operation.run(), let self else { return }
             // The renamed item stays selected, as in Finder.
-            if let destination = operation.destination { self.selectedURLCache = [destination] }
+            if let destination = operation.destination {
+                self.selectedURLCache = [destination]
+                // Shown under its new name at once; the listing follows.
+                if !self.model.isRemote, let renamed = LocalFileProvider().item(at: destination) {
+                    self.model.replaceRenamed(item.url, with: renamed)
+                }
+            }
             self.model.reload()
         }
     }
@@ -3677,6 +3675,47 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
     /// A second, slow click on the name of the only selected item: rename it.
     var onRenameClick: (() -> Void)?
     private let renameClick = SlowClickRename()
+
+    /// As in Finder: there is always some free space below the last row, part
+    /// of the list itself, so a click there deselects, a drag draws a
+    /// selection frame and a right-click offers New Folder and Paste, even
+    /// in a full folder.
+    /// Whole rows, so the stripes below go on exactly as in the list.
+    static let freeRowsBelow: CGFloat = 2
+
+    /// The height of one row with its spacing: the stripe pitch.
+    private var rowPitch: CGFloat { rowHeight + intercellSpacing.height }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        var size = newSize
+        if numberOfRows > 0 {
+            let rowsBottom = rect(ofRow: numberOfRows - 1).maxY
+            size.height = max(size.height, rowsBottom + Self.freeRowsBelow * rowPitch)
+        }
+        super.setFrameSize(size)
+    }
+
+    /// A theme's own row colors (background, alternate). AppKit continues
+    /// its system stripes below the last row by itself; a theme's rows are
+    /// drawn by their row views, so below them the stripes are drawn here.
+    var themeStripes: (NSColor, NSColor)? {
+        didSet { needsDisplay = true }
+    }
+
+    override func drawBackground(inClipRect clipRect: NSRect) {
+        super.drawBackground(inClipRect: clipRect)
+        guard let (background, alternate) = themeStripes, rowPitch > 0 else { return }
+        let firstFree = numberOfRows > 0 ? rect(ofRow: numberOfRows - 1).maxY : 0
+        guard clipRect.maxY > firstFree else { return }
+        var index = numberOfRows
+        var y = firstFree
+        while y < clipRect.maxY {
+            (index % 2 == 0 ? background : alternate).setFill()
+            NSRect(x: clipRect.minX, y: y, width: clipRect.width, height: rowPitch).fill()
+            y += rowPitch
+            index += 1
+        }
+    }
 
     override func magnify(with event: NSEvent) {
         guard let onMagnify else { return super.magnify(with: event) }
