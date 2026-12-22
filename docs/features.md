@@ -339,8 +339,11 @@ into the pane's current folder. A folder can't be dropped into itself.
 
 - Folder sizes appear in the Size column automatically and are computed in
   the background. Calculate Folder Size (⇧⌘S) does it on demand.
-- Network and cloud folders are skipped by default. Turn on View ▸ Also in
-  Network and Cloud Folders to include them.
+- Network and cloud folders are skipped by default, also where they lie
+  inside a local folder: the automatic size of the home folder's Library
+  leaves out iCloud Drive, OneDrive and the like. Turn on View ▸ Also in
+  Network and Cloud Folders to include them; Calculate Folder Size always
+  counts everything.
 
 ## Search
 

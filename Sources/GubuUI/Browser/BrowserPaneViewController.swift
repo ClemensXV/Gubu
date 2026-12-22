@@ -1475,6 +1475,7 @@ public final class BrowserPaneViewController: NSViewController {
         let cancel = autoSizeCancel.flatMap { $0.isCancelled ? nil : $0 } ?? FolderSizer.CancelFlag()
         autoSizeCancel = cancel
         let directory = model.directory
+        let skipsRemote = !FolderSizer.isAutomaticForRemote
         for url in urls where folderSizes[url] == nil {
             pendingFolderSizes.insert(url)
         }
@@ -1482,7 +1483,7 @@ public final class BrowserPaneViewController: NSViewController {
         Task { [weak self] in
             for url in urls {
                 guard let self, !cancel.isCancelled, self.model.directory == directory else { return }
-                let size = await FolderSizer.size(of: url, cancel: cancel)
+                let size = await FolderSizer.size(of: url, cancel: cancel, skippingNetworkAndCloud: skipsRemote)
                 guard !cancel.isCancelled else { return }
                 self.pendingFolderSizes.remove(url)
                 if let size { self.folderSizes[url] = size }

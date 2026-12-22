@@ -2125,6 +2125,20 @@ do {
     check(FolderSizer.isNetworkOrCloud(home.appendingPathComponent("Library/CloudStorage/OneDrive-Test/Docs")), "OneDrive-style folders count as cloud")
     check(FolderSizer.isNetworkOrCloud(home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")), "iCloud Drive counts as cloud")
     check(!FolderSizer.isNetworkOrCloud(FileManager.default.temporaryDirectory), "a local folder is not network or cloud")
+    // Cloud folders inside a local one, in a home folder made for the test.
+    let sizeHome = FileManager.default.temporaryDirectory.appendingPathComponent("gubu-sizes-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: sizeHome) }
+    for (path, bytes) in [("Library/local.bin", 10), ("Library/CloudStorage/OneDrive/a.bin", 100), ("Library/Mobile Documents/b.bin", 1000), ("Backup/Library/CloudStorage/c.bin", 10000)] {
+        let file = sizeHome.appendingPathComponent(path)
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(count: bytes).write(to: file)
+    }
+    let everything = await FolderSizer.size(of: sizeHome, home: sizeHome)
+    check(everything == 11110, "a size on demand counts cloud folders too")
+    let withoutCloud = await FolderSizer.size(of: sizeHome, skippingNetworkAndCloud: true, home: sizeHome)
+    check(withoutCloud == 10010, "an automatic size leaves out the cloud folders inside, but not a copy of one (\(withoutCloud ?? -1))")
+    let cloudItself = await FolderSizer.size(of: sizeHome.appendingPathComponent("Library/CloudStorage"), skippingNetworkAndCloud: true, home: sizeHome)
+    check(cloudItself == nil, "a cloud folder itself gets no automatic size")
 }
 
 
