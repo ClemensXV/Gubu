@@ -954,10 +954,14 @@ func runInterfaceTests(_ driver: AppDriver) {
     _ = expect("typing a name's first letters goes to the tile") { $0.active.cursor == "Neue Datei.txt" }
     click("gamma.txt", ["right": "1"])
     driver.send("listFrame", ["name": "zeta.txt"])
-    _ = expect("a frame drawn around tiles adds to the marks") { Set(["gamma.txt", "zeta.txt"]).isSubset(of: $0.active.selected) }
+    Thread.sleep(forTimeInterval: 0.3)
+    _ = expect("with the right button marking, the left one draws no frame around tiles") { $0.active.selected == ["gamma.txt"] }
     _ = iconSize(["mode": "list"])
     Thread.sleep(forTimeInterval: 0.4)
-    _ = expect("back in the list the marks are the same") { Set(["gamma.txt", "zeta.txt"]).isSubset(of: $0.active.selected) }
+    _ = expect("back in the list the marks are the same") { $0.active.selected == ["gamma.txt"] }
+    driver.send("listFrame", ["name": "zeta.txt"])
+    Thread.sleep(forTimeInterval: 0.3)
+    _ = expect("nor in the list") { $0.active.selected == ["gamma.txt"] }
     key(53, "\u{1B}")
 
     // MARK: Total Commander's other mouse mode: the left button marks

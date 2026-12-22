@@ -30,7 +30,7 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   files; off by default). A cursor, drawn as a frame, moves over the list
   with the arrow keys, Home, End, Page Up and Page Down (⇧ marks on the
   way) or a click, and files stay marked, drawn filled (orange in the Gubu
-  theme).
+  theme), in a weaker shade on the inactive side.
   Space marks the file under the cursor, Insert and ⇧↓ / ⇧↑ mark it and move
   on, a right-click or ⌘-click toggles a file, dragging with the right
   button marks every file passed, ⇧-click marks a range, Esc takes all marks
@@ -41,7 +41,8 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   icon view, where ⇧ with any arrow key marks, and the marks stay when you
   switch between the two.
 - Both mouse modes of Total Commander: **right mouse button**, as described
-  above, or **left mouse button**, as in Windows: a frame drawn with the left
+  above, where the left button draws no selection frame but drags files from
+  anywhere in their row, or **left mouse button**, as in Windows: a frame drawn with the left
   button marks the files it touches, a plain click takes all marks away,
   ⌘-click and ⇧-click add single files and ranges, and a right-click opens
   the context menu at once. The keys are the same in both.

@@ -3813,9 +3813,8 @@ final class ThemedRowView: NSTableRowView {
             super.drawBackground(in: dirtyRect)
         }
         guard separatesCursor, isMarked else { return }
-        (showsSelection
-            ? theme.selectionColor ?? .gubuAccent
-            : .unemphasizedSelectedContentBackgroundColor).setFill()
+        // Marks keep their color in the inactive pane, only weaker.
+        (theme.selectionColor ?? .gubuAccent).withAlphaComponent(showsSelection ? 1 : 0.4).setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 5, yRadius: 5).fill()
     }
 
@@ -3923,10 +3922,16 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
         let wasOnlySelected = clickedRow >= 0 && selectedRowIndexes == [clickedRow] && window?.firstResponder === self
         renameClick.cancel()
         onActivate?()
+        // With the right button marking there is no selection frame, as in
+        // Total Commander: the left button drags files from anywhere in
+        // their row, and on free space it does nothing.
+        let hasFrame = commander?.marksWithLeftButton ?? true
+        let grabsItem = isOnItem(point) || (!hasFrame && clickedRow >= 0)
         if let commander {
             commander.endContextMenu()
+            if !hasFrame, clickedRow < 0, event.clickCount == 1 { return }
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-            if clickedRow >= 0, flags == .command || flags == .shift, isOnItem(point) || event.clickCount > 1 {
+            if clickedRow >= 0, flags == .command || flags == .shift, grabsItem || event.clickCount > 1 {
                 if flags == .command {
                     commander.toggleMark(row: clickedRow)
                 } else if event.clickCount == 1 {
@@ -3938,14 +3943,14 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
             }
             // With the left button marking, a click takes the marks away,
             // but a press on a marked file may be the start of a drag.
-            let pressesMarked = clickedRow >= 0 && isOnItem(point) && commander.isMarked(row: clickedRow)
+            let pressesMarked = clickedRow >= 0 && grabsItem && commander.isMarked(row: clickedRow)
             if commander.marksWithLeftButton, flags.isEmpty, !pressesMarked { commander.clearMarks() }
             // The table ignores clicks while Gubu is still becoming active.
             if event.clickCount == 1, flags.isEmpty, clickedRow >= 0, !commander.isMarked(row: clickedRow),
                delegate?.tableView?(self, shouldSelectRow: clickedRow) != false {
                 selectRowIndexes([clickedRow], byExtendingSelection: false)
             }
-            if event.clickCount == 1, flags.isEmpty, isOnItem(point), commander.isMarked(row: clickedRow) {
+            if event.clickCount == 1, flags.isEmpty, grabsItem, commander.isMarked(row: clickedRow) {
                 let severalMarked = commander.markedRows.count > 1
                 pressMarkedRow(clickedRow, with: event, commander: commander)
                 if commander.marksWithLeftButton, !renameClick.dragBegan(since: event) {
@@ -3961,7 +3966,7 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
         // As in Finder's list: dragging from a file's name or icon moves the
         // files; dragging from anywhere else draws a selection frame.
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard event.clickCount == 1, flags.isSubset(of: [.command, .shift]), !isOnItem(point) else {
+        guard event.clickCount == 1, flags.isSubset(of: [.command, .shift]), !grabsItem else {
             let start = NSEvent.mouseLocation
             // The click that brings Gubu forward: the app may become active
             // only a moment later, and until then the table ignores clicks on
@@ -4651,9 +4656,9 @@ final class IconItemView: NSCollectionViewItem {
     private func updateBackground() {
         if let mark, highlightState != .asDropTarget {
             view.layer?.cornerRadius = 6
+            // Marks keep their color in the inactive pane, only weaker.
             view.layer?.backgroundColor = !mark.isMarked ? NSColor.clear.cgColor
-                : hidesSelection ? NSColor.unemphasizedSelectedContentBackgroundColor.cgColor
-                : mark.color.withAlphaComponent(0.55).cgColor
+                : mark.color.withAlphaComponent(hidesSelection ? 0.28 : 0.55).cgColor
             view.layer?.borderWidth = mark.isCursor ? 1.5 : 0
             view.layer?.borderColor = (hidesSelection ? NSColor.tertiaryLabelColor
                 : mark.isMarked ? .labelColor : .gubuAccent).cgColor

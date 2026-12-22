@@ -140,7 +140,8 @@ extension BrowserCollectionView {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard let path, let row = commander.row(for: path) else {
             if commander.marksWithLeftButton, flags.isEmpty { commander.clearMarks() }
-            if event.clickCount == 1, flags.isSubset(of: [.command, .shift]) {
+            // Total Commander has a selection frame only in this mode.
+            if commander.marksWithLeftButton, event.clickCount == 1, flags.isSubset(of: [.command, .shift]) {
                 trackMarkingFrame(from: point, mouseDown: event, inverting: flags == .command, commander)
             }
             return true
