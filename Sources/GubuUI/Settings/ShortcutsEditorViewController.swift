@@ -191,8 +191,9 @@ public struct ShortcutEntry: Sendable {
 }
 
 /// Lists every menu command, edits its key, and keeps layouts under names.
+/// It is the Keyboard tab of the Settings window.
 @MainActor
-public final class ShortcutsWindowController: NSWindowController, NSSearchFieldDelegate {
+public final class ShortcutsEditorViewController: NSViewController, NSSearchFieldDelegate {
     public var onChange: (() -> Void)?
     /// Supplies the menu commands, in menu order.
     public var entries: (() -> [ShortcutEntry])?
@@ -200,10 +201,10 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
     private let store: ShortcutStore
     private let layoutPopup = NSPopUpButton()
     private let saveAsButton = NSButton()
-    /// Rename, Delete, Import and Export, in one menu.
-    private let actionButton = NSPopUpButton(frame: .zero, pullsDown: true)
-    private let renameItem = NSMenuItem()
-    private let deleteItem = NSMenuItem()
+    private let renameButton = NSButton()
+    private let deleteButton = NSButton()
+    private let importButton = NSButton()
+    private let exportButton = NSButton()
     private let layoutDescription = NSTextField(wrappingLabelWithString: "")
     private let searchField = NSSearchField()
     private let tableView = NSTableView()
@@ -213,21 +214,20 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
     /// The keys every command has now, each key with one command only.
     private var resolved: [String: [KeyboardShortcut]] = [:]
 
+    /// The tab is wider than the others: the layout row holds six controls.
+    static let size = NSSize(width: 780, height: 560)
+
     public init(store: ShortcutStore = ShortcutStore()) {
         self.store = store
-        let window = ClickThroughWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 600),
-            styleMask: [.titled, .closable, .resizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = NSLocalizedString("Keyboard Shortcuts", comment: "Shortcuts window title")
-        window.isReleasedWhenClosed = false
-        window.tabbingMode = .disallowed
-        window.minSize = NSSize(width: 520, height: 360)
-        TestWindowPlacement.place(window)
-        super.init(window: window)
-        configureContent()
+        super.init(nibName: nil, bundle: nil)
+        title = NSLocalizedString("Keyboard", comment: "Settings tab")
+    }
+
+    public override func loadView() {
+        let content = NSView(frame: NSRect(origin: .zero, size: Self.size))
+        view = content
+        preferredContentSize = Self.size
+        configureContent(in: content)
     }
 
     @available(*, unavailable)
@@ -237,20 +237,19 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
 
     /// Shows the layout in use again, after it was changed from outside.
     public func refresh() {
-        guard window?.isVisible == true else { return }
+        guard isViewLoaded, view.window?.isVisible == true else { return }
         reloadAll()
     }
 
-    public func present() {
+    /// Reads the commands and keys again; called when the tab is shown.
+    public func reload() {
+        _ = view
         reloadAll()
-        showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
     }
 
     // MARK: - Layout
 
-    private func configureContent() {
-        guard let content = window?.contentView else { return }
+    private func configureContent(in content: NSView) {
 
         let layoutLabel = NSTextField(labelWithString: NSLocalizedString("Layout:", comment: "Shortcuts window label before the layout menu"))
         layoutLabel.textColor = .secondaryLabelColor
@@ -260,16 +259,27 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
         layoutPopup.action = #selector(layoutChanged(_:))
         layoutPopup.toolTip = NSLocalizedString("Choose a ready-made layout or one you saved", comment: "Shortcuts window tooltip")
 
-        saveAsButton.title = NSLocalizedString("Save As…", comment: "Shortcuts window button")
-        saveAsButton.toolTip = NSLocalizedString("Save the keys shown here as a layout with its own name", comment: "Shortcuts window tooltip")
-        saveAsButton.target = self
-        saveAsButton.action = #selector(saveLayoutAs(_:))
-        saveAsButton.bezelStyle = .rounded
-        saveAsButton.controlSize = .small
+        for (button, title, tip, action) in [
+            (saveAsButton, NSLocalizedString("Save As…", comment: "Shortcuts window button"),
+             NSLocalizedString("Save the keys shown here as a layout with its own name", comment: "Shortcuts window tooltip"), #selector(saveLayoutAs(_:))),
+            (renameButton, NSLocalizedString("Rename…", comment: "Shortcuts window button"),
+             NSLocalizedString("Give the saved layout another name", comment: "Shortcuts window tooltip"), #selector(renameLayout(_:))),
+            (deleteButton, NSLocalizedString("Delete", comment: "Shortcuts window button"),
+             NSLocalizedString("Delete the saved layout; the keys in use stay as they are", comment: "Shortcuts window tooltip"), #selector(deleteLayout(_:))),
+            (importButton, NSLocalizedString("Import…", comment: "Shortcuts window button"),
+             NSLocalizedString("Add a layout from a file and use it", comment: "Shortcuts window tooltip"), #selector(importLayout(_:))),
+            (exportButton, NSLocalizedString("Export…", comment: "Shortcuts window button"),
+             NSLocalizedString("Save the layout in use as a file, to keep it or use it on another Mac", comment: "Shortcuts window tooltip"), #selector(exportLayout(_:)))
+        ] {
+            button.title = title
+            button.toolTip = tip
+            button.target = self
+            button.action = action
+            button.bezelStyle = .rounded
+            button.controlSize = .small
+        }
 
-        configureActionButton()
-
-        let layoutRow = NSStackView(views: [layoutLabel, layoutPopup, saveAsButton, actionButton])
+        let layoutRow = NSStackView(views: [layoutLabel, layoutPopup, saveAsButton, renameButton, deleteButton, importButton, exportButton])
         layoutRow.orientation = .horizontal
         layoutRow.spacing = 8
         layoutRow.translatesAutoresizingMaskIntoConstraints = false
@@ -367,37 +377,6 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
         ])
     }
 
-    private func configureActionButton() {
-        actionButton.bezelStyle = .rounded
-        actionButton.controlSize = .small
-        actionButton.autoenablesItems = false
-        actionButton.imagePosition = .imageOnly
-        actionButton.toolTip = NSLocalizedString("Rename, delete, import or export a layout", comment: "Shortcuts window tooltip")
-        actionButton.setAccessibilityLabel(NSLocalizedString("Layout Actions", comment: "Accessibility label of the shortcuts window's action menu"))
-        guard let menu = actionButton.menu else { return }
-        // A pull-down button shows its first item as its face.
-        let face = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-        face.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: nil)
-        menu.addItem(face)
-
-        func item(_ item: NSMenuItem, _ title: String, _ tip: String, _ action: Selector) -> NSMenuItem {
-            item.title = title
-            item.toolTip = tip
-            item.target = self
-            item.action = action
-            return item
-        }
-        menu.addItem(item(renameItem, NSLocalizedString("Rename…", comment: "Shortcuts window menu item"),
-                          NSLocalizedString("Give the saved layout another name", comment: "Shortcuts window tooltip"), #selector(renameLayout(_:))))
-        menu.addItem(item(deleteItem, NSLocalizedString("Delete", comment: "Shortcuts window menu item"),
-                          NSLocalizedString("Delete the saved layout; the keys in use stay as they are", comment: "Shortcuts window tooltip"), #selector(deleteLayout(_:))))
-        menu.addItem(.separator())
-        menu.addItem(item(NSMenuItem(), NSLocalizedString("Import Layout…", comment: "Shortcuts window menu item"),
-                          NSLocalizedString("Add a layout from a file and use it", comment: "Shortcuts window tooltip"), #selector(importLayout(_:))))
-        menu.addItem(item(NSMenuItem(), NSLocalizedString("Export Layout…", comment: "Shortcuts window menu item"),
-                          NSLocalizedString("Save the layout in use as a file, to keep it or use it on another Mac", comment: "Shortcuts window tooltip"), #selector(exportLayout(_:))))
-    }
-
     // MARK: - State
 
     private func reloadAll() {
@@ -440,8 +419,8 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
         } else {
             layoutPopup.selectItem(at: ShortcutPreset.allCases.firstIndex(of: store.preset) ?? 0)
         }
-        renameItem.isEnabled = active != nil
-        deleteItem.isEnabled = active != nil
+        renameButton.isEnabled = active != nil
+        deleteButton.isEnabled = active != nil
 
         if let active {
             layoutDescription.stringValue = String(
@@ -751,7 +730,7 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
 
 // MARK: - Table
 
-extension ShortcutsWindowController: NSTableViewDataSource, NSTableViewDelegate {
+extension ShortcutsEditorViewController: NSTableViewDataSource, NSTableViewDelegate {
     public func numberOfRows(in tableView: NSTableView) -> Int {
         shown.count
     }

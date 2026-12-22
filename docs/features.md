@@ -346,8 +346,11 @@ into the pane's current folder. A folder can't be dropped into itself.
   own** in Settings (New…, Edit…): each color is the default, a macOS color
   that follows your accent and light or dark mode, or your own from the
   palette or as a hex code. Changes show live while you edit.
+- Settings in five tabs: General, Appearance, Files & Folders, Apps and
+  Keyboard. The window takes the height of the tab shown, so it fits small
+  screens.
 - Keyboard shortcuts: every command in the menu bar can get any key, and
-  a second one beside it (Settings ▸ Keyboard Shortcuts, with search by
+  a second one beside it (Settings ▸ Keyboard, with search by
   name or key). Start from **Gubu Default** (close to Finder, plus F5 copy
   and F6 move), **Classic Commander** (F3 view, F4 edit, F5 copy, F6 move,
   F7 new folder, F8 delete, ⌃Q preview, ⌃L folder size, ⌃⇞ / ⌃⇟ up and
@@ -357,7 +360,7 @@ into the pane's current folder. A folder can't be dropped into itself.
   changes go straight into the layout in use. Taking a key that is already
   used offers to move it.
 - Export the layout in use to a file and import it again, on this Mac or
-  another one (the ⋯ menu beside Save As…). The file is JSON with keys
+  another one (Import… and Export… beside Save As…). The file is JSON with keys
   written as text, such as `"cmd+shift+n"` or `"F5"`, so it can be read and
   edited by hand; an imported layout is saved under a name and used.
 - Next Shortcut Layout (⌃⌥⌘L) goes through the layouts one by one, for a
@@ -367,5 +370,5 @@ into the pane's current folder. A folder can't be dropped into itself.
 - Command palette (⌘P): type part of any menu command's name, or the
   first letters of its words, and run it with Return. It shows each
   command's keys and lists the commands you ran last first.
-- Languages: English by default, with German included. Settings ▸ Language
+- Languages: English by default, with German included. Settings ▸ General ▸ Language
   can follow the system language.

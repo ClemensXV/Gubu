@@ -989,7 +989,7 @@
 "Switch to the next keyboard shortcut layout, for example when another keyboard is plugged in. Its own key is the same in every layout." = "Zur nächsten Tastenbelegung wechseln, zum Beispiel wenn eine andere Tastatur angeschlossen ist. Die Taste dafür ist in jeder Belegung dieselbe.";
 "Shortcut Layout" = "Tastenbelegung";
 "Save your changed keys first" = "Erst die geänderten Tasten sichern";
-"Settings ▸ Keyboard Shortcuts ▸ Save As…" = "Einstellungen ▸ Tastaturkurzbefehle ▸ Sichern unter …";
+"Settings ▸ Keyboard ▸ Save As…" = "Einstellungen ▸ Tastatur ▸ Sichern unter …";
 "Bigger Icons" = "Symbole vergrößern";
 "Smaller Icons" = "Symbole verkleinern";
 "Make the icons bigger in every icon view; ⌥ with the scroll wheel or pinching zooms them too" = "Die Symbole in jeder Symbolansicht vergrößern; ⌥ mit dem Mausrad oder Zoomen mit zwei Fingern ändert sie ebenfalls";
@@ -1057,10 +1057,6 @@
 "On: mounted shares are listed under their server in Network. Off: under Locations, as in Finder." = "Ein: Eingehängte Freigaben stehen unter ihrem Server in „Netzwerk“. Aus: unter „Orte“, wie im Finder.";
 
 /* Shortcut layout files */
-"Rename, delete, import or export a layout" = "Belegung umbenennen, löschen, importieren oder exportieren";
-"Layout Actions" = "Aktionen für Belegungen";
-"Import Layout…" = "Belegung importieren …";
-"Export Layout…" = "Belegung exportieren …";
 "Add a layout from a file and use it" = "Eine Belegung aus einer Datei hinzufügen und verwenden";
 "Save the layout in use as a file, to keep it or use it on another Mac" = "Die aktuelle Belegung als Datei sichern, um sie aufzuheben oder auf einem anderen Mac zu nutzen";
 "Export Layout" = "Belegung exportieren";
@@ -1072,3 +1068,10 @@
 "It contains a key Gubu cannot read: %@" = "Sie enthält eine Taste, die Gubu nicht lesen kann: %@";
 "Export" = "Exportieren";
 "Import" = "Importieren";
+"Import…" = "Importieren …";
+"Export…" = "Exportieren …";
+
+/* Settings tabs */
+"Files & Folders" = "Dateien & Ordner";
+"Apps" = "Programme";
+"Keyboard" = "Tastatur";

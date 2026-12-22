@@ -15,7 +15,6 @@ public final class SettingsWindowController: NSWindowController {
     public var onFoldersFirstChanged: ((Bool) -> Void)?
     public var onLimitsChanged: ((Int) -> Void)?
     public var onResetFolderViews: (() -> Void)?
-    public var onEditShortcuts: (() -> Void)?
     public var onImportFinderFavorites: (() -> Void)?
     public var onThemeChanged: ((Theme) -> Void)?
     /// Shows a theme without choosing it (while the theme editor is open).
@@ -64,7 +63,11 @@ public final class SettingsWindowController: NSWindowController {
     private let limitStepper = NSStepper()
     private let versionLabel = NSTextField(labelWithString: "")
 
-    public init() {
+    /// The Keyboard tab.
+    private let shortcutsEditor: ShortcutsEditorViewController
+
+    public init(shortcutsEditor: ShortcutsEditorViewController) {
+        self.shortcutsEditor = shortcutsEditor
         let window = ClickThroughWindow(
             contentRect: NSRect(x: 0, y: 0, width: 520, height: 745),
             styleMask: [.titled, .closable],
@@ -101,27 +104,17 @@ public final class SettingsWindowController: NSWindowController {
         limitLabel.stringValue = "\(limit)"
         versionLabel.stringValue = "Gubu \(version)"
         showWindow(nil)
+        (window?.contentViewController as? SettingsTabViewController)?.fitWindow()
         window?.makeKeyAndOrderFront(nil)
     }
 
     // MARK: - Layout
 
     private func configureContent() {
-        guard let content = window?.contentView else { return }
-
         showHiddenButton.target = self
         showHiddenButton.action = #selector(showHiddenChanged(_:))
         foldersFirstButton.target = self
         foldersFirstButton.action = #selector(foldersFirstChanged(_:))
-
-        let shortcutsButton = NSButton(
-            title: NSLocalizedString("Keyboard Shortcuts…", comment: "Settings button"),
-            target: self,
-            action: #selector(editShortcuts(_:))
-        )
-        shortcutsButton.bezelStyle = .inline
-        shortcutsButton.controlSize = .small
-        shortcutsButton.toolTip = NSLocalizedString("Customize the keyboard shortcuts for menu commands", comment: "Settings tooltip")
 
         let importFavoritesButton = NSButton(
             title: NSLocalizedString("Import Finder Favorites…", comment: "Settings button"),
@@ -161,9 +154,17 @@ public final class SettingsWindowController: NSWindowController {
             "On: mounted shares are listed under their server in Network. Off: under Locations, as in Finder.",
             comment: "Settings tooltip"
         )
-        let trashRow = NSStackView(views: [showTrashButton, trashNote, fullDiskButton])
-        trashRow.orientation = .horizontal
-        trashRow.spacing = 8
+        // The note and its button go on a line of their own under the
+        // checkbox: side by side they do not fit in German.
+        trashNote.maximumNumberOfLines = 1
+        let trashAccessRow = NSStackView(views: [trashNote, fullDiskButton])
+        trashAccessRow.orientation = .horizontal
+        trashAccessRow.spacing = 8
+        trashAccessRow.edgeInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 0)
+        let trashRow = NSStackView(views: [showTrashButton, trashAccessRow])
+        trashRow.orientation = .vertical
+        trashRow.alignment = .leading
+        trashRow.spacing = 2
 
         let resetButton = NSButton(
             title: NSLocalizedString("Reset All Folder Views…", comment: "Settings button"),
@@ -194,7 +195,6 @@ public final class SettingsWindowController: NSWindowController {
         themeRow.orientation = .horizontal
         themeRow.spacing = 8
 
-        let appearanceHeader = header(NSLocalizedString("Appearance", comment: "Settings section header"))
         let appearanceStack = NSStackView(views: [
             themeRow,
             secondaryLabel(
@@ -389,31 +389,9 @@ public final class SettingsWindowController: NSWindowController {
         terminalRow.orientation = .horizontal
         terminalRow.spacing = 8
 
-        let generalHeader = header(NSLocalizedString("General", comment: "Settings section header"))
-        let generalStack = NSStackView(views: [
-            languageRow,
-            editorRow,
-            terminalRow,
-            terminalConfirmButton,
-            viewerRow,
-            compareRow,
-            showHiddenButton,
-            foldersFirstButton,
-            sequentialTransfersButton,
-            firstClickButton,
-            openKeyStack,
-            trashRow,
-            sharesUnderNetworkButton,
-            shortcutsButton,
-            importFavoritesButton,
-            resetButton
-        ])
-        generalStack.orientation = .vertical
-        generalStack.alignment = .leading
-        generalStack.spacing = 8
-
         // Activity
         let activityHeader = header(NSLocalizedString("Activity", comment: "Settings section header"))
+        activityHeader.toolTip = NSLocalizedString("The log of copies, moves and other operations, and how much of it Undo remembers", comment: "Settings tooltip")
         limitStepper.minValue = 10
         limitStepper.maxValue = 500
         limitStepper.increment = 10
@@ -441,56 +419,109 @@ public final class SettingsWindowController: NSWindowController {
         clearButton.controlSize = .small
         clearButton.toolTip = NSLocalizedString("Remove all entries from the activity log", comment: "Settings tooltip")
 
-        let activityStack = NSStackView(views: [limitRow, clearButton])
-        activityStack.orientation = .vertical
-        activityStack.alignment = .leading
-        activityStack.spacing = 8
-
-        // About
-        let aboutHeader = header(NSLocalizedString("About", comment: "Settings section header"))
+        // Version and license, at the foot of General.
         versionLabel.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        versionLabel.toolTip = NSLocalizedString("The installed version of Gubu", comment: "Settings tooltip")
         let license = secondaryLabel(
             NSLocalizedString(
                 "© 2026 Clemens Schmiegel. Free to use under the PolyForm Shield License 1.0.0, except in competing products. Based on OpenLift (MIT License); the licenses of OpenLift and the other third-party code are in Third-Party Notices.",
                 comment: "Settings about text"
             )
         )
-
-        let root = NSStackView(views: [
-            appearanceHeader,
-            appearanceStack,
-            separator(),
-            generalHeader,
-            generalStack,
-            separator(),
-            activityHeader,
-            activityStack,
-            separator(),
-            aboutHeader,
-            versionLabel,
-            license
-        ])
-        root.orientation = .vertical
-        root.alignment = .leading
-        root.spacing = 10
-        root.translatesAutoresizingMaskIntoConstraints = false
-        appearanceHeader.toolTip = NSLocalizedString("How Gubu looks: colors, language and text", comment: "Settings tooltip")
-        generalHeader.toolTip = NSLocalizedString("How Gubu behaves with files, viewers and comparisons", comment: "Settings tooltip")
-        activityHeader.toolTip = NSLocalizedString("The log of copies, moves and other operations, and how much of it Undo remembers", comment: "Settings tooltip")
-        aboutHeader.toolTip = NSLocalizedString("Version and license", comment: "Settings tooltip")
-        versionLabel.toolTip = NSLocalizedString("The installed version of Gubu", comment: "Settings tooltip")
         license.toolTip = NSLocalizedString("Gubu is licensed under the PolyForm Shield License 1.0.0: free to use, change and share for any purpose except providing a competing product. OpenLift's MIT License and the other third-party licenses are in THIRD_PARTY_NOTICES.md inside the app", comment: "Settings tooltip")
-        Self.shareTooltips(in: root)
-        content.addSubview(root)
 
-        NSLayoutConstraint.activate([
-            root.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
-            root.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            root.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
-            root.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -16),
-            license.widthAnchor.constraint(equalToConstant: 470)
-        ])
+        let tabs: [(String, String, String, [NSView])] = [
+            (NSLocalizedString("General", comment: "Settings tab"), "gearshape", "general", [
+                languageRow,
+                firstClickButton,
+                separator(),
+                activityHeader,
+                limitRow,
+                clearButton,
+                separator(),
+                versionLabel,
+                license
+            ]),
+            (NSLocalizedString("Appearance", comment: "Settings tab"), "paintbrush", "appearance", [
+                appearanceStack
+            ]),
+            (NSLocalizedString("Files & Folders", comment: "Settings tab"), "folder", "files", [
+                showHiddenButton,
+                foldersFirstButton,
+                sequentialTransfersButton,
+                openKeyStack,
+                separator(),
+                trashRow,
+                sharesUnderNetworkButton,
+                separator(),
+                importFavoritesButton,
+                resetButton
+            ]),
+            (NSLocalizedString("Apps", comment: "Settings tab: editor, terminal, viewer and comparison"), "macwindow.on.rectangle", "apps", [
+                editorRow,
+                terminalRow,
+                terminalConfirmButton,
+                separator(),
+                viewerRow,
+                compareRow
+            ])
+        ]
+
+        let tabController = SettingsTabViewController()
+        tabController.tabStyle = .toolbar
+        for (title, symbol, id, views) in tabs {
+            let stack = NSStackView(views: views)
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.spacing = 10
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            Self.shareTooltips(in: stack)
+
+            let page = NSViewController()
+            page.view = NSView()
+            page.view.addSubview(stack)
+            NSLayoutConstraint.activate([
+                stack.topAnchor.constraint(equalTo: page.view.topAnchor, constant: 20),
+                stack.leadingAnchor.constraint(equalTo: page.view.leadingAnchor, constant: 20),
+                stack.trailingAnchor.constraint(equalTo: page.view.trailingAnchor, constant: -20),
+                stack.bottomAnchor.constraint(equalTo: page.view.bottomAnchor, constant: -20),
+                page.view.widthAnchor.constraint(equalToConstant: Self.pageWidth)
+            ])
+            for case let label as NSTextField in views where label.maximumNumberOfLines == 0 && !label.isEditable {
+                label.preferredMaxLayoutWidth = Self.pageWidth - 40
+            }
+            page.title = title
+            let item = NSTabViewItem(viewController: page)
+            item.label = title
+            item.identifier = id
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+            tabController.addTabViewItem(item)
+        }
+        let keyboard = NSTabViewItem(viewController: shortcutsEditor)
+        keyboard.label = shortcutsEditor.title ?? ""
+        keyboard.identifier = Self.keyboardTabID
+        keyboard.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: keyboard.label)
+        tabController.addTabViewItem(keyboard)
+        tabController.onSelect = { [weak self] id in
+            if id == Self.keyboardTabID { self?.shortcutsEditor.reload() }
+        }
+        window?.contentViewController = tabController
+        window?.toolbarStyle = .preference
     }
+
+    static let keyboardTabID = "keyboard"
+
+    /// Shows the Keyboard tab, where the shortcuts are edited.
+    public func showKeyboardTab() {
+        guard let tabs = window?.contentViewController as? SettingsTabViewController,
+              let index = tabs.tabViewItems.firstIndex(where: { ($0.identifier as? String) == Self.keyboardTabID }) else { return }
+        tabs.selectedTabViewItemIndex = index
+        shortcutsEditor.reload()
+        tabs.fitWindow()
+    }
+
+    /// Width of every settings tab; each tab is as tall as it needs.
+    static let pageWidth: CGFloat = 540
 
     @objc private func terminalChanged(_ sender: NSPopUpButton) {
         guard let bundleID = sender.selectedItem?.representedObject as? String else { return }
@@ -556,7 +587,7 @@ public final class SettingsWindowController: NSWindowController {
         let box = NSBox()
         box.boxType = .separator
         box.translatesAutoresizingMaskIntoConstraints = false
-        box.widthAnchor.constraint(equalToConstant: 470).isActive = true
+        box.widthAnchor.constraint(equalToConstant: Self.pageWidth - 40).isActive = true
         return box
     }
 
@@ -713,11 +744,40 @@ public final class SettingsWindowController: NSWindowController {
         onImportFinderFavorites?()
     }
 
-    @objc private func editShortcuts(_ sender: Any?) {
-        onEditShortcuts?()
-    }
 
     @objc private func resetFolderViews(_ sender: Any?) {
         onResetFolderViews?()
+    }
+}
+
+/// Settings tabs in the toolbar; the window takes each tab's height, so a
+/// short tab leaves no empty space and the window fits small screens.
+@MainActor
+private final class SettingsTabViewController: NSTabViewController {
+    /// Called with the identifier of the tab chosen.
+    var onSelect: ((String) -> Void)?
+
+    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: tabViewItem)
+        if let id = tabViewItem?.identifier as? String { onSelect?(id) }
+        fitWindow()
+    }
+
+    /// Makes the window as big as the tab shown, keeping its top edge.
+    func fitWindow() {
+        let index = selectedTabViewItemIndex
+        guard index >= 0, index < tabViewItems.count,
+              let view = tabViewItems[index].view, let window = view.window ?? self.view.window else { return }
+        view.layoutSubtreeIfNeeded()
+        let preferred = tabViewItems[index].viewController?.preferredContentSize ?? .zero
+        let size = preferred == .zero ? view.fittingSize : preferred
+        let contentRect = window.contentRect(forFrameRect: window.frame)
+        let newFrame = window.frameRect(forContentRect: NSRect(
+            x: contentRect.minX,
+            y: contentRect.maxY - size.height,
+            width: size.width,
+            height: size.height
+        ))
+        window.setFrame(newFrame, display: true, animate: window.isVisible)
     }
 }

@@ -105,4 +105,4 @@ the key. To add a language:
 2. Translate the right-hand side of every line, keeping `%@` / `%ld` placeholders.
 3. Add `<code>` to `CFBundleLocalizations` in `Resources/Info.plist`.
 
-The language then shows up in Settings ▸ Language. No code changes are needed.
+The language then shows up in Settings ▸ General ▸ Language. No code changes are needed.

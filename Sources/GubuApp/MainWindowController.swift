@@ -19,7 +19,7 @@ public final class MainWindowController: NSWindowController {
     private var activityWindowController: ActivityWindowController?
     private var infoWindowController: InfoWindowController?
     private var settingsWindowController: SettingsWindowController?
-    private var shortcutsWindowController: ShortcutsWindowController?
+    private var shortcutsEditor: ShortcutsEditorViewController?
     private var searchWindowController: AdvancedSearchWindowController?
     private var remoteConnectionController: RemoteConnectionWindowController?
     private var folderCompareController: FolderCompareWindowController?
@@ -592,13 +592,13 @@ public final class MainWindowController: NSWindowController {
             NSSound.beep()
             HUDMessage.show(
                 NSLocalizedString("Save your changed keys first", comment: "Message when the layout cannot be switched"),
-                detail: NSLocalizedString("Settings ▸ Keyboard Shortcuts ▸ Save As…", comment: "Where to save changed keys"),
+                detail: NSLocalizedString("Settings ▸ Keyboard ▸ Save As…", comment: "Where to save changed keys"),
                 over: window
             )
             return
         }
         applyShortcuts()
-        shortcutsWindowController?.refresh()
+        shortcutsEditor?.refresh()
         #if DEBUG
         if case .preset(let preset) = next { ScriptedDialogAnswers.log("[layout] \(preset.rawValue)") }
         #endif
@@ -660,15 +660,19 @@ public final class MainWindowController: NSWindowController {
         return NSApp.sendAction(action, to: item.target, from: item)
     }
 
+    /// Opens Settings on its Keyboard tab.
     @objc func showShortcuts(_ sender: Any?) {
-        if shortcutsWindowController == nil {
-            let controller = ShortcutsWindowController(store: shortcuts)
-            controller.entries = { [weak self] in self?.shortcutEntries().map(\.entry) ?? [] }
-            controller.onChange = { [weak self] in self?.applyShortcuts() }
-            shortcutsWindowController = controller
-        }
-        shortcutsWindowController?.window?.place(onScreenOf: window)
-        shortcutsWindowController?.present()
+        showSettings(sender)
+        settingsWindowController?.showKeyboardTab()
+    }
+
+    private func makeShortcutsEditor() -> ShortcutsEditorViewController {
+        if let shortcutsEditor { return shortcutsEditor }
+        let editor = ShortcutsEditorViewController(store: shortcuts)
+        editor.entries = { [weak self] in self?.shortcutEntries().map(\.entry) ?? [] }
+        editor.onChange = { [weak self] in self?.applyShortcuts() }
+        shortcutsEditor = editor
+        return editor
     }
 
     /// Marks the hidden menu items that carry a command's second key.
@@ -728,7 +732,7 @@ public final class MainWindowController: NSWindowController {
 
     @objc func showSettings(_ sender: Any?) {
         if settingsWindowController == nil {
-            let controller = SettingsWindowController()
+            let controller = SettingsWindowController(shortcutsEditor: makeShortcutsEditor())
             controller.onShowHiddenChanged = { [weak self] value in
                 self?.setShowHiddenEverywhere(value)
             }
@@ -746,9 +750,6 @@ public final class MainWindowController: NSWindowController {
             }
             controller.onResetFolderViews = { [weak self] in
                 self?.confirmResetFolderViews()
-            }
-            controller.onEditShortcuts = { [weak self] in
-                self?.showShortcuts(nil)
             }
             controller.onImportFinderFavorites = { [weak self] in
                 self?.importFinderFavorites()
