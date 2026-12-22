@@ -2500,6 +2500,29 @@ do {
     let unsaved = ShortcutStore(defaults: defaults, storageKey: "fresh")
     check(unsaved.exportedLayout().name == ShortcutPreset.standard.title, "a preset in use is exported under its title")
 
+    // A file lists every command; on import only keys that differ from the
+    // preset's, or are marked changed, become the user's own.
+    let f5 = KeyboardShortcut(key: ShortcutKey.f5, modifiers: [])
+    var listed = ShortcutLayoutFile(name: "All", preset: .classicCommander, keys: [:], commands: [
+        .init(id: "copyToOtherPane:", menu: "File › Copy to Other Pane", keys: [f5], changed: false),
+        .init(id: "refresh:", menu: "View › Refresh", keys: [own], changed: false),
+        .init(id: "quickLook:", menu: "File › Quick Look", keys: [], changed: true)
+    ])
+    let listedData = listed.data()
+    let listedText = String(decoding: listedData, as: UTF8.self)
+    check(listedText.contains("\"menu\" : \"View › Refresh\"") && listedText.contains("\"about\""), "a file lists every command with its place in the menu (\(listedText.prefix(200)))")
+    check(!listedText.contains("\"keys\" : {"), "and no separate list of changed keys")
+    let listedRead = try? ShortcutLayoutFile(data: listedData)
+    check(listedRead == listed, "a file with every command is read back as written")
+    listed = listedRead ?? listed
+    let changed = listed.changedKeys { id in ShortcutPreset.classicCommander.keys[id] ?? [] }
+    check(changed["copyToOtherPane:"] == nil, "a command with the preset's keys stays unchanged")
+    check(changed["refresh:"] == [own], "a command with other keys takes them")
+    check(changed["quickLook:"] == [], "a command marked changed keeps its keys, none included")
+
+    let oldFile = #"{"format":"dev.gubu.shortcut-layout","version":1,"name":"x","preset":"standard","keys":{"refresh:":["opt+j"]}}"#
+    check((try? ShortcutLayoutFile(data: Data(oldFile.utf8)))?.keys["refresh:"] == [own], "files of the first version are read")
+
     func readError(_ text: String) -> ShortcutLayoutFile.ReadError? {
         if case .failure(let error) = Result(catching: { try ShortcutLayoutFile(data: Data(text.utf8)) }) {
             return error as? ShortcutLayoutFile.ReadError

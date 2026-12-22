@@ -546,7 +546,18 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
     // MARK: - Layout files
 
     @objc private func exportLayout(_ sender: Any?) {
-        let file = store.exportedLayout()
+        var file = store.exportedLayout()
+        // Every command goes into the file, changed or not, so it shows
+        // what there is to change.
+        reloadAll()
+        file.commands = allEntries.map { entry in
+            ShortcutLayoutFile.Command(
+                id: entry.id,
+                menu: entry.title,
+                keys: keys(entry),
+                changed: store.isCustomized(id: entry.id)
+            )
+        }
         let panel = NSSavePanel()
         panel.title = NSLocalizedString("Export Layout", comment: "Save panel title")
         panel.prompt = NSLocalizedString("Export", comment: "Save panel button")
@@ -594,7 +605,15 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
             alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
-        store.importLayout(file, named: name)
+        // Commands whose keys are those the preset gives anyway stay
+        // unchanged, so a later change of the preset reaches them.
+        let builtIn = Dictionary(allEntries.map { ($0.id, $0.builtIn) }, uniquingKeysWith: { first, _ in first })
+        var own = file
+        own.keys = file.changedKeys { id in
+            file.preset.keys[id] ?? (builtIn[id].flatMap { $0 }.map { [$0] } ?? [])
+        }
+        own.commands = []
+        store.importLayout(own, named: name)
         changed()
     }
 
