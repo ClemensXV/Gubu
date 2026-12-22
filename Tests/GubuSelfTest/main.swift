@@ -1559,6 +1559,14 @@ do {
         )
     }
 
+    check(NumberKeys.functionKey(code: 23, modifiers: [.option]) == KeyboardShortcut(key: ShortcutKey.f5, modifiers: []), "⌥5 is F5")
+    check(NumberKeys.functionKey(code: 29, modifiers: [.option]) == KeyboardShortcut(key: ShortcutKey.f10, modifiers: []), "⌥0 is F10")
+    check(NumberKeys.functionKey(code: 26, modifiers: [.option, .command]) == KeyboardShortcut(key: ShortcutKey.f7, modifiers: [.option]), "⌥⌘7 is ⌥F7")
+    check(NumberKeys.functionKey(code: 22, modifiers: [.option, .shift]) == KeyboardShortcut(key: ShortcutKey.f6, modifiers: [.shift]), "⌥⇧6 is ⇧F6")
+    check(NumberKeys.functionKey(code: 23, modifiers: [.command]) == nil, "⌘5 stays ⌘5")
+    check(NumberKeys.isEnabled(defaults), "digits as function keys are on by default")
+    NumberKeys.setEnabled(false, defaults)
+    check(!NumberKeys.isEnabled(defaults), "and can be turned off")
     check(SelectionStyle.current(defaults) == .finder, "files are selected as in Finder by default")
     SelectionStyle.setCurrent(.commander, defaults)
     check(SelectionStyle.current(defaults) == .commander, "the selection style is remembered")

@@ -280,6 +280,56 @@ func runInterfaceTests(_ driver: AppDriver) {
     try? fm.removeItem(at: right.appendingPathComponent("key1.txt"))
     press(f5)
     check(waitUntil { fm.fileExists(atPath: right.appendingPathComponent("key1.txt").path) }, "and its keys work at once")
+    // ⌥ with a digit is the function key, in this layout only.
+    func numberKey(_ code: Int, _ modifiers: Int, _ characters: String = "") -> String? {
+        let before = driver.mark
+        driver.send("numberKey", ["code": "\(code)", "modifiers": "\(modifiers)", "characters": characters])
+        return driver.waitForLine(after: before) { $0.hasPrefix("[numberKey]") }
+    }
+    select("key1.txt")
+    _ = expect("a file is selected for ⌥5") { $0.active.selected == ["key1.txt"] }
+    try? fm.removeItem(at: right.appendingPathComponent("key1.txt"))
+    check(numberKey(23, 4) == "[numberKey] true", "⌥5 runs a command in the Classic Commander layout")
+    check(waitUntil { fm.fileExists(atPath: right.appendingPathComponent("key1.txt").path) }, "and copies as F5 does")
+    // Where text is typed the same keys write [ ] | { } on a German keyboard.
+    select("key1.txt")
+    try? fm.removeItem(at: right.appendingPathComponent("key1.txt"))
+    invoke("find:")
+    Thread.sleep(forTimeInterval: 0.4)
+    var typed = numberKey(23, 4, "[")
+    check(typed == "[numberKey] false editing=[", "⌥5 types [ in the search field (\(typed ?? "no answer"))")
+    typed = numberKey(22, 4, "]")
+    check(typed == "[numberKey] false editing=[]", "and ⌥6 types ] (\(typed ?? "no answer"))")
+    invoke("find:")
+    driver.send("filter", ["query": ""])
+    _ = expect("the search is closed again") { $0.active.filter.isEmpty && $0.active.first.contains("key1.txt") }
+    select("key1.txt")
+    _ = expect("a file is selected to be renamed") { $0.active.selected == ["key1.txt"] }
+    invoke("renameSelection:")
+    Thread.sleep(forTimeInterval: 0.4)
+    typed = numberKey(28, 4, "{")
+    check(typed?.hasPrefix("[numberKey] false editing=") == true && typed?.contains("{") == true, "⌥8 types { while a file is renamed (\(typed ?? "no answer"))")
+    check(fm.fileExists(atPath: left.appendingPathComponent("key1.txt").path), "and does not delete it")
+    // Return ends the edit: the name with the bracket is the file's.
+    let renamed = typed?.components(separatedBy: "editing=").last ?? ""
+    driver.send("numberKey", ["code": "36", "modifiers": "0", "characters": "\r"])
+    check(waitUntil { names(in: left).contains(renamed) }, "the file gets the name with the bracket (\(names(in: left)))")
+    try? fm.moveItem(at: left.appendingPathComponent(renamed), to: left.appendingPathComponent("key1.txt"))
+    _ = expect("and has its old name again") { $0.active.first.contains("key1.txt") && !$0.active.first.contains(renamed) }
+    let beforeNewFile = Set(names(in: left))
+    invoke("newFile:")
+    check(waitUntil { Set(names(in: left)) != beforeNewFile }, "New File makes a file")
+    Thread.sleep(forTimeInterval: 0.6)
+    typed = numberKey(23, 4, "[")
+    check(typed?.hasPrefix("[numberKey] false editing=") == true && typed?.contains("[") == true, "⌥5 types [ in the name of a new file (\(typed ?? "no answer"))")
+    driver.send("numberKey", ["code": "36", "modifiers": "0", "characters": "\r"])
+    check(waitUntil { names(in: left).contains("[.txt") }, "and the file is called that (\(names(in: left)))")
+    check(!fm.fileExists(atPath: right.appendingPathComponent("key1.txt").path), "and nothing was copied meanwhile")
+    for name in Set(names(in: left)).subtracting(beforeNewFile) { try? fm.removeItem(at: left.appendingPathComponent(name)) }
+    _ = expect("the new file is gone again") { !$0.active.first.contains("[.txt") }
+    check(numberKey(29, 4) == "[numberKey] false", "⌥0 does nothing, as F10 has no command")
+    driver.send("shortcutPreset", ["name": "standard"])
+    check(numberKey(23, 4) == "[numberKey] false", "in another layout ⌥5 is an ordinary key")
     driver.send("shortcutPreset", ["name": "standard"])
 
     // MARK: Icon size
@@ -804,10 +854,19 @@ func runInterfaceTests(_ driver: AppDriver) {
     let marksTarget = URL(fileURLWithPath: driver.report()?.other.directory ?? "/nowhere")
     check(waitUntil { names(in: marksTarget).contains("alpha.txt") && names(in: marksTarget).contains("beta.txt") }, "Copy copies the marked files (\(names(in: marksTarget)))")
     check(!names(in: marksTarget).contains("zeta.txt"), "and not the one under the cursor")
+    write(marks.appendingPathComponent("2024 Rechnung.txt"), "x")
+    _ = expect("a file named with digits is listed") { $0.active.first.contains("2024 Rechnung.txt") }
+    // Letters typed shortly before would still count.
+    Thread.sleep(forTimeInterval: 2)
+    for (code, digit) in [(19, "2"), (29, "0"), (19, "2"), (21, "4")] { key(code, digit) }
+    _ = expect("plain digits go to a file as well") { $0.active.cursor == "2024 Rechnung.txt" && $0.active.selected == ["alpha.txt", "beta.txt"] }
     driver.send("selectionStyle", ["name": "finder"])
     _ = expect("back in Finder's way the marked files are selected") { $0.active.selected == ["alpha.txt", "beta.txt"] }
     key(125, down)
     _ = expect("and an arrow key selects one file alone") { $0.active.selected.count == 1 }
+    Thread.sleep(forTimeInterval: 2)
+    for (code, letter) in [(45, "n"), (14, "e"), (32, "u")] { key(code, letter) }
+    _ = expect("typing goes to the file in Finder's way too") { $0.active.selected == ["Neue Datei.txt"] }
     let alone = driver.report()?.active.selected ?? []
     driver.send("theme", ["id": "nord"])
     _ = expect("which stays selected in another theme") { !alone.isEmpty && $0.active.selected == alone }

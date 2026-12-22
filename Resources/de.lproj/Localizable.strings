@@ -1087,3 +1087,7 @@
 "As in Finder" = "Wie im Finder";
 "As in Total Commander" = "Wie im Total Commander";
 "As in Total Commander: a cursor moves over the list and files stay marked. Space, Insert, ⇧↓, ⌘-click or a right-click marks a file; hold the right button or ⌃-click for the context menu. Commands act on the marked files, or on the one under the cursor. Quick Look is then on ⌘Y, or F3 in the Classic Commander shortcuts. The icon view always selects as in Finder." = "Wie im Total Commander: Ein Cursor bewegt sich über die Liste, und Dateien bleiben markiert. Leertaste, Einfg, ⇧↓, ⌘-Klick oder ein Rechtsklick markiert eine Datei; für das Kontextmenü die rechte Taste halten oder ⌃-klicken. Befehle gelten für die markierten Dateien oder für die unter dem Cursor. Die Übersicht liegt dann auf ⌘Y, mit den Kurzbefehlen „Classic Commander“ auch auf F3. Die Symbolansicht wählt immer wie im Finder aus.";
+
+/* Settings, Keyboard tab, Classic Commander layouts */
+"⌥ with a digit works as a function key, without fn" = "⌥ mit einer Ziffer wirkt als Funktionstaste, ohne fn";
+"⌥3 is F3, ⌥5 is F5, ⌥0 is F10; with ⌘ as well it is the key with ⌥ (⌥⌘7 is ⌥F7). The function keys go on working. Not while you type text, and not in a terminal." = "⌥3 ist F3, ⌥5 ist F5, ⌥0 ist F10; zusammen mit ⌘ ist es die Taste mit ⌥ (⌥⌘7 ist ⌥F7). Die Funktionstasten gehen weiterhin. Nicht beim Eingeben von Text und nicht im Terminal.";

@@ -66,6 +66,9 @@ final class TestingBridge: NSObject {
         "extractHere:",
         "addTerminal:",
         "invertSelection:",
+        "renameSelection:",
+        "newFile:",
+        "find:",
         "deleteImmediately:",
         "useNextShortcutLayout:"
     ]
@@ -392,6 +395,11 @@ final class TestingBridge: NSObject {
 
         case "selectionStyle":
             SelectionStyle.setCurrent(SelectionStyle(rawValue: payload.value("name") ?? "") ?? .finder)
+
+        case "numberKey":
+            let with = ShortcutModifiers(rawValue: Int(payload.value("modifiers") ?? "") ?? 0)
+            let ran = controller.testNumberKey(code: UInt16(payload.value("code") ?? "") ?? 0, characters: payload.values["characters"] ?? "", modifiers: with)
+            ScriptedDialogAnswers.log("[numberKey] \(ran)" + (controller.testEditedText.map { " editing=\($0)" } ?? ""))
 
         case "listKey":
             // `code` is the key code; `modifiers` as for `menuKey`.

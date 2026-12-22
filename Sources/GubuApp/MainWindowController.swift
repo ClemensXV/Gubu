@@ -401,11 +401,42 @@ public final class MainWindowController: NSWindowController {
                     keyCode: keyCode,
                     modifiers: modifiers,
                     eventWindow: event.window
-                ) ?? false
+                ) == true || self?.handleNumberKey(event) == true
             }
             return handled ? nil : event
         }
     }
+
+    /// In the Classic Commander layout, and layouts made from it, ⌥ with a
+    /// digit is a function key. Not where text is typed: ⌥5 is [ there on
+    /// a German keyboard.
+    private func handleNumberKey(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.contains(.option), NumberKeys.isEnabled(),
+              shortcuts.preset == .classicCommander, event.window === window, window != nil,
+              !terminalHasFocus, (window?.firstResponder as? NSTextView)?.isEditable != true else { return false }
+        return MenuKeyRouting.performNumberKey(event)
+    }
+
+    #if DEBUG
+    /// Test runs: a key of the digit row, pressed in this window. When it
+    /// runs no command it goes on to the focused view, as typed.
+    func testNumberKey(code: UInt16, characters: String, modifiers: ShortcutModifiers) -> Bool {
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers.eventFlags,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window?.windowNumber ?? 0,
+            context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+        ) else { return false }
+        if handleNumberKey(event) { return true }
+        if !characters.isEmpty { window?.sendEvent(event) }
+        return false
+    }
+
+    /// Test runs: the text being typed, or nil when no field is edited.
+    var testEditedText: String? {
+        guard let text = window?.firstResponder as? NSTextView, text.isEditable else { return nil }
+        return text.string
+    }
+    #endif
 
     private func handleTabKey(
         keyCode: UInt16,

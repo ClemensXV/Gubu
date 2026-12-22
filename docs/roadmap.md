@@ -137,7 +137,10 @@ Decided on 2026-12-18; not started.
 - [ ] Onboarding, on the shortcuts page: one question, work as in Finder or
       as in a commander. One click on the commander answer sets both the
       Classic Commander shortcuts and the selection as in Total Commander;
-      each stays a setting of its own. Decided on 2026-12-22.
+      each stays a setting of its own. The commander answer also explains,
+      in little text with details behind ⓘ: marking files, the function
+      keys, ⌥ with a digit in their place, and typing to go to a file.
+      Decided on 2026-12-22.
 - [ ] Branch view (⌃B, as in Total Commander): every file of the folder
       and all its subfolders in one flat list, with the subfolder's path
       beside each, to copy or move them all at once. ⌃B again goes back.

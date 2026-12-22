@@ -206,6 +206,8 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
     private let importButton = NSButton()
     private let exportButton = NSButton()
     private let layoutDescription = NSTextField(wrappingLabelWithString: "")
+    /// ⌥ with a digit as a function key; Classic Commander layouts only.
+    private let numberKeysButton = NSButton(checkboxWithTitle: NSLocalizedString("⌥ with a digit works as a function key, without fn", comment: "Settings checkbox, Keyboard tab"), target: nil, action: nil)
     private let searchField = NSSearchField()
     private let tableView = NSTableView()
     private let scrollView = NSScrollView()
@@ -286,7 +288,15 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
 
         layoutDescription.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         layoutDescription.textColor = .secondaryLabelColor
-        layoutDescription.translatesAutoresizingMaskIntoConstraints = false
+        numberKeysButton.target = self
+        numberKeysButton.action = #selector(numberKeysChanged(_:))
+        numberKeysButton.toolTip = NSLocalizedString("⌥3 is F3, ⌥5 is F5, ⌥0 is F10; with ⌘ as well it is the key with ⌥ (⌥⌘7 is ⌥F7). The function keys go on working. Not while you type text, and not in a terminal.", comment: "Settings tooltip, Keyboard tab")
+        // A hidden checkbox takes no room in a stack.
+        let descriptionStack = NSStackView(views: [layoutDescription, numberKeysButton])
+        descriptionStack.orientation = .vertical
+        descriptionStack.alignment = .leading
+        descriptionStack.spacing = 6
+        descriptionStack.translatesAutoresizingMaskIntoConstraints = false
 
         searchField.placeholderString = NSLocalizedString("Search commands or keys", comment: "Shortcuts window search placeholder")
         searchField.toolTip = NSLocalizedString("Show only commands whose name or key contains this text", comment: "Shortcuts window tooltip")
@@ -348,7 +358,7 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
         bottomRow.translatesAutoresizingMaskIntoConstraints = false
 
         content.addSubview(layoutRow)
-        content.addSubview(layoutDescription)
+        content.addSubview(descriptionStack)
         content.addSubview(searchField)
         content.addSubview(scrollView)
         content.addSubview(bottomRow)
@@ -358,11 +368,11 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
             layoutRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             layoutRow.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -12),
 
-            layoutDescription.topAnchor.constraint(equalTo: layoutRow.bottomAnchor, constant: 6),
-            layoutDescription.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
-            layoutDescription.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
+            descriptionStack.topAnchor.constraint(equalTo: layoutRow.bottomAnchor, constant: 6),
+            descriptionStack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
+            descriptionStack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
 
-            searchField.topAnchor.constraint(equalTo: layoutDescription.bottomAnchor, constant: 10),
+            searchField.topAnchor.constraint(equalTo: descriptionStack.bottomAnchor, constant: 10),
             searchField.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             searchField.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
 
@@ -375,6 +385,10 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
             bottomRow.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
             bottomRow.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -10)
         ])
+    }
+
+    @objc private func numberKeysChanged(_ sender: NSButton) {
+        NumberKeys.setEnabled(sender.state == .on)
     }
 
     // MARK: - State
@@ -419,6 +433,8 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
         } else {
             layoutPopup.selectItem(at: ShortcutPreset.allCases.firstIndex(of: store.preset) ?? 0)
         }
+        numberKeysButton.isHidden = store.preset != .classicCommander
+        numberKeysButton.state = NumberKeys.isEnabled() ? .on : .off
         renameButton.isEnabled = active != nil
         deleteButton.isEnabled = active != nil
 

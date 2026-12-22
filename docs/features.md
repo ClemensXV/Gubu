@@ -382,7 +382,11 @@ into the pane's current folder. A folder can't be dropped into itself.
   the disk, …) or **Windows and Linux** (F2 rename, Return
   open, ⌦ delete, F5 refresh) and save your own layouts under a name;
   changes go straight into the layout in use. Taking a key that is already
-  used offers to move it.
+  used offers to move it. In Classic Commander, and layouts made from it,
+  ⌥ with a digit is the function key of that number, so no fn is needed:
+  ⌥5 is F5, ⌥0 is F10, ⌥⇧6 is ⇧F6, and with ⌘ it is the key with ⌥ (⌥⌘7 is
+  ⌥F7). Not while text is typed, and not in a terminal. The function keys go
+  on working; a switch in the Keyboard settings turns the digits off.
 - Export the layout in use to a file and import it again, on this Mac or
   another one (Import… and Export… beside Save As…). The file is JSON and lists every
   command with its place in the menu and its keys, written as text such as

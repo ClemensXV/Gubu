@@ -4235,6 +4235,32 @@ public enum MenuKeyRouting {
         return mainMenu.performKeyEquivalent(with: event)
     }
 
+    /// Runs the command a function key has when ⌥ and a digit stand for it
+    /// (see `NumberKeys`). A command with the digit key itself goes first.
+    public static func performNumberKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags
+        var held: ShortcutModifiers = []
+        if flags.contains(.command) { held.insert(.command) }
+        if flags.contains(.shift) { held.insert(.shift) }
+        if flags.contains(.option) { held.insert(.option) }
+        if flags.contains(.control) { held.insert(.control) }
+        guard let meant = NumberKeys.functionKey(code: event.keyCode, modifiers: held),
+              let mainMenu = NSApp.mainMenu, exactItem(for: event, in: mainMenu) == nil else { return false }
+        var meantFlags: NSEvent.ModifierFlags = []
+        if meant.modifiers.contains(.shift) { meantFlags.insert(.shift) }
+        if meant.modifiers.contains(.option) { meantFlags.insert(.option) }
+        if meant.modifiers.contains(.control) { meantFlags.insert(.control) }
+        let key = meant.key
+        guard let press = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: meantFlags, timestamp: event.timestamp,
+            windowNumber: event.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
+            isARepeat: event.isARepeat, keyCode: 0
+        ), let item = exactItem(for: press, in: mainMenu) else { return false }
+        item.menu?.update()
+        guard item.isEnabled, let action = item.action else { return false }
+        return NSApp.sendAction(action, to: item.target, from: item)
+    }
+
     /// The menu item whose key and modifiers are exactly the event's.
     private static func exactItem(for event: NSEvent, in menu: NSMenu) -> NSMenuItem? {
         guard var key = event.charactersIgnoringModifiers?.lowercased(), !key.isEmpty else { return nil }
