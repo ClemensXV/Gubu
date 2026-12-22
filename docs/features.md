@@ -144,7 +144,9 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
 - The context menu shows only what applies: comparing for two files or
   folders, Extract for archives, View as Text and Edit for files, Show
   Treemap for a folder, Batch Rename for several items, and New Folder,
-  New File and Paste for a right-click on empty space. There is always
+  New File and Paste for a right-click on empty space. Paste also shows on
+  files and folders while there is something to paste, and puts it into
+  the folder shown, next to them. There is always
   some free space below the last file for that, as in Finder, and a
   right-click on the folder's own segment of the path bar offers the same
   three. Open in the other

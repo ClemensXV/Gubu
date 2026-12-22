@@ -650,7 +650,7 @@ func runInterfaceTests(_ driver: AppDriver) {
     // Only what applies to one text file: no folder commands, no
     // comparing or extracting, nothing for a free spot.
     check(fileMenu.contains("Make Alias") && fileMenu.contains("View as Text") && fileMenu.contains("Open In")
-          && !fileMenu.contains("New Folder") && !fileMenu.contains("Paste") && !fileMenu.contains("Show Treemap")
+          && !fileMenu.contains("New Folder") && !fileMenu.contains("Show Treemap")
           && !fileMenu.contains("Compare Folders…") && !fileMenu.contains("Extract") && !fileMenu.contains("Batch Rename…")
           && !fileMenu.contains("Open in Other Pane"),
           "a file's menu has only what applies to it (\(fileMenu))")

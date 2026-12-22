@@ -926,7 +926,10 @@ public final class BrowserPaneViewController: NSViewController {
             #selector(compressAction), #selector(shareAction), #selector(moveToTrashAction),
             #selector(quickLookAction), Selector(("makeAlias:"))
         ]
-        let folderOnly: Set<Selector> = [#selector(paste(_:)), #selector(newFolderAction), #selector(newFileAction)]
+        let folderOnly: Set<Selector> = [#selector(newFolderAction), #selector(newFileAction)]
+        // Paste puts the files into the folder shown, next to what was
+        // clicked: on items it shows while there is something to paste.
+        let hasClipboard = !FileClipboard.shared.urls.isEmpty || RemoteClipboard.valid != nil
         for menu in [tableView.menu, collectionView.menu].compactMap({ $0 }) {
             for item in menu.items where !item.isSeparatorItem && !item.isAlternate {
                 // An item with a submenu has AppKit's own action
@@ -954,6 +957,8 @@ public final class BrowserPaneViewController: NSViewController {
                     item.isHidden = !hasFile || !validateMenuItem(item)
                 case #selector(showTreemapAction)?:
                     item.isHidden = !validateMenuItem(item)
+                case #selector(paste(_:))?:
+                    item.isHidden = !none && !hasClipboard
                 case #selector(batchRenameAction)?:
                     item.isHidden = items.count < 2
                 case Selector(("viewFile:"))?:
