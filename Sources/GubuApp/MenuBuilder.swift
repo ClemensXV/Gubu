@@ -19,7 +19,7 @@ public enum MenuBuilder {
         mainMenu.addItem(goMenuItem(target: target))
         mainMenu.addItem(gitMenuItem(target: target))
         mainMenu.addItem(windowMenuItem(target: target))
-        mainMenu.addItem(helpMenuItem())
+        mainMenu.addItem(helpMenuItem(target: target))
 
         return mainMenu
     }
@@ -340,10 +340,11 @@ public enum MenuBuilder {
         return item
     }
 
-    private static func helpMenuItem() -> NSMenuItem {
+    private static func helpMenuItem(target: AnyObject) -> NSMenuItem {
         let item = NSMenuItem()
         let menu = NSMenu(title: NSLocalizedString("Help", comment: "Menu bar title"))
         menu.addItem(withTitle: NSLocalizedString("Gubu Help", comment: "Help menu item"), action: nil, keyEquivalent: "?")
+        menu.addItem(makeItem(NSLocalizedString("Welcome to Gubu", comment: "Help menu item"), #selector(MainWindowController.showWelcome(_:)), "", [], target))
         item.submenu = menu
         NSApp.helpMenu = menu
         return item

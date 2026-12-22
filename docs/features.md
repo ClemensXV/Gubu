@@ -2,6 +2,21 @@
 
 Everything Gubu does, by area. The [README](../README.md) has the short version with screenshots.
 
+## First launch
+
+- A welcome window with five short pages: language (Gubu restarts for
+  another one and goes on where you were), how you like to work, theme with
+  hidden files and network folder sizes, Full Disk Access (optional), and a
+  few things good to know. Every choice takes effect at once; Continue
+  without touching anything keeps the defaults. Details are behind the ⓘ
+  buttons, and the keys shown are those of the layout in use.
+- **Finder Style or Commander Style** in one click: Commander Style sets the
+  Classic Commander shortcuts and selecting as in Total Commander; each can
+  be changed on its own in Settings. Finder Style can take the keys of
+  Windows and Linux.
+- It comes up by itself only on the very first launch; Help › Welcome to
+  Gubu opens it any time.
+
 ## Browsing
 
 - Dragging with the middle mouse button moves the file list and the icons

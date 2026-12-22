@@ -641,6 +641,96 @@ public final class MainWindowController: NSWindowController {
         HUDMessage.show(next.title, detail: detail, over: window)
     }
 
+    // MARK: - Welcome window
+
+    private lazy var welcomeWindowController = WelcomeWindowController(host: WelcomeHost(
+        style: { [weak self] in self.flatMap { WorkStyle.current(shortcuts: $0.shortcuts) } },
+        setStyle: { [weak self] in self?.setWorkStyle($0) ?? false },
+        theme: { [weak self] in self?.currentTheme ?? .gubu },
+        setTheme: { [weak self] in self?.applyTheme($0) },
+        showsHidden: { [weak self] in self?.activePane.model.settings.showHidden ?? false },
+        setShowsHidden: { [weak self] in self?.setShowHiddenEverywhere($0) },
+        sizesInNetworkFolders: { FolderSizer.isAutomaticForRemote },
+        setSizesInNetworkFolders: { [weak self] value in
+            if FolderSizer.isAutomaticForRemote != value { self?.toggleRemoteFolderSizes(nil) }
+        },
+        command: { [weak self] id in
+            guard let self else { return nil }
+            let entries = self.shortcutEntries()
+            guard let entry = entries.first(where: { $0.entry.id == id })?.entry else { return nil }
+            let resolved = self.shortcuts.resolvedKeys(for: entries.map { ($0.entry.id, $0.entry.builtIn) })
+            return (resolved[id] ?? [], entry.title)
+        },
+        restart: { page in Self.restart(welcomePage: page) }
+    ))
+
+    /// Help › Welcome to Gubu.
+    @objc func showWelcome(_ sender: Any?) {
+        presentWelcome(page: 0)
+    }
+
+    /// On the very first launch, and after the restart for a new language.
+    func showWelcomeIfNeeded(isFirstLaunch: Bool) {
+        if let page = Welcome.takeResumePage() {
+            presentWelcome(page: page)
+        } else if isFirstLaunch {
+            presentWelcome(page: 0)
+        }
+    }
+
+    private func presentWelcome(page: Int) {
+        Welcome.markShown()
+        welcomeWindowController.window?.place(onScreenOf: window)
+        welcomeWindowController.present(page: page)
+    }
+
+    /// One answer for the shortcut layout and the way of selecting. Asks
+    /// before keys go that were changed and not saved in a layout.
+    private func setWorkStyle(_ style: WorkStyle) -> Bool {
+        if shortcuts.preset != style.preset, shortcuts.hasUnsavedChanges {
+            let alert = NSAlert()
+            alert.messageText = NSLocalizedString("Discard your changed keys?", comment: "Alert title")
+            alert.informativeText = NSLocalizedString("They are not saved in a layout yet. Use Save As… first to keep them.", comment: "Alert text")
+            alert.addButton(withTitle: NSLocalizedString("Discard", comment: "Alert button"))
+            alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        }
+        style.apply(shortcuts: shortcuts)
+        applyShortcuts()
+        shortcutsEditor?.refresh()
+        return true
+    }
+
+    /// Quits and opens Gubu again, with the welcome window on `page`.
+    private static func restart(welcomePage page: Int) {
+        Welcome.resume(at: page)
+        #if DEBUG
+        if TestWindowPlacement.isActive {
+            ScriptedDialogAnswers.log("[restart] \(page)")
+            return
+        }
+        #endif
+        // A helper waits until this Gubu is gone, for ten seconds at most,
+        // so two of them never write their settings at the same time.
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+        helper.arguments = [
+            "-c", "n=0; while kill -0 \"$1\" 2>/dev/null && [ $n -lt 100 ]; do sleep 0.1; n=$((n+1)); done; exec /usr/bin/open \"$2\"",
+            "sh", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath
+        ]
+        do {
+            try helper.run()
+            NSApp.terminate(nil)
+        } catch {
+            NSSound.beep()
+        }
+    }
+
+    #if DEBUG
+    /// Test runs: the welcome window, opened, pressed and read.
+    var testWelcome: WelcomeWindowController { welcomeWindowController }
+    #endif
+
     // MARK: - Command palette
 
     private lazy var commandPalette: CommandPaletteController = {

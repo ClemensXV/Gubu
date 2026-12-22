@@ -782,6 +782,52 @@ func runInterfaceTests(_ driver: AppDriver) {
     state = merge("exit", ["side": "left"])
     check(state["comparing"] as? Bool == false, "a saved comparison ends without a question (\(state))")
 
+    // MARK: Welcome window
+
+    func welcome(_ arguments: [String: Any] = [:]) -> String {
+        let before = driver.mark
+        driver.send("welcome", arguments)
+        return driver.waitForLine(after: before) { $0.hasPrefix("[welcome]") } ?? "no answer"
+    }
+    var says = welcome(["open": "1"])
+    check(says.contains("page=0") && says.contains("Welcome to Gubu"), "the welcome window opens from the Help menu (\(says))")
+    var mark = driver.mark
+    _ = welcome(["press": "Deutsch"])
+    says = welcome()
+    check(says.contains("Willkommen bei Gubu"), "a language shows at once on the first page (\(says))")
+    _ = welcome(["press": "Weiter"])
+    check(driver.waitForLine(after: mark) { $0 == "[restart] 1" } != nil, "and Gubu restarts for it, going on with the second page")
+    _ = welcome(["press": "English"])
+    says = welcome(["press": "Continue"])
+    check(says.contains("page=1") && says.contains("⌃⌘C"), "Finder style is explained with the keys in use (\(says))")
+    says = welcome(["press": "Commander Style"])
+    check(says.contains("F5 | ⌥5") && says.contains("Right-click"), "Commander style with its own (\(says))")
+    mark = driver.mark
+    press("\u{F706}")
+    check(driver.waitForLine(after: mark) { $0 == "[menuKey] true" } != nil, "and F3 views a file from then on")
+    press("\u{F706}")
+    says = welcome(["press": "Finder Style"])
+    check(says.contains("⌃⌘C"), "Finder style brings the usual keys back (\(says))")
+    says = welcome(["press": "With the keys of Windows and Linux"])
+    _ = welcome(["press": "Continue"])
+    says = welcome()
+    check(says.contains("page=2") && says.contains("⌃H"), "later pages show the keys of the layout chosen (\(says))")
+    _ = welcome(["press": "Back"])
+    _ = welcome(["press": "With the keys of Windows and Linux"])
+    says = welcome(["press": "Continue"])
+    check(says.contains("⇧⌘."), "and follow it when it changes (\(says))")
+    _ = welcome(["press": "Show hidden files"])
+    write(left.appendingPathComponent(".welcome-hidden"), "x")
+    driver.navigate(to: left)
+    _ = expect("hidden files show at once") { $0.active.first.contains(".welcome-hidden") }
+    _ = welcome(["press": "Show hidden files"])
+    _ = expect("and go again") { !$0.active.first.contains(".welcome-hidden") }
+    _ = welcome(["press": "Continue"])
+    says = welcome(["press": "Continue"])
+    check(says.contains("page=4") && says.contains("⌘P") && says.contains("⌘K"), "the last page shows the tricks with their keys (\(says))")
+    says = welcome(["press": "Get Started"])
+    check(says == "[welcome] closed", "Get Started closes the window (\(says))")
+
     // MARK: Selecting as in Total Commander
 
     let marks = root.appendingPathComponent("marks", isDirectory: true)

@@ -134,13 +134,11 @@ Decided on 2026-12-18; not started.
       a checkmark per section, to choose which sections are shown.
 - [x] Sidebar: a Recents entry as in Finder, listing the files used
       last.
-- [ ] Onboarding, on the shortcuts page: one question, work as in Finder or
-      as in a commander. One click on the commander answer sets both the
-      Classic Commander shortcuts and the selection as in Total Commander;
-      each stays a setting of its own. The commander answer also explains,
-      in little text with details behind ⓘ: marking files, the function
-      keys, ⌥ with a digit in their place, and typing to go to a file.
-      Decided on 2026-12-22.
+- [x] Welcome window on the first launch (Help › Welcome to Gubu): language,
+      Finder or Commander Style in one click, theme, Full Disk Access as an
+      optional step, and a few tricks. Decided on 2026-12-22.
+- [ ] Point to Full Disk Access once more when macOS asks for a folder for
+      the first time.
 - [ ] Branch view (⌃B, as in Total Commander): every file of the folder
       and all its subfolders in one flat list, with the subfolder's path
       beside each, to copy or move them all at once. ⌃B again goes back.

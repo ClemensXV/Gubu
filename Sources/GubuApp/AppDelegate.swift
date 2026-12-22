@@ -1,4 +1,5 @@
 import AppKit
+import GubuCore
 import GubuUI
 
 /// Application lifecycle.
@@ -24,6 +25,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         #endif
 
+        // Asked before the main window stores anything.
+        let stored = Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]
+        let isFirstLaunch = Welcome.isFirstLaunch(stored: stored)
+
         let controller = MainWindowController()
         mainWindowController = controller
 
@@ -37,13 +42,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         if isTesting {
             controller.window?.orderFront(nil)
             testingBridge = TestingBridge(controller: controller)
+            ScriptedDialogAnswers.log("[firstLaunch] \(isFirstLaunch)")
         } else {
             controller.window?.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
+            controller.showWelcomeIfNeeded(isFirstLaunch: isFirstLaunch)
         }
         #else
         controller.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        controller.showWelcomeIfNeeded(isFirstLaunch: isFirstLaunch)
         #endif
     }
 

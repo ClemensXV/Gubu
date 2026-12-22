@@ -29,4 +29,12 @@ public enum NumberKeys {
         if meant.contains(.command) { meant.remove(.command) } else { meant.remove(.option) }
         return KeyboardShortcut(key: functionKeys[index], modifiers: meant)
     }
+
+    /// The other way round, to show it: ⌥5 for F5, ⌥⌘7 for ⌥F7.
+    public static func digitKey(for shortcut: KeyboardShortcut) -> KeyboardShortcut? {
+        guard let index = functionKeys.firstIndex(of: shortcut.key), !shortcut.modifiers.contains(.command) else { return nil }
+        var held = shortcut.modifiers
+        if held.contains(.option) { held.insert(.command) } else { held.insert(.option) }
+        return KeyboardShortcut(key: String((index + 1) % 10), modifiers: held)
+    }
 }

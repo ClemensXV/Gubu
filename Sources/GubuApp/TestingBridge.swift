@@ -156,6 +156,7 @@ final class TestingBridge: NSObject {
             switch payload.value("window") {
             case "palette": content = controller.testCommandPalette.testContentView
             case "sidebar": content = controller.testSidebar.view
+            case "welcome": content = controller.testWelcome.window?.contentView?.superview
             default: content = controller.window?.contentView
             }
             guard let path = payload.value("path"), let view = content,
@@ -392,6 +393,12 @@ final class TestingBridge: NSObject {
             default: break
             }
             ScriptedDialogAnswers.log("[openWithKeys] \(destination.rawValue)")
+
+        case "welcome":
+            // Opens the welcome window with `open`, presses the button or
+            // card named `press`, and answers with what the page says.
+            if payload.value("open") != nil { controller.showWelcome(nil) }
+            ScriptedDialogAnswers.log("[welcome] " + controller.testWelcome.testRun(press: payload.value("press")))
 
         case "selectionStyle":
             SelectionStyle.setCurrent(SelectionStyle(rawValue: payload.value("name") ?? "") ?? .finder)
