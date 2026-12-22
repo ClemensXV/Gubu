@@ -341,6 +341,7 @@ public final class BrowserPaneViewController: NSViewController {
         // Long paths shorten in the middle instead of keeping the window wide.
         pathControl.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         pathControl.onEditRequest = { [weak self] in self?.beginPathEditing() }
+        pathControl.folderMenuItems = { [weak self] in self?.folderShownMenuItems() ?? [] }
         // Files dropped on a folder of the path bar go into that folder.
         pathControl.onDragOperation = { [weak self] info, folder in
             guard let self, self.acceptsFileDrops else { return [] }
@@ -690,7 +691,9 @@ public final class BrowserPaneViewController: NSViewController {
     private func configureCollectionView() {
         let layout = NSCollectionViewFlowLayout()
         applyIconMetrics(to: layout)
-        layout.sectionInset = NSEdgeInsets(top: 8, left: 12, bottom: 12, right: 12)
+        // Room below the last tile, as below the last row of the list: a
+        // free spot to right-click for New Folder and Paste, even when full.
+        layout.sectionInset = NSEdgeInsets(top: 8, left: 12, bottom: 64, right: 12)
         layout.headerReferenceSize = NSSize(width: 0, height: 26)
 
         collectionView.collectionViewLayout = layout
@@ -796,7 +799,16 @@ public final class BrowserPaneViewController: NSViewController {
         scrollView.autohidesScrollers = true
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.borderType = .noBorder
+        // As in Finder: there is always some free space below the last row,
+        // to right-click for New Folder and Paste even in a full folder.
+        let top = scrollView.contentInsets.top
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentInsets = NSEdgeInsets(top: top, left: 0, bottom: Self.freeSpaceBelowList, right: 0)
+        scrollView.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: -Self.freeSpaceBelowList, right: 0)
     }
+
+    /// Free space kept below the last row of the list.
+    static let freeSpaceBelowList: CGFloat = 48
 
     private func addColumn(
         id: String,
@@ -973,6 +985,21 @@ public final class BrowserPaneViewController: NSViewController {
             } else if !applies, entry.variant.menu != nil {
                 menu.removeItem(entry.variant)
             }
+        }
+    }
+
+    /// The path bar's items for the folder shown: what a right-click on
+    /// empty space in the list offers to create or paste there.
+    private func folderShownMenuItems() -> [NSMenuItem] {
+        guard !model.isSearchResults, !model.isArchive else { return [] }
+        return [
+            (NSLocalizedString("New Folder", comment: "Context menu item"), #selector(newFolderAction)),
+            (NSLocalizedString("New File", comment: "Context menu item"), #selector(newFileAction)),
+            (NSLocalizedString("Paste", comment: "Context menu item"), #selector(paste(_:)))
+        ].map { title, action in
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            return item
         }
     }
 
@@ -3550,9 +3577,18 @@ private final class PathBarControl: NSPathControl, NSMenuDelegate {
         item.target = self
         item.representedObject = target
         menu.addItem(item)
+        // On the folder shown, the same as a right-click on empty space in
+        // the list: new items and paste, also when the list has no free spot.
+        if target.standardizedFileURL == url?.standardizedFileURL, let extra = folderMenuItems?(), !extra.isEmpty {
+            menu.addItem(.separator())
+            extra.forEach(menu.addItem)
+        }
         menu.delegate = self
         return menu
     }
+
+    /// Items for the folder shown, added when its own segment is right-clicked.
+    var folderMenuItems: (() -> [NSMenuItem])?
 
     @objc private func copyPath(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
