@@ -134,6 +134,10 @@ Decided on 2026-12-18; not started.
       a checkmark per section, to choose which sections are shown.
 - [x] Sidebar: a Recents entry as in Finder, listing the files used
       last.
+- [ ] Onboarding, on the shortcuts page: one question, work as in Finder or
+      as in a commander. One click on the commander answer sets both the
+      Classic Commander shortcuts and the selection as in Total Commander;
+      each stays a setting of its own. Decided on 2026-12-22.
 - [ ] Branch view (⌃B, as in Total Commander): every file of the folder
       and all its subfolders in one flat list, with the subfolder's path
       beside each, to copy or move them all at once. ⌃B again goes back.

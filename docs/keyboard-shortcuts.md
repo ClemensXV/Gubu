@@ -24,7 +24,8 @@ where the layouts Classic Commander and Windows and Linux are too.
 | Open in Terminal / Run in Terminal | ⌃⌘T / — |
 | Back / Forward / Enclosing Folder | ⌘[ / ⌘] / ⌘↑ |
 | Select / Deselect by Pattern | + / − (in the file list) |
-| Invert Selection | ⌃⌘I, or * in the file list |
+| Invert Selection / files only | ⌃⌘I, or * in the file list / ⇧ and * on the numeric keypad |
+| Mark a file / and move on (Settings: select as in Total Commander) | Space / Insert, ⇧↓ or ⇧↑ |
 | Home / Go to Folder | ⇧⌘H / ⇧⌘G |
 | Favorites (the hotlist: then a favorite's letter) | ⌃D |
 | Locations for the left / right side (then a letter) | ⌥F1 / ⌥F2 |

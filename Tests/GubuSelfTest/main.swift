@@ -1559,6 +1559,10 @@ do {
         )
     }
 
+    check(SelectionStyle.current(defaults) == .finder, "files are selected as in Finder by default")
+    SelectionStyle.setCurrent(.commander, defaults)
+    check(SelectionStyle.current(defaults) == .commander, "the selection style is remembered")
+
     // The Total Commander keys of 2026-12-19.
     let classic = ShortcutPreset.classicCommander.keys
     check(classic["togglePreviewArea:"]?.first == KeyboardShortcut(key: "q", modifiers: [.control]), "classic: Control-Q shows the preview")

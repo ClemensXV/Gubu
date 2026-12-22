@@ -51,6 +51,7 @@ public final class SettingsWindowController: NSWindowController {
     private let terminalPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let terminalTabsButton = NSButton(checkboxWithTitle: NSLocalizedString("Open in a new tab", comment: "Settings checkbox"), target: nil, action: nil)
     private let firstClickButton = NSButton(checkboxWithTitle: NSLocalizedString("First click into Gubu also works in the sidebar, tabs and buttons", comment: "Settings checkbox"), target: nil, action: nil)
+    private let selectionStylePopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     /// One pop-up per key (⌘, ⌥, ⌥⌘): where a folder opened with it goes.
     private var openKeyPopUps: [OpenKeyRulesStore.Key: NSPopUpButton] = [:]
     private let sequentialTransfersButton = NSButton(checkboxWithTitle: NSLocalizedString("Copy and move one after another", comment: "Settings checkbox"), target: nil, action: nil)
@@ -343,6 +344,24 @@ public final class SettingsWindowController: NSWindowController {
         firstClickButton.action = #selector(firstClickChanged(_:))
         firstClickButton.state = ClickThroughWindow.firstClickEverywhere ? .on : .off
         firstClickButton.toolTip = NSLocalizedString("Off, as in Finder: coming from another app, a click on a file selects it at once, while a click on the sidebar, a tab or a button only brings Gubu forward. On: those react to the first click too.", comment: "Settings tooltip")
+        // Selecting files: Finder's way or Total Commander's.
+        for style in SelectionStyle.allCases {
+            selectionStylePopUp.addItem(withTitle: style.title)
+            selectionStylePopUp.lastItem?.representedObject = style.rawValue
+        }
+        selectionStylePopUp.target = self
+        selectionStylePopUp.action = #selector(selectionStyleChanged(_:))
+        selectionStylePopUp.toolTip = NSLocalizedString("As in Total Commander: a cursor moves over the list and files stay marked. Space, Insert, ⇧↓, ⌘-click or a right-click marks a file; hold the right button or ⌃-click for the context menu. Commands act on the marked files, or on the one under the cursor. Quick Look is then on ⌘Y, or F3 in the Classic Commander shortcuts. The icon view always selects as in Finder.", comment: "Settings tooltip")
+        updateSelectionStylePopUp()
+        observers.add(NotificationCenter.default.addObserver(forName: .gubuSelectionStyleDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateSelectionStylePopUp() }
+        })
+        let selectionStyleRow = NSStackView(views: [
+            NSTextField(labelWithString: NSLocalizedString("Select files:", comment: "Settings label before a pop-up: as in Finder or as in Total Commander")),
+            selectionStylePopUp
+        ])
+        selectionStyleRow.orientation = .horizontal
+        selectionStyleRow.spacing = 8
         // Opening a folder with a key held: one row per key.
         let openKeyLabel = NSTextField(labelWithString: NSLocalizedString("Open a folder with a key held:", comment: "Settings label above the three pop-ups for ⌘, ⌥ and ⌥⌘"))
         let openKeyGrid = NSGridView()
@@ -447,6 +466,7 @@ public final class SettingsWindowController: NSWindowController {
                 appearanceStack
             ]),
             (NSLocalizedString("Files & Folders", comment: "Settings tab"), "folder", "files", [
+                selectionStyleRow,
                 showHiddenButton,
                 foldersFirstButton,
                 sequentialTransfersButton,
@@ -549,6 +569,15 @@ public final class SettingsWindowController: NSWindowController {
 
     @objc private func firstClickChanged(_ sender: NSButton) {
         ClickThroughWindow.firstClickEverywhere = sender.state == .on
+    }
+
+    private func updateSelectionStylePopUp() {
+        selectionStylePopUp.selectItem(at: SelectionStyle.allCases.firstIndex(of: SelectionStyle.current()) ?? 0)
+    }
+
+    @objc private func selectionStyleChanged(_ sender: NSPopUpButton) {
+        guard let raw = sender.selectedItem?.representedObject as? String, let style = SelectionStyle(rawValue: raw) else { return }
+        SelectionStyle.setCurrent(style)
     }
 
     @objc private func sequentialTransfersChanged(_ sender: NSButton) {

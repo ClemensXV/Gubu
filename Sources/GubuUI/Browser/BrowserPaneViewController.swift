@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 @MainActor
 public final class BrowserPaneViewController: NSViewController {
     /// Notification observers; they go away with this object.
-    private let observers = ObserverBag()
+    let observers = ObserverBag()
     public let model: BrowserModel
     /// Whether this pane owns the cursor. The inactive pane hides its cursor
     /// completely, as classic two-pane managers do.
@@ -86,7 +86,7 @@ public final class BrowserPaneViewController: NSViewController {
     private var searchBarHeight: NSLayoutConstraint?
     private var searchVisible = false
     nonisolated(unsafe) private var searchKeyMonitor: Any?
-    private var isRestoringSelection = false
+    var isRestoringSelection = false
 
     /// Answers the questions of the file operations with alerts.
     private lazy var dialogs = PaneDialogs(
@@ -115,6 +115,19 @@ public final class BrowserPaneViewController: NSViewController {
     }
     /// Selection is remembered by URL so grouping/refresh re-selection is stable.
     private var selectedURLCache: Set<URL> = []
+    /// Commander selection (see `CommanderSelection.swift`): the marked
+    /// files, their rows, and the file the cursor is on.
+    var markedURLs: Set<URL> = []
+    var markedRows = IndexSet()
+    var cursorURL: URL?
+    var cursorRow = 0
+    /// The marks above belong to the list as shown, not to an icon view or
+    /// a Finder-style selection that was used in between.
+    var marksAreCurrent = false
+    /// The rows an open context menu is about, when that is not the usual
+    /// selection: one file that is not marked, or none on free space.
+    var contextRows: IndexSet?
+    var selectionStyle = SelectionStyle.current()
     /// Selection per visited folder, so going back returns the cursor to the
     /// folder that was used to enter the child.
     private var rememberedSelections: [URL: Set<URL>] = [:]
@@ -657,6 +670,51 @@ public final class BrowserPaneViewController: NSViewController {
         return (menu?.items ?? []).filter { !$0.isHidden && !$0.isSeparatorItem }.map(\.title)
     }
 
+    /// Test runs: a key pressed in the file list.
+    public func testListKey(code: UInt16, characters: String, modifiers: NSEvent.ModifierFlags) {
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: view.window?.windowNumber ?? 0,
+            context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+        ) else { return }
+        tableView.keyDown(with: event)
+    }
+
+    /// Test runs: a click on the name of a file in the list, with the left
+    /// or right button, or a right-button drag from it to another file.
+    public func testListClick(_ name: String, right: Bool, to other: String?, modifiers: NSEvent.ModifierFlags) -> Bool {
+        guard let window = view.window else { return false }
+        let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier("name"))
+        func point(_ name: String) -> NSPoint? {
+            guard let row = rows.firstIndex(where: { if case .item(let item) = $0 { return item.name == name } else { return false } }) else { return nil }
+            tableView.scrollRowToVisible(row)
+            let frame = tableView.frameOfCell(atColumn: column, row: row)
+            return tableView.convert(NSPoint(x: frame.minX + 30, y: frame.midY), to: nil)
+        }
+        func event(_ type: NSEvent.EventType, _ location: NSPoint) -> NSEvent? {
+            NSEvent.mouseEvent(with: type, location: location, modifierFlags: modifiers,
+                               timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+        guard let start = point(name), let end = other.map(point) ?? start,
+              let down = event(right ? .rightMouseDown : .leftMouseDown, start),
+              let up = event(right ? .rightMouseUp : .leftMouseUp, end) else { return false }
+        window.postEvent(up, atStart: true)
+        if other != nil, let drag = event(right ? .rightMouseDragged : .leftMouseDragged, end) { window.postEvent(drag, atStart: true) }
+        if right { tableView.rightMouseDown(with: down) } else { tableView.mouseDown(with: down) }
+        return true
+    }
+
+    /// Test runs: the file the cursor is on, and what a context menu opened
+    /// on a file (or, with nil, on free space) would act on.
+    public var testCursorName: String { focusedItem?.name ?? "" }
+    public func testContextMenuTargets(on name: String?) -> [String] {
+        let row = rows.firstIndex(where: { if case .item(let item) = $0 { return item.name == name } else { return false } }) ?? -1
+        beginContextMenu(row: row)
+        defer { endContextMenu() }
+        return selectedItems.map(\.name)
+    }
+
     /// Test runs: clicks the magnifier in the path row.
     public func testClickMagnifier() { searchOptionsButton.performClick(nil) }
     /// Test runs: clicks "Advanced Search…" beside the search bar.
@@ -792,6 +850,8 @@ public final class BrowserPaneViewController: NSViewController {
                 self?.applyHiddenColumns()
             }
         })
+
+        configureCommanderSelection()
 
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
@@ -1258,8 +1318,11 @@ public final class BrowserPaneViewController: NSViewController {
         let directoryChanged = lastListingDirectory != model.directory
         if directoryChanged {
             if let previous = lastListingDirectory {
-                rememberedSelections[previous] = selectedURLCache
+                // Marks end with the folder, as in Total Commander; the
+                // cursor comes back.
+                rememberedSelections[previous] = usesMarks ? (cursorURL.map { [$0] } ?? []) : selectedURLCache
             }
+            clearMarkState()
             lastListingDirectory = model.directory
             pendingSelectionDirectory = model.directory
         }
@@ -1293,7 +1356,11 @@ public final class BrowserPaneViewController: NSViewController {
         } else {
             selection = selectedURLCache
         }
-        applySelection(selection, scroll: shouldScroll)
+        if usesMarks, marksAreCurrent, !directoryChanged, pendingSelectionDirectory == nil, !shouldScroll {
+            restoreMarks()
+        } else {
+            applySelection(selection, scroll: shouldScroll)
+        }
 
         // A new file waits for its listing, then opens its name for editing.
         if let url = pendingInlineRename, model.displayItems.contains(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) {
@@ -1301,7 +1368,7 @@ public final class BrowserPaneViewController: NSViewController {
             applySelection([url], scroll: true)
             selectedURLCache = [url]
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.selectedURLCache == [url] else { return }
+                guard let self, self.usesMarks ? self.cursorURL == url : self.selectedURLCache == [url] else { return }
                 let list: NSView = self.model.settings.mode == .icon ? self.collectionView : self.tableView
                 self.view.window?.makeFirstResponder(list)
                 // The new row must be on screen before its name can be edited.
@@ -1402,7 +1469,7 @@ public final class BrowserPaneViewController: NSViewController {
         } else {
             autoSizeCancel?.cancel()
             pendingFolderSizes.removeAll()
-            tableView.reloadData()
+            reloadListKeepingSelection()
         }
     }
 
@@ -1423,7 +1490,14 @@ public final class BrowserPaneViewController: NSViewController {
         }
     }
 
-    private func applySelection(_ urls: Set<URL>, scroll: Bool) {
+    func rememberSelection(_ urls: Set<URL>) { selectedURLCache = urls }
+
+    func applySelection(_ urls: Set<URL>, scroll: Bool) {
+        if usesMarks {
+            placeSelection(urls, scroll: scroll)
+            return
+        }
+        marksAreCurrent = false
         isRestoringSelection = true
         defer { isRestoringSelection = false }
         selectedURLCache = urls
@@ -1471,7 +1545,9 @@ public final class BrowserPaneViewController: NSViewController {
             return
         }
 
-        let selection = selectedItems
+        // Nothing marked means every folder, as in Total Commander, not the
+        // one the cursor happens to be on.
+        let selection = usesMarks && markedRows.isEmpty ? [] : selectedItems
         let folders: [FileItem]
         if selection.isEmpty {
             folders = model.displayItems.filter(\.isDirectory)
@@ -1532,7 +1608,7 @@ public final class BrowserPaneViewController: NSViewController {
     public func applyListTextSize(_ size: Int) {
         listTextSize = CGFloat(size)
         tableView.rowHeight = (22 * listTextSize / CGFloat(ListTextSize.standard)).rounded()
-        tableView.reloadData()
+        reloadListKeepingSelection()
     }
 
     /// The list text size and the magnification when the current pinch
@@ -1752,8 +1828,22 @@ public final class BrowserPaneViewController: NSViewController {
         tableView.themeStripes = theme.alternateBackgroundColor.map { (background, $0) }
         iconScrollView.backgroundColor = background
         collectionView.backgroundColors = [background]
-        tableView.reloadData()
         collectionView.reloadData()
+        reloadListKeepingSelection()
+    }
+
+    /// Redraws every row. AppKit forgets the selection when it reloads.
+    private func reloadListKeepingSelection() {
+        tableView.reloadData()
+        restoreSelection()
+    }
+
+    private func restoreSelection() {
+        if usesMarks, marksAreCurrent {
+            restoreMarks()
+        } else {
+            applySelection(selectedURLCache, scroll: false)
+        }
     }
 
     // MARK: - Git
@@ -1803,12 +1893,11 @@ public final class BrowserPaneViewController: NSViewController {
     /// Reloads the badge-bearing cells without losing the cursor.
     private func reloadRowsPreservingSelection() {
         guard !reloadBlockedByRename else { return }
-        let selection = selectedURLCache
         tableView.reloadData()
         if model.settings.mode == .icon {
             collectionView.reloadData()
         }
-        applySelection(selection, scroll: false)
+        restoreSelection()
         updateStatus()
     }
 
@@ -1831,13 +1920,13 @@ public final class BrowserPaneViewController: NSViewController {
         }
     }
 
-    private func updateStatus() {
+    func updateStatus() {
         onSelectionChanged?()
         let resultsMode = model.isSearchResults
         let count = model.displayItems.count
         let selected = model.settings.mode == .icon
             ? collectionView.selectionIndexPaths.count
-            : tableView.selectedRowIndexes.count
+            : usesMarks ? markedRows.count : tableView.selectedRowIndexes.count
         var text: String
         if resultsMode {
             text = count == 1
@@ -2044,25 +2133,30 @@ public final class BrowserPaneViewController: NSViewController {
             return nil
         }
         let matched = Set(all.filter { (includeFolders || !$0.isDirectory) && pattern.matches($0.name) }.map(\.url))
-        var urls = Set(selectedItems.map(\.url))
+        var urls = usesMarks ? markedURLs : Set(selectedItems.map(\.url))
         if adding {
             urls.formUnion(matched)
         } else {
             urls.subtract(matched)
         }
-        applySelection(urls, scroll: adding && !matched.isEmpty)
+        if usesMarks { setMarks(urls) } else { applySelection(urls, scroll: adding && !matched.isEmpty) }
         updateStatus()
         activate()
         return matched.count
     }
 
     /// Selects what was not selected and the other way round.
-    public func invertSelection() {
+    /// `filesOnly` leaves folders as they are, selected or not.
+    public func invertSelection(filesOnly: Bool = false) {
         let all = rows.compactMap { row -> URL? in
-            if case .item(let item) = row { return item.url }
+            if case .item(let item) = row, !filesOnly || !item.isDirectory { return item.url }
             return nil
         }
-        applySelection(Set(all).subtracting(selectedItems.map(\.url)), scroll: false)
+        if usesMarks {
+            setMarks(Set(all).symmetricDifference(markedURLs))
+        } else {
+            applySelection(Set(all).symmetricDifference(selectedItems.map(\.url)), scroll: false)
+        }
         updateStatus()
         activate()
     }
@@ -2099,7 +2193,7 @@ public final class BrowserPaneViewController: NSViewController {
             }
         }
         let rows = self.rows
-        return tableView.selectedRowIndexes.compactMap { index in
+        return actionRows.compactMap { index in
             guard index < rows.count, case .item(let item) = rows[index] else { return nil }
             return item
         }
@@ -2109,6 +2203,7 @@ public final class BrowserPaneViewController: NSViewController {
         if model.settings.mode == .icon {
             return selectedItems.first
         }
+        if let contextRows, contextRows.isEmpty { return nil }
         let row = tableView.selectedRow >= 0 ? tableView.selectedRow : tableView.clickedRow
         let rows = self.rows
         guard row >= 0, row < rows.count, case .item(let item) = rows[row] else { return nil }
@@ -2153,7 +2248,7 @@ public final class BrowserPaneViewController: NSViewController {
         }
         let visibleRows = tableView.rows(in: tableView.visibleRect)
         guard !reloadBlockedByRename else { return }
-        let visibleSelected = tableView.selectedRowIndexes.intersection(
+        let visibleSelected = tableView.selectedRowIndexes.union(markedRows).intersection(
             IndexSet(integersIn: visibleRows.location..<(visibleRows.location + visibleRows.length))
         )
         if !visibleSelected.isEmpty {
@@ -2798,7 +2893,10 @@ public final class BrowserPaneViewController: NSViewController {
         operation.onRecord = { self.onOperation?($0) }
         Task {
             guard await operation.run() else { return }
-            if let destination = operation.destination { selectedURLCache = [destination] }
+            if let destination = operation.destination {
+                selectedURLCache = [destination]
+                moveMark(from: item.url, to: destination)
+            }
             model.reload()
         }
     }
@@ -2832,6 +2930,7 @@ public final class BrowserPaneViewController: NSViewController {
             // The renamed item stays selected, as in Finder.
             if let destination = operation.destination {
                 self.selectedURLCache = [destination]
+                self.moveMark(from: item.url, to: destination)
                 // Shown under its new name at once; the listing follows.
                 if !self.model.isRemote, let renamed = LocalFileProvider().item(at: destination) {
                     self.model.replaceRenamed(item.url, with: renamed)
@@ -3286,7 +3385,13 @@ public final class BrowserPaneViewController: NSViewController {
             cancelTransfer(row.token)
             return
         }
-        super.cancelOperation(sender)
+        if usesMarks, !markedRows.isEmpty {
+            setMarks([])
+            return
+        }
+        // NSResponder declares cancelOperation without implementing it:
+        // calling super raises an exception.
+        nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: sender)
     }
 
     // MARK: - Clipboard
@@ -3614,7 +3719,7 @@ private final class PathBarControl: NSPathControl, NSMenuDelegate {
 
 /// Draws theme rows: background, alternating tint and a rounded selection
 /// fill. Falls back to AppKit drawing when a theme leaves a color unspecified.
-private final class ThemedRowView: NSTableRowView {
+final class ThemedRowView: NSTableRowView {
     /// A folder row that dragged items will land in: orange fill and outline.
     override func drawDraggingDestinationFeedback(in dirtyRect: NSRect) {
         let rect = bounds.insetBy(dx: 3, dy: 1)
@@ -3635,20 +3740,64 @@ private final class ThemedRowView: NSTableRowView {
     /// False in the inactive pane: its selection stays, drawn in quiet gray
     /// instead of the accent color.
     var showsSelection = true {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            if separatesCursor { updateMarkAppearance() }
+        }
+    }
+
+    /// Commander selection: AppKit's selected row is only the cursor,
+    /// drawn as a frame; marked rows are filled.
+    var separatesCursor = false {
+        didSet { if separatesCursor != oldValue { updateMarkAppearance() } }
+    }
+    var isMarked = false {
+        didSet { if isMarked != oldValue { updateMarkAppearance() } }
+    }
+
+    private func updateMarkAppearance() {
+        needsDisplay = true
+        for case let cell as NSTableCellView in subviews { cell.backgroundStyle = interiorBackgroundStyle }
+    }
+
+    override var interiorBackgroundStyle: NSView.BackgroundStyle {
+        guard separatesCursor else { return super.interiorBackgroundStyle }
+        return isMarked && showsSelection ? .emphasized : .normal
     }
 
     override func drawBackground(in dirtyRect: NSRect) {
-        guard let background = theme.backgroundColor else {
+        if let background = theme.backgroundColor {
+            let color = (isAlternateRow ? theme.alternateBackgroundColor : nil) ?? background
+            color.setFill()
+            dirtyRect.fill()
+        } else {
             super.drawBackground(in: dirtyRect)
-            return
         }
-        let color = (isAlternateRow ? theme.alternateBackgroundColor : nil) ?? background
-        color.setFill()
-        dirtyRect.fill()
+        guard separatesCursor, isMarked else { return }
+        (showsSelection
+            ? theme.selectionColor ?? .gubuAccent
+            : .unemphasizedSelectedContentBackgroundColor).setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 5, yRadius: 5).fill()
+    }
+
+    /// The cursor of the commander selection: a frame, also on marked rows.
+    private func drawCursor() {
+        // While marked files are pressed or dragged, AppKit has all of them
+        // selected; only the row pressed is the cursor.
+        if let table = superview as? ActivatingTableView, let pressed = table.pressedRow,
+           table.row(for: self) != pressed { return }
+        let color: NSColor = !showsSelection ? .tertiaryLabelColor : isMarked ? .labelColor : .gubuAccent
+        color.setStroke()
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 2.75, dy: 1.75), xRadius: 5, yRadius: 5)
+        path.lineWidth = 1.5
+        path.stroke()
     }
 
     override func drawSelection(in dirtyRect: NSRect) {
+        if separatesCursor {
+            drawCursor()
+            return
+        }
         guard showsSelection else {
             NSColor.unemphasizedSelectedContentBackgroundColor.setFill()
             NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 5, yRadius: 5).fill()
@@ -3675,6 +3824,10 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
     /// A second, slow click on the name of the only selected item: rename it.
     var onRenameClick: (() -> Void)?
     private let renameClick = SlowClickRename()
+    /// Set while the list selects as in Total Commander.
+    weak var commander: CommanderSelecting?
+    /// The row under the mouse while AppKit has all marked rows selected.
+    private(set) var pressedRow: Int?
 
     /// As in Finder: there is always some free space below the last row, part
     /// of the list itself, so a click there deselects, a drag draws a
@@ -3731,6 +3884,32 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
         let wasOnlySelected = clickedRow >= 0 && selectedRowIndexes == [clickedRow] && window?.firstResponder === self
         renameClick.cancel()
         onActivate?()
+        if let commander {
+            commander.endContextMenu()
+            let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            if clickedRow >= 0, flags == .command || flags == .shift, isOnItem(point) || event.clickCount > 1 {
+                if flags == .command {
+                    commander.toggleMark(row: clickedRow)
+                } else if event.clickCount == 1 {
+                    commander.markRange(to: clickedRow)
+                }
+                // The second click still opens the folder elsewhere.
+                if event.clickCount > 1 { super.mouseDown(with: event) }
+                return
+            }
+            // The table ignores clicks while Gubu is still becoming active.
+            if event.clickCount == 1, flags.isEmpty, clickedRow >= 0, !commander.isMarked(row: clickedRow),
+               delegate?.tableView?(self, shouldSelectRow: clickedRow) != false {
+                selectRowIndexes([clickedRow], byExtendingSelection: false)
+            }
+            if event.clickCount == 1, flags.isEmpty, isOnItem(point), commander.isMarked(row: clickedRow) {
+                pressMarkedRow(clickedRow, with: event, commander: commander)
+                if wasOnlySelected, isOnName(point), selectedRowIndexes == [clickedRow], NSEvent.pressedMouseButtons & 1 == 0 {
+                    renameClick.schedule(after: event) { [weak self] in self?.onRenameClick?() }
+                }
+                return
+            }
+        }
         // As in Finder's list: dragging from a file's name or icon moves the
         // files; dragging from anywhere else draws a selection frame.
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
@@ -3756,13 +3935,84 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
         trackSelectionFrame(from: point, mouseDown: event, flags: flags)
     }
 
+    /// A press on a marked file drags all marked files: AppKit drags the
+    /// rows it has selected, so the marks are its selection for the press.
+    private func pressMarkedRow(_ row: Int, with event: NSEvent, commander: CommanderSelecting) {
+        pressedRow = row
+        commander.selectMarksForDrag { super.mouseDown(with: event) }
+        pressedRow = nil
+        needsDisplay = true
+        selectRowIndexes([row], byExtendingSelection: false)
+    }
+
+    /// In the commander selection the right button marks: a click toggles
+    /// one file, dragging takes the files passed along. Held still, or on
+    /// free space, it opens the context menu (⌃-click does at once).
+    override func rightMouseDown(with event: NSEvent) {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        guard let commander, let window, row >= 0, event.type == .rightMouseDown,
+              delegate?.tableView?(self, shouldSelectRow: row) != false else {
+            super.rightMouseDown(with: event)
+            return
+        }
+        renameClick.cancel()
+        onActivate?()
+        commander.endContextMenu()
+        let marking = !commander.isMarked(row: row)
+        let start = event.locationInWindow
+        let deadline = Date().addingTimeInterval(Self.rightHoldDelay)
+        var last: Int?
+        while true {
+            let next = window.nextEvent(
+                matching: [.rightMouseDragged, .rightMouseUp],
+                until: last == nil ? deadline : .distantFuture, inMode: .eventTracking, dequeue: true
+            )
+            guard let next else {
+                super.rightMouseDown(with: event)
+                return
+            }
+            if next.type == .rightMouseUp {
+                if last == nil { commander.setMark(marking, rows: IndexSet(integer: row), cursor: row) }
+                return
+            }
+            let point = next.locationInWindow
+            if last == nil, hypot(point.x - start.x, point.y - start.y) < 4 { continue }
+            autoscroll(with: next)
+            let y = convert(point, from: nil).y
+            let current = self.row(at: NSPoint(x: bounds.midX, y: y))
+            guard current >= 0 else {
+                if last == nil { last = row; commander.setMark(marking, rows: [row], cursor: row) }
+                continue
+            }
+            let from = last ?? row
+            commander.setMark(marking, rows: IndexSet(integersIn: min(from, current)...max(from, current)), cursor: current)
+            last = current
+        }
+    }
+
+    static let rightHoldDelay: TimeInterval = 0.6
+
+    /// Select All marks every file; AppKit would refuse it, as only the
+    /// cursor is its selection.
+    override func selectAll(_ sender: Any?) {
+        if let commander { commander.markAll() } else { super.selectAll(sender) }
+    }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if commander != nil, item.action == #selector(NSResponder.selectAll(_:)) { return numberOfRows > 0 }
+        return super.validateUserInterfaceItem(item)
+    }
+
     /// As in Finder: a right-click on a row outside the selection selects
     /// that row first, so the menu acts on what was clicked; inside the
     /// selection it acts on all of it; on empty space nothing stays selected.
     override func menu(for event: NSEvent) -> NSMenu? {
         onActivate?()
         let row = row(at: convert(event.locationInWindow, from: nil))
-        if row < 0 {
+        if let commander {
+            // The marks stay; the menu is about the file clicked.
+            commander.beginContextMenu(row: row)
+        } else if row < 0 {
             deselectAll(nil)
         } else if !selectedRowIndexes.contains(row), delegate?.tableView?(self, shouldSelectRow: row) != false {
             selectRowIndexes([row], byExtendingSelection: false)
@@ -3811,7 +4061,7 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
 
     private func trackSelectionFrame(from start: NSPoint, mouseDown: NSEvent, flags: NSEvent.ModifierFlags) {
         guard let window else { return }
-        let initial = selectedRowIndexes
+        let initial = commander?.markedRows ?? selectedRowIndexes
         var frameView: SelectionFrameView?
         NSEvent.startPeriodicEvents(afterDelay: 0.1, withPeriod: 0.05)
         defer {
@@ -3824,6 +4074,13 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
                 if frameView == nil {
                     // Only a click: let the table handle it as one.
                     window.postEvent(event, atStart: true)
+                    // The commander's cursor stays on a click on free space.
+                    if let commander {
+                        let row = row(at: start)
+                        if row < 0 { return }
+                        if flags == .command { return commander.toggleMark(row: row) }
+                        if flags == .shift { return commander.markRange(to: row) }
+                    }
                     super.mouseDown(with: mouseDown)
                 }
                 return
@@ -3859,12 +4116,14 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
             let selection: IndexSet
             if flags.contains(.command) {
                 selection = initial.symmetricDifference(touched)
-            } else if flags.contains(.shift) {
+            } else if flags.contains(.shift) || commander != nil {
                 selection = initial.union(touched)
             } else {
                 selection = touched
             }
-            if selection != selectedRowIndexes {
+            if let commander {
+                if selection != commander.markedRows { commander.replaceMarks(rows: selection) }
+            } else if selection != selectedRowIndexes {
                 selectRowIndexes(selection, byExtendingSelection: false)
             }
         }
@@ -3885,6 +4144,10 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
            let onOpen {
             onOpen()
             return
+        }
+        if let commander {
+            commander.endContextMenu()
+            if commander.performMarkKey(event) { return }
         }
         // Space is Quick Look, as in Finder. Only without modifiers, so it
         // still reaches type-select when one is held.
@@ -3924,10 +4187,19 @@ public enum MenuKeyRouting {
     /// inverts the selection, as in two-pane commanders.
     static func performPatternKey(_ event: NSEvent, from sender: Any) -> Bool {
         guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return false }
+        let controller = (sender as? NSView)?.window?.windowController
+        func send(_ name: String) -> Bool {
+            let action = Selector(name)
+            return NSApp.sendAction(action, to: controller?.responds(to: action) == true ? controller : nil, from: sender)
+        }
+        // ⇧ with the numeric keypad's * leaves folders as they are.
+        if event.keyCode == 67, event.modifierFlags.contains(.shift) {
+            return send("invertFileSelection:")
+        }
         switch event.characters {
-        case "+": return NSApp.sendAction(Selector(("selectByPattern:")), to: nil, from: sender)
-        case "-": return NSApp.sendAction(Selector(("deselectByPattern:")), to: nil, from: sender)
-        case "*": return NSApp.sendAction(Selector(("invertSelection:")), to: nil, from: sender)
+        case "+": return send("selectByPattern:")
+        case "-": return send("deselectByPattern:")
+        case "*": return send("invertSelection:")
         default: return false
         }
     }
@@ -4392,6 +4664,8 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
         rowView.theme = theme
         rowView.isAlternateRow = row % 2 == 1
         rowView.showsSelection = isActivePane
+        rowView.separatesCursor = usesMarks
+        rowView.isMarked = usesMarks && markedRows.contains(row)
         return rowView
     }
 
@@ -4509,6 +4783,13 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
         }
     }
 
+    /// Typing letters goes to the first file whose name starts with them.
+    public func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
+        let rows = self.rows
+        guard tableColumn?.identifier.rawValue == "name", row < rows.count, case .item(let item) = rows[row] else { return nil }
+        return item.name
+    }
+
     public func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
         let rows = self.rows
         guard row < rows.count else { return false }
@@ -4559,6 +4840,10 @@ extension BrowserPaneViewController: NSTableViewDataSource, NSTableViewDelegate 
     public func tableViewSelectionDidChange(_ notification: Notification) {
         // Restoring the cursor after a refresh must not steal the active pane.
         guard !isRestoringSelection else { return }
+        if usesMarks {
+            cursorDidMove()
+            return
+        }
         selectedURLCache = Set(selectedItems.map(\.url))
         updateStatus()
         if tableView.selectedRowIndexes.isEmpty == false {

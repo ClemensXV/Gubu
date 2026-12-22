@@ -123,6 +123,8 @@ struct PaneReport {
     var first: [String]
     var last: [String]
     var selected: [String]
+    /// The file under the cursor.
+    var cursor: String
     var sort: String
     var ascending: Bool
     var filter: String
@@ -135,6 +137,7 @@ struct PaneReport {
         first = object["first"] as? [String] ?? []
         last = object["last"] as? [String] ?? []
         selected = object["selected"] as? [String] ?? []
+        cursor = object["cursor"] as? String ?? ""
         sort = object["sort"] as? String ?? ""
         ascending = object["ascending"] as? Bool ?? true
         filter = object["filter"] as? String ?? ""

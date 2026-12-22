@@ -919,7 +919,7 @@ public final class BrowserTabsViewController: NSViewController {
     private var previewTarget: URL? {
         let pane = activePane
         guard !pane.model.isRemote, !pane.model.isArchive else { return nil }
-        let selected = pane.selectedItems
+        let selected = pane.previewItems
         // One folder: its treemap (scanned on request); otherwise one file.
         if selected.count == 1, selected[0].isDirectory { return selected[0].url }
         let files = selected.filter { !$0.isDirectory }

@@ -10,6 +10,19 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   name, or below the last file) to draw a selection frame; with ⌘ it toggles
   the files it touches, with ⇧ it adds them. Dragging a name or icon still
   moves the files.
+- **Select as in Total Commander** (Settings › Files & Folders › Select
+  files; off by default). A cursor, drawn as a frame, moves over the list
+  with the arrow keys, Home, End, Page Up and Page Down (⇧ marks on the
+  way) or a click, and files stay marked, drawn filled (orange in the Gubu
+  theme).
+  Space marks the file under the cursor, Insert and ⇧↓ / ⇧↑ mark it and move
+  on, a right-click or ⌘-click toggles a file, dragging with the right
+  button marks every file passed, ⇧-click marks a range, Esc takes all marks
+  away. Commands act on the marked files, or on the one under the cursor
+  when none is marked; the preview area follows the cursor. Hold the right
+  button, or ⌃-click, for the context menu. Quick Look is then on ⌘Y, or F3
+  in the Classic Commander shortcuts. The icon view selects as in Finder.
+- Type the first letters of a name to go to that file.
 - Two panes with a sidebar, a clickable path bar and a status bar per side
   (`1 of 15 selected (91 bytes), 28,75 GB available`).
 - Open a folder elsewhere with a key held, wherever you open it (a
@@ -44,7 +57,8 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   that direction, and Go › Recent Folders lists the last 20 folders you
   opened, across tabs and launches.
 - Select by Pattern (+) and Deselect by Pattern (−): `*.jpg; IMG_2024*`.
-  Invert Selection (*) selects everything else.
+  Invert Selection (*) selects everything else; with ⇧ on the numeric
+  keypad it inverts the files and leaves folders as they are.
 - **Treemap.** Select a folder and click the large Show Treemap area in the preview (or
   right-click › Show Treemap): every file and folder becomes a rectangle sized
   by the space it takes. Files are coloured by kind (images, video, audio,

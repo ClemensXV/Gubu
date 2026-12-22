@@ -2831,6 +2831,11 @@ public final class MainWindowController: NSWindowController {
         activePane.performShare()
     }
 
+    /// ⇧ with the numeric keypad's *: inverts the files, not the folders.
+    @objc public func invertFileSelection(_ sender: Any?) {
+        activePane.invertSelection(filesOnly: true)
+    }
+
     @objc public func invertSelection(_ sender: Any?) {
         if terminalHasFocus { return }
         activePane.invertSelection()

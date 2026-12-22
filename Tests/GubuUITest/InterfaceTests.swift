@@ -732,6 +732,87 @@ func runInterfaceTests(_ driver: AppDriver) {
     state = merge("exit", ["side": "left"])
     check(state["comparing"] as? Bool == false, "a saved comparison ends without a question (\(state))")
 
+    // MARK: Selecting as in Total Commander
+
+    let marks = root.appendingPathComponent("marks", isDirectory: true)
+    for name in ["alpha.txt", "beta.txt", "gamma.txt", "Neue Datei.txt", "zeta.txt"] { write(marks.appendingPathComponent(name), name) }
+    write(marks.appendingPathComponent("Sub/inside.txt"), "x")
+    activate(0)
+    func key(_ code: Int, _ characters: String = "", _ modifiers: Int = 0) {
+        driver.send("listKey", ["code": "\(code)", "characters": characters, "modifiers": "\(modifiers)"])
+    }
+    func click(_ name: String, _ extra: [String: String] = [:]) { driver.send("listClick", extra.merging(["name": name]) { a, _ in a }) }
+    func contextTargets(_ values: [String: String]) -> String? {
+        let before = driver.mark
+        driver.send("contextTargets", values)
+        return driver.waitForLine(after: before) { $0.hasPrefix("[contextTargets]") }
+    }
+    let down = "\u{F701}"
+    driver.send("selectionStyle", ["name": "commander"])
+    check(driver.navigate(to: marks) != nil, "a folder opens with the commander selection")
+    _ = expect("the cursor is on the first item and commands act on it") { $0.active.cursor == "Sub" && $0.active.selected == ["Sub"] }
+    key(125, down)
+    _ = expect("an arrow key moves the cursor") { $0.active.cursor == "alpha.txt" && $0.active.selected == ["alpha.txt"] }
+    key(49, " ")
+    _ = expect("Space marks the file and the cursor stays") { $0.active.cursor == "alpha.txt" && $0.active.selected == ["alpha.txt"] }
+    key(125, down)
+    key(125, down)
+    _ = expect("the mark stays while the cursor moves on") { $0.active.cursor == "gamma.txt" && $0.active.selected == ["alpha.txt"] }
+    key(114, "\u{F746}")
+    _ = expect("Insert marks and moves down") { $0.active.cursor == "Neue Datei.txt" && $0.active.selected == ["alpha.txt", "gamma.txt"] }
+    key(126, "\u{F700}", 2)
+    _ = expect("⇧↑ marks and moves up") { $0.active.cursor == "gamma.txt" && $0.active.selected == ["alpha.txt", "gamma.txt", "Neue Datei.txt"] }
+    click("beta.txt")
+    _ = expect("a click moves the cursor and keeps the marks") { $0.active.cursor == "beta.txt" && $0.active.selected == ["alpha.txt", "gamma.txt", "Neue Datei.txt"] }
+    click("gamma.txt")
+    _ = expect("also a click on a marked file") { $0.active.cursor == "gamma.txt" && $0.active.selected.count == 3 }
+    click("gamma.txt", ["right": "1"])
+    _ = expect("a right-click takes a mark away") { $0.active.cursor == "gamma.txt" && $0.active.selected == ["alpha.txt", "Neue Datei.txt"] }
+    click("zeta.txt", ["modifiers": "1"])
+    _ = expect("a ⌘-click marks") { $0.active.selected == ["alpha.txt", "Neue Datei.txt", "zeta.txt"] }
+    check(contextTargets(["name": "beta.txt"]) == "[contextTargets] beta.txt", "a context menu on a file that is not marked is about that file")
+    check(contextTargets(["name": "zeta.txt"]) == "[contextTargets] alpha.txt,Neue Datei.txt,zeta.txt", "on a marked file it is about all marked ones")
+    check(contextTargets([:]) == "[contextTargets] ", "on free space it is about the folder")
+    invoke("refresh:")
+    Thread.sleep(forTimeInterval: 0.4)
+    _ = expect("a reload keeps marks and cursor") { $0.active.cursor == "zeta.txt" && $0.active.selected == ["alpha.txt", "Neue Datei.txt", "zeta.txt"] }
+    driver.send("theme", ["id": "nord"])
+    _ = expect("so does another theme") { $0.active.cursor == "zeta.txt" && $0.active.selected.count == 3 }
+    driver.send("theme", ["id": "system"])
+    key(53, "\u{1B}")
+    _ = expect("Esc takes all marks away") { $0.active.selected == [$0.active.cursor] }
+    click("alpha.txt", ["right": "1", "to": "gamma.txt"])
+    _ = expect("dragging with the right button marks the files passed") { $0.active.selected == ["alpha.txt", "beta.txt", "gamma.txt"] }
+    key(53, "\u{1B}")
+    key(115)
+    _ = expect("Home goes to the first item") { $0.active.cursor == "Sub" }
+    key(119, "", 2)
+    _ = expect("⇧End marks everything down to the last") { $0.active.cursor == "zeta.txt" && $0.active.selected.count == 6 }
+    key(53, "\u{1B}")
+    key(67, "*")
+    _ = expect("* with nothing marked marks everything") { $0.active.selected.count == 6 }
+    key(53, "\u{1B}")
+    key(67, "*", 2)
+    _ = expect("⇧ and the keypad's * marks the files only") { $0.active.selected.count == 5 && !$0.active.selected.contains("Sub") }
+    key(53, "\u{1B}")
+    for (code, letter) in [(45, "n"), (14, "e"), (32, "u")] { key(code, letter) }
+    _ = expect("typing a name's first letters goes to the file") { $0.active.cursor == "Neue Datei.txt" }
+    click("alpha.txt", ["right": "1"])
+    click("beta.txt", ["right": "1"])
+    click("zeta.txt")
+    invoke("copyToOtherPane:")
+    let marksTarget = URL(fileURLWithPath: driver.report()?.other.directory ?? "/nowhere")
+    check(waitUntil { names(in: marksTarget).contains("alpha.txt") && names(in: marksTarget).contains("beta.txt") }, "Copy copies the marked files (\(names(in: marksTarget)))")
+    check(!names(in: marksTarget).contains("zeta.txt"), "and not the one under the cursor")
+    driver.send("selectionStyle", ["name": "finder"])
+    _ = expect("back in Finder's way the marked files are selected") { $0.active.selected == ["alpha.txt", "beta.txt"] }
+    key(125, down)
+    _ = expect("and an arrow key selects one file alone") { $0.active.selected.count == 1 }
+    let alone = driver.report()?.active.selected ?? []
+    driver.send("theme", ["id": "nord"])
+    _ = expect("which stays selected in another theme") { !alone.isEmpty && $0.active.selected == alone }
+    driver.send("theme", ["id": "system"])
+
     // MARK: Syntax colors follow the theme
 
     let code = root.appendingPathComponent("colors.swift")

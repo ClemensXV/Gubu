@@ -105,6 +105,15 @@ final class TestingBridge: NSObject {
         }
     }
 
+    private static func flags(_ modifiers: ShortcutModifiers) -> NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        if modifiers.contains(.command) { flags.insert(.command) }
+        if modifiers.contains(.shift) { flags.insert(.shift) }
+        if modifiers.contains(.option) { flags.insert(.option) }
+        if modifiers.contains(.control) { flags.insert(.control) }
+        return flags
+    }
+
     private func handle(_ payload: Payload) {
         guard !payload.command.isEmpty, let controller else { return }
         ScriptedDialogAnswers.log("[bridge] \(payload.command) \(payload.values.filter { $0.key != "command" && $0.key != "password" })")
@@ -257,6 +266,7 @@ final class TestingBridge: NSObject {
                     "first": shown.prefix(40).map(\.name),
                     "last": shown.suffix(3).map(\.name),
                     "selected": pane.selectedItems.prefix(200).map(\.name),
+                    "cursor": pane.testCursorName,
                     "sort": pane.model.settings.sort.key.rawValue,
                     "ascending": pane.model.settings.sort.ascending,
                     "filter": pane.model.searchQuery
@@ -379,6 +389,29 @@ final class TestingBridge: NSObject {
             default: break
             }
             ScriptedDialogAnswers.log("[openWithKeys] \(destination.rawValue)")
+
+        case "selectionStyle":
+            SelectionStyle.setCurrent(SelectionStyle(rawValue: payload.value("name") ?? "") ?? .finder)
+
+        case "listKey":
+            // `code` is the key code; `modifiers` as for `menuKey`.
+            let pressed = ShortcutModifiers(rawValue: Int(payload.value("modifiers") ?? "") ?? 0)
+            controller.activePane.testListKey(
+                code: UInt16(payload.value("code") ?? "") ?? 0, characters: payload.values["characters"] ?? "",
+                modifiers: Self.flags(pressed)
+            )
+
+        case "listClick":
+            // A click on `name`; with `right`, the right button, and with
+            // `to`, dragged on to that file.
+            let held = ShortcutModifiers(rawValue: Int(payload.value("modifiers") ?? "") ?? 0)
+            let clicked = controller.activePane.testListClick(
+                payload.value("name") ?? "", right: payload.value("right") != nil, to: payload.value("to"), modifiers: Self.flags(held)
+            )
+            ScriptedDialogAnswers.log("[listClick] \(clicked)")
+
+        case "contextTargets":
+            ScriptedDialogAnswers.log("[contextTargets] " + controller.activePane.testContextMenuTargets(on: payload.value("name")).joined(separator: ","))
 
         case "contextMenu":
             // The items of the active pane's context menu for its selection.

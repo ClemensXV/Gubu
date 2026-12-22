@@ -1081,3 +1081,9 @@
 
 /* Context menu tooltip */
 "Make an alias of each selected item next to it" = "Für jedes ausgewählte Objekt daneben einen Alias erzeugen";
+
+/* Settings: how files are selected */
+"Select files:" = "Dateien auswählen:";
+"As in Finder" = "Wie im Finder";
+"As in Total Commander" = "Wie im Total Commander";
+"As in Total Commander: a cursor moves over the list and files stay marked. Space, Insert, ⇧↓, ⌘-click or a right-click marks a file; hold the right button or ⌃-click for the context menu. Commands act on the marked files, or on the one under the cursor. Quick Look is then on ⌘Y, or F3 in the Classic Commander shortcuts. The icon view always selects as in Finder." = "Wie im Total Commander: Ein Cursor bewegt sich über die Liste, und Dateien bleiben markiert. Leertaste, Einfg, ⇧↓, ⌘-Klick oder ein Rechtsklick markiert eine Datei; für das Kontextmenü die rechte Taste halten oder ⌃-klicken. Befehle gelten für die markierten Dateien oder für die unter dem Cursor. Die Übersicht liegt dann auf ⌘Y, mit den Kurzbefehlen „Classic Commander“ auch auf F3. Die Symbolansicht wählt immer wie im Finder aus.";
