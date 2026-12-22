@@ -1110,7 +1110,7 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         if let existing = outlineView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
             cell = existing
         } else {
-            cell = NSTableCellView()
+            cell = isHeader ? SidebarHeaderCell() : NSTableCellView()
             cell.identifier = identifier
 
             let imageView = NSImageView()
@@ -1146,6 +1146,28 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
                     eject.widthAnchor.constraint(equalToConstant: 16)
                 ])
                 trailing = eject.leadingAnchor
+            }
+            if isHeader, let header = cell as? SidebarHeaderCell {
+                // A + that shows while the pointer is over the title, as the
+                // show/hide arrow does; only Network has one (Connect to Server).
+                let add = NSButton(
+                    image: NSImage(systemSymbolName: "plus", accessibilityDescription: NSLocalizedString("Connect to Server…", comment: "Sidebar + button beside Network"))!,
+                    target: self, action: #selector(connectToServerPressed(_:))
+                )
+                add.isBordered = false
+                add.imagePosition = .imageOnly
+                add.contentTintColor = .secondaryLabelColor
+                add.symbolConfiguration = .init(pointSize: 11, weight: .medium)
+                add.translatesAutoresizingMaskIntoConstraints = false
+                add.isHidden = true
+                cell.addSubview(add)
+                NSLayoutConstraint.activate([
+                    add.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+                    add.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                    add.widthAnchor.constraint(equalToConstant: 16)
+                ])
+                header.hoverButton = add
+                trailing = add.leadingAnchor
             }
             if isUnsaved {
                 let save = NSButton(
@@ -1186,6 +1208,10 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
             eject.toolTip = String(format: NSLocalizedString("Disconnect “%@”", comment: "Sidebar eject tooltip for a server; server name"), bookmark.name)
         }
 
+        if let header = cell as? SidebarHeaderCell {
+            header.showsHoverButton = node.key == "network"
+            header.hoverButton?.toolTip = Self.connectToServerTip()
+        }
         cell.textField?.stringValue = node.favorite.localizedName
         cell.textField?.textColor = isHeader ? .secondaryLabelColor : .labelColor
         cell.toolTip = isHeader
@@ -1223,6 +1249,26 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
             }
         }
         return cell
+    }
+
+    @objc private func connectToServerPressed(_ sender: NSButton) {
+        NSApp.sendAction(NSSelectorFromString("connectToServer:"), to: nil, from: sender)
+    }
+
+    /// "Connect to Server… (⌘K)", with the key of the shortcut layout in use.
+    private static func connectToServerTip() -> String {
+        let title = NSLocalizedString("Connect to Server…", comment: "Sidebar + button beside Network")
+        guard let item = NSApp.mainMenu.flatMap({ findItem(NSSelectorFromString("connectToServer:"), in: $0) }),
+              !item.keyEquivalent.isEmpty else { return title }
+        return "\(title) (\(ShortcutFormatting.displayString(for: KeyboardShortcut(key: item.keyEquivalent, modifiers: ShortcutModifiers(flags: item.keyEquivalentModifierMask)))))"
+    }
+
+    private static func findItem(_ action: Selector, in menu: NSMenu) -> NSMenuItem? {
+        for item in menu.items {
+            if item.action == action { return item }
+            if let sub = item.submenu, let found = findItem(action, in: sub) { return found }
+        }
+        return nil
     }
 
     public func outlineViewSelectionDidChange(_ notification: Notification) {
@@ -1268,5 +1314,31 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         guard let url = node.url else { return }
         if mouseClickDestination != .here { return }
         onSelect?(url)
+    }
+}
+
+/// A section title that shows its button (the + beside Network) only while
+/// the pointer is over it.
+final class SidebarHeaderCell: NSTableCellView {
+    weak var hoverButton: NSButton?
+    var showsHoverButton = false { didSet { update() } }
+    private var isHovered = false { didSet { update() } }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { isHovered = true }
+    override func mouseExited(with event: NSEvent) { isHovered = false }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        isHovered = false
+    }
+
+    private func update() {
+        hoverButton?.isHidden = !(showsHoverButton && isHovered)
     }
 }
