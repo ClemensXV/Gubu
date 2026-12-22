@@ -3581,7 +3581,7 @@ public final class BrowserPaneViewController: NSViewController {
         let urls = selectedItems.map(\.url)
         guard !urls.isEmpty else { return }
         let name = NSLocalizedString("New Folder With Items", comment: "Name of a folder made from the selection")
-        let folder = ArchiveExtractor.uniqueURL(model.directory.appendingPathComponent(name, isDirectory: true))
+        let folder = ArchiveExtractor.uniqueURL(model.directory.appendingPathComponent(name, isDirectory: true), isFolder: true)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         } catch {

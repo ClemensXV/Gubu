@@ -34,7 +34,7 @@ public final class ArchiveEntryExtraction {
         var failures: [(name: String, reason: String)] = []
         for item in items {
             let target = FileTransfer.uniqueDestination(
-                for: destination.appendingPathComponent(item.name)
+                for: destination.appendingPathComponent(item.name), isFolder: item.isDirectory
             )
             do {
                 try await provider.extract(provider.relativePath(for: item.url), to: target)

@@ -124,7 +124,9 @@ public struct FileTransfer: Sendable {
 
     /// Returns a non-existing `name copy`, `name copy 2`, … URL next to `url`.
     /// `taken` holds lowercased paths that count as existing too.
-    public static func uniqueDestination(for url: URL, taken: Set<String> = []) -> URL {
+    /// `isFolder` is about the item that gets the name; without it, about
+    /// the one that has the name now.
+    public static func uniqueDestination(for url: URL, isFolder: Bool? = nil, taken: Set<String> = []) -> URL {
         func isFree(_ candidate: URL) -> Bool {
             !FileManager.default.fileExists(atPath: candidate.path) && !taken.contains(candidate.path.lowercased())
         }
@@ -132,12 +134,11 @@ public struct FileTransfer: Sendable {
             return url
         }
         let directory = url.deletingLastPathComponent()
-        let base = url.deletingPathExtension().lastPathComponent
-        let ext = url.pathExtension
+        let isFolder = isFolder ?? NumberedName.isFolder(url)
         var index = 1
         while true {
             let suffix = index == 1 ? " copy" : " copy \(index)"
-            let name = ext.isEmpty ? base + suffix : base + suffix + "." + ext
+            let name = NumberedName.make(from: url.lastPathComponent, suffix: suffix, isFolder: isFolder)
             let candidate = directory.appendingPathComponent(name)
             if isFree(candidate) {
                 return candidate
@@ -206,7 +207,7 @@ public struct FileTransfer: Sendable {
     /// existing item. Returns where it went.
     public static func keepPartial(_ partial: PartialTransfer, named name: String) throws -> URL {
         let wanted = partial.target.deletingLastPathComponent().appendingPathComponent(name)
-        let destination = uniqueDestination(for: wanted)
+        let destination = uniqueDestination(for: wanted, isFolder: true)
         try FileManager.default.moveItem(at: partial.staged, to: destination)
         return destination
     }

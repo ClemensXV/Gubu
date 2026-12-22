@@ -1242,6 +1242,26 @@ do {
     check(FileTransfer.uniqueDestination(for: file).lastPathComponent == "report copy.txt", "an existing name becomes a copy")
     try Data("two".utf8).write(to: root.appendingPathComponent("report copy.txt"))
     check(FileTransfer.uniqueDestination(for: file).lastPathComponent == "report copy 2.txt", "later copies are numbered")
+
+    // A dot in a folder's name starts no extension, unless it is a package.
+    func folder(_ path: String) throws -> URL {
+        let url = root.appendingPathComponent(path, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+    let version = try folder("Aurora-1.0")
+    check(FileTransfer.uniqueDestination(for: version).lastPathComponent == "Aurora-1.0 copy", "a folder's name with a dot is kept whole")
+    check(ArchiveExtractor.uniqueURL(version, isFolder: true).lastPathComponent == "Aurora-1.0 2", "also when it is numbered")
+    let app = try folder("Notes.app")
+    check(FileTransfer.uniqueDestination(for: app).lastPathComponent == "Notes copy.app", "an app keeps its extension")
+    check(FileTransfer.uniqueDestination(for: version, isFolder: false).lastPathComponent == "Aurora-1 copy.0", "a file of that name has an extension")
+    let source = try folder("from/Aurora-1.0")
+    try Data("x".utf8).write(to: source.appendingPathComponent("a.txt"))
+    let zip = root.appendingPathComponent("Aurora-1.0.zip")
+    let ditto = try Process.run(URL(fileURLWithPath: "/usr/bin/ditto"), arguments: ["-c", "-k", "--keepParent", source.path, zip.path])
+    ditto.waitUntilExit()
+    let secondTime = try ArchiveExtractor.extractHere(zip)
+    check(secondTime.lastPathComponent == "Aurora-1.0 2", "an archive unpacked a second time gets a 2 behind its folder's name")
 }
 
 // MARK: - Undo records

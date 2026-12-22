@@ -27,12 +27,12 @@ public enum ArchiveExtractor {
         let manager = FileManager.default
         let contents = try manager.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)
         if contents.count == 1, let only = contents.first {
-            let target = uniqueURL(parent.appendingPathComponent(only.lastPathComponent))
+            let target = uniqueURL(parent.appendingPathComponent(only.lastPathComponent), isFolder: NumberedName.isFolder(only))
             try manager.moveItem(at: only, to: target)
             try? manager.removeItem(at: staging)
             return target
         }
-        let target = uniqueURL(parent.appendingPathComponent(baseName(of: archive)))
+        let target = uniqueURL(parent.appendingPathComponent(baseName(of: archive)), isFolder: true)
         try manager.moveItem(at: staging, to: target)
         return target
     }
@@ -54,7 +54,7 @@ public enum ArchiveExtractor {
         let staging = try unpackToStaging(archive, in: folder)
         defer { try? manager.removeItem(at: staging) }
         for item in try manager.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil) {
-            try manager.moveItem(at: item, to: uniqueURL(folder.appendingPathComponent(item.lastPathComponent)))
+            try manager.moveItem(at: item, to: uniqueURL(folder.appendingPathComponent(item.lastPathComponent), isFolder: NumberedName.isFolder(item)))
         }
         return folder
     }
@@ -77,15 +77,14 @@ public enum ArchiveExtractor {
     }
 
     /// `name`, or "name 2", "name 3", … when that is taken.
-    public static func uniqueURL(_ url: URL) -> URL {
+    /// `isFolder` is about the item that gets the name.
+    public static func uniqueURL(_ url: URL, isFolder: Bool) -> URL {
         let manager = FileManager.default
         guard manager.fileExists(atPath: url.path) else { return url }
         let parent = url.deletingLastPathComponent()
-        let ext = url.pathExtension
-        let stem = ext.isEmpty ? url.lastPathComponent : (url.lastPathComponent as NSString).deletingPathExtension
         var number = 2
         while true {
-            let name = ext.isEmpty ? "\(stem) \(number)" : "\(stem) \(number).\(ext)"
+            let name = NumberedName.make(from: url.lastPathComponent, suffix: " \(number)", isFolder: isFolder)
             let candidate = parent.appendingPathComponent(name)
             if !manager.fileExists(atPath: candidate.path) { return candidate }
             number += 1

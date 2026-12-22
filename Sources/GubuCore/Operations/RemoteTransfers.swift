@@ -45,7 +45,9 @@ public final class RemoteUpload {
         var failures: [(name: String, reason: String)] = []
         for source in sources {
             do {
-                let target = try await uniqueRemoteDestination(named: source.lastPathComponent, in: destination)
+                let target = try await uniqueRemoteDestination(
+                    named: source.lastPathComponent, isFolder: NumberedName.isFolder(source), in: destination
+                )
                 try await uploadLocalItem(source, to: target)
                 succeeded.append(source)
             } catch {
@@ -87,15 +89,12 @@ public final class RemoteUpload {
 
     /// `name`, or `name copy`, `name copy 2`, … whichever the server does
     /// not have yet.
-    private func uniqueRemoteDestination(named name: String, in directory: URL) async throws -> URL {
+    private func uniqueRemoteDestination(named name: String, isFolder: Bool, in directory: URL) async throws -> URL {
         var candidate = directory.appendingPathComponent(name)
         var index = 1
         while (try? await provider.metadata(for: candidate)) != nil {
             let suffix = index == 1 ? " copy" : " copy \(index)"
-            let nsName = name as NSString
-            let base = nsName.deletingPathExtension
-            let ext = nsName.pathExtension
-            let newName = ext.isEmpty ? base + suffix : base + suffix + "." + ext
+            let newName = NumberedName.make(from: name, suffix: suffix, isFolder: isFolder)
             candidate = directory.appendingPathComponent(newName)
             index += 1
         }
@@ -149,7 +148,7 @@ public final class RemoteDownload {
 
         for item in items {
             let target = FileTransfer.uniqueDestination(
-                for: destination.appendingPathComponent(item.name)
+                for: destination.appendingPathComponent(item.name), isFolder: item.isDirectory
             )
             do {
                 try await downloadRemoteItem(item, to: target)

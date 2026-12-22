@@ -65,7 +65,7 @@ public enum DropRules {
         for source in sources {
             let data = try source.bookmarkData(options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
             let name = String(format: NSLocalizedString("%@ alias", comment: "Name of a new alias file; %@ is the original name"), source.lastPathComponent)
-            let target = ArchiveExtractor.uniqueURL(folder.appendingPathComponent(name))
+            let target = ArchiveExtractor.uniqueURL(folder.appendingPathComponent(name), isFolder: false)
             try URL.writeBookmarkData(data, to: target)
             made.append(target)
         }

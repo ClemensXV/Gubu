@@ -111,7 +111,7 @@ public struct TransferPlanner: Sendable {
                 plan.skipped.append(source)
                 return
             case .keepBoth:
-                target = FileTransfer.uniqueDestination(for: target, taken: plan.claimedTargets)
+                target = FileTransfer.uniqueDestination(for: target, isFolder: NumberedName.isFolder(source), taken: plan.claimedTargets)
             case .replace, .merge:
                 break
             }
@@ -120,7 +120,7 @@ public struct TransferPlanner: Sendable {
         // different folder): this one gets its own name instead of writing
         // over the first.
         if plan.claimedTargets.contains(target.path.lowercased()) {
-            target = FileTransfer.uniqueDestination(for: target, taken: plan.claimedTargets)
+            target = FileTransfer.uniqueDestination(for: target, isFolder: NumberedName.isFolder(source), taken: plan.claimedTargets)
         }
         plan.claimedTargets.insert(target.path.lowercased())
 
