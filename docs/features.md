@@ -11,7 +11,8 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   without touching anything keeps the defaults. Details are behind the ⓘ
   buttons, and the keys shown are those of the layout in use.
 - **Finder Style or Commander Style** in one click: Commander Style sets the
-  Classic Commander shortcuts and selecting as in Total Commander; each can
+  Classic Commander shortcuts and selecting as in Total Commander, with the
+  right or the left mouse button marking; each can
   be changed on its own in Settings. Finder Style can take the keys of
   Windows and Linux.
 - It comes up by itself only on the very first launch; Help › Welcome to
@@ -36,7 +37,14 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   away. Commands act on the marked files, or on the one under the cursor
   when none is marked; the preview area follows the cursor. Hold the right
   button, or ⌃-click, for the context menu. Quick Look is then on ⌘Y, or F3
-  in the Classic Commander shortcuts. The icon view selects as in Finder.
+  in the Classic Commander shortcuts. It works the same in the list and the
+  icon view, where ⇧ with any arrow key marks, and the marks stay when you
+  switch between the two.
+- Both mouse modes of Total Commander: **right mouse button**, as described
+  above, or **left mouse button**, as in Windows: a frame drawn with the left
+  button marks the files it touches, a plain click takes all marks away,
+  ⌘-click and ⇧-click add single files and ranges, and a right-click opens
+  the context menu at once. The keys are the same in both.
 - Type the first letters of a name to go to that file.
 - Two panes with a sidebar, a clickable path bar and a status bar per side
   (`1 of 15 selected (91 bytes), 28,75 GB available`).

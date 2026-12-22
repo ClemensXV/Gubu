@@ -5,12 +5,14 @@ import GubuCore
 // AppKit selection is then only the cursor, always one row; the files a
 // command acts on are marked separately and stay marked while the cursor
 // moves. With nothing marked, commands act on the file under the cursor.
-// List view only: the icon view selects as in Finder.
+// The icon view shares marks and cursor (see `CommanderIcons.swift`).
 
-/// What the list asks of its pane while it selects as in Total Commander.
+/// What the list and the icon view ask of their pane while they select as in Total Commander.
 @MainActor
 protocol CommanderSelecting: AnyObject {
     var markedRows: IndexSet { get }
+    var marksWithLeftButton: Bool { get }
+    func clearMarks()
     func isMarked(row: Int) -> Bool
     func toggleMark(row: Int)
     func setMark(_ marked: Bool, rows: IndexSet, cursor: Int)
@@ -21,11 +23,16 @@ protocol CommanderSelecting: AnyObject {
     func selectMarksForDrag(_ press: () -> Void)
     func beginContextMenu(row: Int)
     func endContextMenu()
+    func placeCursor(row: Int)
+    func row(for path: IndexPath) -> Int?
+    func iconPaths(ofRows rows: IndexSet) -> Set<IndexPath>
+    func showCursorInIcons()
 }
 
 extension BrowserPaneViewController: CommanderSelecting {
-    /// The list is shown and selects as in Total Commander.
-    var usesMarks: Bool { selectionStyle == .commander && model.settings.mode == .list }
+    /// Files are selected as in Total Commander.
+    var usesMarks: Bool { selectionStyle.isCommander }
+    var marksWithLeftButton: Bool { selectionStyle == .commanderLeft }
 
     /// The rows commands act on.
     var actionRows: IndexSet {
@@ -43,37 +50,47 @@ extension BrowserPaneViewController: CommanderSelecting {
 
     func configureCommanderSelection() {
         tableView.allowsMultipleSelection = selectionStyle == .finder
-        tableView.commander = selectionStyle == .commander ? self : nil
+        tableView.commander = selectionStyle.isCommander ? self : nil
+        collectionView.commander = tableView.commander
         observers.add(NotificationCenter.default.addObserver(forName: .gubuSelectionStyleDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.selectionStyleChanged() }
         })
         // The command chosen in a context menu runs right after the menu
         // closes; only then is the usual selection back in charge.
-        observers.add(NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: tableView.menu, queue: .main) { [weak self] _ in
-            DispatchQueue.main.async { self?.endContextMenu() }
-        })
+        for menu in [tableView.menu, collectionView.menu].compactMap({ $0 }) {
+            observers.add(NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: menu, queue: .main) { [weak self] _ in
+                DispatchQueue.main.async { self?.endContextMenu() }
+            })
+        }
     }
 
     private func selectionStyleChanged() {
         let style = SelectionStyle.current()
         guard style != selectionStyle else { return }
+        if style.isCommander, selectionStyle.isCommander {
+            // Only the mouse works differently; marks and cursor stay.
+            selectionStyle = style
+            return
+        }
         // Several selected files become marks, and marks a selection.
         let selected = Set(selectedItems.map(\.url))
         clearMarkState()
         selectionStyle = style
         isRestoringSelection = true
         tableView.allowsMultipleSelection = style == .finder
-        tableView.commander = style == .commander ? self : nil
+        tableView.commander = style.isCommander ? self : nil
+        collectionView.commander = tableView.commander
         isRestoringSelection = false
         tableView.reloadData()
         applySelection(selected, scroll: false)
+        showMarksInIcons()
         updateStatus()
     }
 
     // MARK: - Marks
 
-    /// The remembered selection is what commands act on, so the icon view
-    /// and a switch back to Finder's way go on with it.
+    /// The remembered selection is what commands act on, so a switch back
+    /// to Finder's way goes on with it.
     private func syncSelectionCache() {
         let rows = markedRows.isEmpty ? tableView.selectedRowIndexes : markedRows
         rememberSelection(Set(rows.compactMap { url(atRow: $0) }))
@@ -108,15 +125,36 @@ extension BrowserPaneViewController: CommanderSelecting {
             }
         }
         if url(atRow: cursor) != nil { moveCursor(to: cursor) }
+        rangeAnchor = cursorURL
         marksChanged()
     }
 
+    /// ⌘-click. With the left button marking, the file clicked before
+    /// counts as selected, as in Windows, so it is marked along.
     func toggleMark(row: Int) {
+        if marksWithLeftButton, markedURLs.isEmpty, let url = cursorURL, url != self.url(atRow: row) {
+            markedURLs = [url]
+            markedRows = rowIndexes(of: [url])
+        }
         setMark(!isMarked(row: row), rows: [row], cursor: row)
     }
 
-    /// ⇧-click: marks everything from the cursor to the row.
+    /// ⇧-click: marks everything from the cursor to the row. With the left
+    /// button marking, the next ⇧-click changes that range, as in Windows.
     func markRange(to row: Int) {
+        if marksWithLeftButton {
+            let start = rangeAnchor.flatMap { rowIndexes(of: [$0]).first } ?? max(tableView.selectedRow, 0)
+            markedURLs = []
+            markedRows = []
+            for index in min(start, row)...max(start, row) {
+                guard let url = url(atRow: index) else { continue }
+                markedRows.insert(index)
+                markedURLs.insert(url)
+            }
+            moveCursor(to: row)
+            marksChanged()
+            return
+        }
         let start = tableView.selectedRow >= 0 ? tableView.selectedRow : row
         setMark(true, rows: IndexSet(integersIn: min(start, row)...max(start, row)), cursor: row)
     }
@@ -132,6 +170,10 @@ extension BrowserPaneViewController: CommanderSelecting {
 
     func markAll() {
         setMarks(Set(rows.indices.compactMap { url(atRow: $0) }))
+    }
+
+    func clearMarks() {
+        if !markedURLs.isEmpty { setMarks([]) }
     }
 
     /// Marks exactly these files.
@@ -154,9 +196,15 @@ extension BrowserPaneViewController: CommanderSelecting {
             rowView.separatesCursor = self.usesMarks
             rowView.isMarked = self.usesMarks && self.markedRows.contains(row)
         }
+        showCursorInIcons()
     }
 
     // MARK: - Cursor
+
+    /// Moves the cursor as a click does.
+    func placeCursor(row: Int) {
+        tableView.selectRowIndexes([row], byExtendingSelection: false)
+    }
 
     private func moveCursor(to row: Int) {
         isRestoringSelection = true
@@ -165,6 +213,8 @@ extension BrowserPaneViewController: CommanderSelecting {
         tableView.scrollRowToVisible(row)
         cursorRow = row
         cursorURL = url(atRow: row)
+        showCursorInIcons()
+        scrollCursorIntoView()
     }
 
     /// AppKit moved the cursor: an arrow key, a click, a typed letter.
@@ -173,14 +223,17 @@ extension BrowserPaneViewController: CommanderSelecting {
         guard let url = url(atRow: row) else { return }
         cursorRow = row
         cursorURL = url
+        rangeAnchor = url
         marksAreCurrent = true
         syncSelectionCache()
+        showCursorInIcons()
+        scrollCursorIntoView()
         updateStatus()
         activate()
     }
 
     /// The next file above or below, past the title of a group.
-    private func neighbor(of row: Int, step: Int) -> Int? {
+    func neighbor(of row: Int, step: Int) -> Int? {
         var next = row + step
         while next >= 0, next < rows.count {
             if url(atRow: next) != nil { return next }
@@ -200,7 +253,14 @@ extension BrowserPaneViewController: CommanderSelecting {
             cursorURL = url
         }
         restoreMarks()
-        if scroll, tableView.selectedRow >= 0 { tableView.scrollRowToVisible(tableView.selectedRow) }
+        if scroll, tableView.selectedRow >= 0 {
+            tableView.scrollRowToVisible(tableView.selectedRow)
+            if showsIcons {
+                // The tiles just reloaded have no place yet.
+                collectionView.layoutSubtreeIfNeeded()
+                scrollCursorIntoView()
+            }
+        }
     }
 
     /// Puts marks and cursor back on their files. When the file under the
@@ -232,6 +292,7 @@ extension BrowserPaneViewController: CommanderSelecting {
         markedURLs = []
         markedRows = []
         cursorURL = nil
+        rangeAnchor = nil
         cursorRow = 0
         contextRows = nil
         marksAreCurrent = false
@@ -247,9 +308,23 @@ extension BrowserPaneViewController: CommanderSelecting {
     // MARK: - Keys
 
     /// Space marks the file under the cursor; Insert, ⇧↓ and ⇧↑ mark it
-    /// and move on.
+    /// and move on. Among icons ⇧ with any arrow does, and ⇧↓ and ⇧↑ take
+    /// all files on the way to the next line.
     func performMarkKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if showsIcons, (123...126).contains(event.keyCode), flags.isEmpty || flags == .shift {
+            let row = tableView.selectedRow
+            guard row >= 0 else { return true }
+            let target = iconNeighbor(of: row, event.keyCode) ?? row
+            if flags.isEmpty {
+                placeCursor(row: target)
+            } else {
+                var passed = IndexSet(integersIn: min(row, target)...max(row, target))
+                if target != row { passed.remove(target) }
+                setMark(!isMarked(row: row), rows: passed, cursor: target)
+            }
+            return true
+        }
         let step: Int?
         switch (event.keyCode, flags) {
         case (49, []): step = 0
@@ -276,8 +351,8 @@ extension BrowserPaneViewController: CommanderSelecting {
         switch keyCode {
         case 115: target = 0
         case 119: target = last
-        case 116: target = max(row - page, 0)
-        default: target = min(row + page, last)
+        case 116: target = showsIcons ? iconAPageAway(from: row, step: -1) : max(row - page, 0)
+        default: target = showsIcons ? iconAPageAway(from: row, step: 1) : min(row + page, last)
         }
         let back = target < row
         guard let end = url(atRow: target) != nil ? target

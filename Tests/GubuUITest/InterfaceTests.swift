@@ -806,6 +806,9 @@ func runInterfaceTests(_ driver: AppDriver) {
     press("\u{F706}")
     check(driver.waitForLine(after: mark) { $0 == "[menuKey] true" } != nil, "and F3 views a file from then on")
     press("\u{F706}")
+    says = welcome(["press": "Mark with the left mouse button"])
+    check(says.contains("⌘-click") && !says.contains("Right-click"), "either mouse button can mark (\(says))")
+    _ = welcome(["press": "Mark with the left mouse button"])
     says = welcome(["press": "Finder Style"])
     check(says.contains("⌃⌘C"), "Finder style brings the usual keys back (\(says))")
     says = welcome(["press": "With the keys of Windows and Linux"])
@@ -908,6 +911,84 @@ func runInterfaceTests(_ driver: AppDriver) {
     _ = expect("plain digits go to a file as well") { $0.active.cursor == "2024 Rechnung.txt" && $0.active.selected == ["alpha.txt", "beta.txt"] }
     driver.send("selectionStyle", ["name": "finder"])
     _ = expect("back in Finder's way the marked files are selected") { $0.active.selected == ["alpha.txt", "beta.txt"] }
+
+    // MARK: The same among icons
+
+    driver.send("selectionStyle", ["name": "commander"])
+    _ = iconSize(["mode": "icon", "size": "60"])
+    Thread.sleep(forTimeInterval: 0.4)
+    _ = expect("switching to icons keeps the marks") { $0.active.selected == ["alpha.txt", "beta.txt"] }
+    key(53, "\u{1B}")
+    _ = expect("Esc takes the marks away among icons too") { $0.active.selected == [$0.active.cursor] }
+    click("alpha.txt")
+    _ = expect("a click on a tile moves the cursor") { $0.active.cursor == "alpha.txt" && $0.active.selected == ["alpha.txt"] }
+    key(49, " ")
+    key(124, "\u{F703}")
+    _ = expect("Space marks a tile, the mark stays while the cursor moves on") { $0.active.cursor == "beta.txt" && $0.active.selected == ["alpha.txt"] }
+    key(124, "\u{F703}", 2)
+    _ = expect("⇧→ marks and moves on") { $0.active.cursor == "gamma.txt" && $0.active.selected == ["alpha.txt", "beta.txt"] }
+    click("zeta.txt")
+    _ = expect("a click on another tile keeps the marks") { $0.active.cursor == "zeta.txt" && $0.active.selected == ["alpha.txt", "beta.txt"] }
+    click("alpha.txt")
+    _ = expect("also one on a marked tile") { $0.active.cursor == "alpha.txt" && $0.active.selected == ["alpha.txt", "beta.txt"] }
+    click("beta.txt", ["right": "1"])
+    _ = expect("a right-click on a tile takes its mark away") { $0.active.cursor == "beta.txt" && $0.active.selected == ["alpha.txt"] }
+    click("zeta.txt", ["modifiers": "1"])
+    _ = expect("a ⌘-click marks a tile") { $0.active.selected == ["alpha.txt", "zeta.txt"] }
+    check(contextTargets(["name": "beta.txt"]) == "[contextTargets] beta.txt", "a context menu on an unmarked tile is about that file")
+    check(contextTargets(["name": "zeta.txt"]) == "[contextTargets] alpha.txt,zeta.txt", "on a marked tile it is about all marked ones")
+    invoke("refresh:")
+    Thread.sleep(forTimeInterval: 0.4)
+    _ = expect("a reload keeps marks and cursor among icons") { $0.active.cursor == "zeta.txt" && $0.active.selected == ["alpha.txt", "zeta.txt"] }
+    key(53, "\u{1B}")
+    click("alpha.txt", ["right": "1", "to": "gamma.txt"])
+    _ = expect("dragging with the right button marks the tiles passed") { Set(["alpha.txt", "gamma.txt"]).isSubset(of: $0.active.selected) }
+    key(53, "\u{1B}")
+    key(115)
+    _ = expect("Home goes to the first tile") { $0.active.cursor == "2024 Rechnung.txt" || $0.active.cursor == "Sub" }
+    key(119, "", 2)
+    _ = expect("⇧End marks every tile on the way") { $0.active.selected.count == 7 }
+    key(53, "\u{1B}")
+    Thread.sleep(forTimeInterval: 2)
+    for (code, letter) in [(45, "n"), (14, "e"), (32, "u")] { key(code, letter) }
+    _ = expect("typing a name's first letters goes to the tile") { $0.active.cursor == "Neue Datei.txt" }
+    click("gamma.txt", ["right": "1"])
+    driver.send("listFrame", ["name": "zeta.txt"])
+    _ = expect("a frame drawn around tiles adds to the marks") { Set(["gamma.txt", "zeta.txt"]).isSubset(of: $0.active.selected) }
+    _ = iconSize(["mode": "list"])
+    Thread.sleep(forTimeInterval: 0.4)
+    _ = expect("back in the list the marks are the same") { Set(["gamma.txt", "zeta.txt"]).isSubset(of: $0.active.selected) }
+    key(53, "\u{1B}")
+
+    // MARK: Total Commander's other mouse mode: the left button marks
+
+    driver.send("selectionStyle", ["name": "commanderLeft"])
+    for mode in ["list", "icon"] {
+        _ = iconSize(["mode": mode])
+        Thread.sleep(forTimeInterval: 0.4)
+        click("gamma.txt")
+        driver.send("listFrame", ["name": "zeta.txt"])
+        _ = expect("\(mode): a frame drawn with the left button marks") { $0.active.selected.contains("zeta.txt") && !$0.active.selected.contains("alpha.txt") }
+        click("alpha.txt")
+        _ = expect("\(mode): a plain click takes the marks away") { $0.active.cursor == "alpha.txt" && $0.active.selected == ["alpha.txt"] }
+        click("beta.txt", ["modifiers": "1"])
+        _ = expect("\(mode): ⌘-click adds to the file clicked before") { $0.active.selected == ["alpha.txt", "beta.txt"] }
+        key(125, down)
+        _ = expect("\(mode): the marks stay while the keys move the cursor") { $0.active.selected == ["alpha.txt", "beta.txt"] }
+        click("alpha.txt")
+        _ = expect("\(mode): a click on a marked file takes the marks away too") { $0.active.cursor == "alpha.txt" && $0.active.selected == ["alpha.txt"] }
+        click("zeta.txt", ["modifiers": "2"])
+        _ = expect("\(mode): ⇧-click marks a range") { $0.active.selected == ["alpha.txt", "beta.txt", "gamma.txt", "Neue Datei.txt", "zeta.txt"] }
+        click("gamma.txt", ["modifiers": "2"])
+        _ = expect("\(mode): and the next one changes it") { $0.active.selected == ["alpha.txt", "beta.txt", "gamma.txt"] }
+        click("beta.txt")
+        key(49, " ")
+        key(125, down)
+        _ = expect("\(mode): Space marks here as well") { $0.active.selected == ["beta.txt"] && $0.active.cursor != "beta.txt" }
+    }
+    _ = iconSize(["mode": "list"])
+    key(53, "\u{1B}")
+    driver.send("selectionStyle", ["name": "finder"])
     key(125, down)
     _ = expect("and an arrow key selects one file alone") { $0.active.selected.count == 1 }
     Thread.sleep(forTimeInterval: 2)

@@ -24,12 +24,13 @@ public enum WorkStyle: String, CaseIterable, Sendable {
     /// The style the settings add up to, or nil for a mix of them.
     public static func current(shortcuts: ShortcutStore, defaults: UserDefaults = .standard) -> WorkStyle? {
         let selection = SelectionStyle.current(defaults)
-        return allCases.first { $0.preset == shortcuts.preset && $0.selection == selection }
+        return allCases.first { $0.preset == shortcuts.preset && $0.selection.isCommander == selection.isCommander }
     }
 
     public func apply(shortcuts: ShortcutStore, defaults: UserDefaults = .standard) {
         if shortcuts.preset != preset { shortcuts.setPreset(preset) }
-        SelectionStyle.setCurrent(selection, defaults)
+        // Whichever button marks files stays the user's choice.
+        if SelectionStyle.current(defaults).isCommander != selection.isCommander { SelectionStyle.setCurrent(selection, defaults) }
     }
 }
 

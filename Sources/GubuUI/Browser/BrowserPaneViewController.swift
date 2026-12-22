@@ -64,7 +64,7 @@ public final class BrowserPaneViewController: NSViewController {
     let tableView = ActivatingTableView()
     private let scrollView = NSScrollView()
     private let iconScrollView = NSScrollView()
-    private let collectionView = BrowserCollectionView()
+    let collectionView = BrowserCollectionView()
     private let statusLabel = NSTextField(labelWithString: "")
     private let progressIndicator = NSProgressIndicator()
     /// One row per running copy or move, above the status line.
@@ -120,9 +120,11 @@ public final class BrowserPaneViewController: NSViewController {
     var markedURLs: Set<URL> = []
     var markedRows = IndexSet()
     var cursorURL: URL?
+    /// Where a range marked with ⇧-clicks begins.
+    var rangeAnchor: URL?
     var cursorRow = 0
-    /// The marks above belong to the list as shown, not to an icon view or
-    /// a Finder-style selection that was used in between.
+    /// The marks above belong to the files as shown, not to a Finder-style
+    /// selection that was used in between.
     var marksAreCurrent = false
     /// The rows an open context menu is about, when that is not the usual
     /// selection: one file that is not marked, or none on free space.
@@ -677,7 +679,30 @@ public final class BrowserPaneViewController: NSViewController {
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: view.window?.windowNumber ?? 0,
             context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
         ) else { return }
-        tableView.keyDown(with: event)
+        if showsIcons { collectionView.keyDown(with: event) } else { tableView.keyDown(with: event) }
+    }
+
+    /// Test runs: a frame drawn from the free space below the last file up
+    /// to the file `name`.
+    public func testDrawFrame(to name: String) -> Bool {
+        guard let window = view.window,
+              let row = rows.firstIndex(where: { if case .item(let item) = $0 { return item.name == name } else { return false } }) else { return false }
+        let list: NSView = showsIcons ? collectionView : tableView
+        func frame(_ row: Int) -> NSRect? {
+            showsIcons ? iconPath(ofRow: row).flatMap { collectionView.layoutAttributesForItem(at: $0)?.frame } : tableView.rect(ofRow: row)
+        }
+        guard let last = frame(rows.count - 1), let target = frame(row) else { return false }
+        let start = NSPoint(x: last.minX + 40, y: last.maxY + 12), end = NSPoint(x: target.minX + 10, y: target.midY)
+        func event(_ type: NSEvent.EventType, _ point: NSPoint) -> NSEvent? {
+            NSEvent.mouseEvent(with: type, location: list.convert(point, to: nil), modifierFlags: [],
+                               timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+        guard let down = event(.leftMouseDown, start), let drag = event(.leftMouseDragged, end), let up = event(.leftMouseUp, end) else { return false }
+        window.postEvent(up, atStart: true)
+        window.postEvent(drag, atStart: true)
+        list.mouseDown(with: down)
+        return true
     }
 
     /// Test runs: a click on the name of a file in the list, with the left
@@ -687,6 +712,11 @@ public final class BrowserPaneViewController: NSViewController {
         let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier("name"))
         func point(_ name: String) -> NSPoint? {
             guard let row = rows.firstIndex(where: { if case .item(let item) = $0 { return item.name == name } else { return false } }) else { return nil }
+            if showsIcons {
+                guard let path = iconPath(ofRow: row), let tile = collectionView.layoutAttributesForItem(at: path)?.frame else { return nil }
+                collectionView.scrollToVisible(tile)
+                return collectionView.convert(NSPoint(x: tile.midX, y: tile.midY), to: nil)
+            }
             tableView.scrollRowToVisible(row)
             let frame = tableView.frameOfCell(atColumn: column, row: row)
             return tableView.convert(NSPoint(x: frame.minX + 30, y: frame.midY), to: nil)
@@ -701,7 +731,8 @@ public final class BrowserPaneViewController: NSViewController {
               let up = event(right ? .rightMouseUp : .leftMouseUp, end) else { return false }
         window.postEvent(up, atStart: true)
         if other != nil, let drag = event(right ? .rightMouseDragged : .leftMouseDragged, end) { window.postEvent(drag, atStart: true) }
-        if right { tableView.rightMouseDown(with: down) } else { tableView.mouseDown(with: down) }
+        let list: NSView = showsIcons ? collectionView : tableView
+        if right { list.rightMouseDown(with: down) } else { list.mouseDown(with: down) }
         return true
     }
 
@@ -776,6 +807,8 @@ public final class BrowserPaneViewController: NSViewController {
         collectionView.onActivate = { [weak self] in self?.activate() }
         collectionView.onRenameClick = { [weak self] in self?.renameAction() }
         collectionView.onQuickLook = { [weak self] in self?.performQuickLook() }
+        collectionView.onCancel = { [weak self] in self?.cancelOperation(nil) }
+        collectionView.onType = { [weak self] event in self?.typeSelectInIcons(event) ?? false }
         collectionView.onContextMenu = { [weak self] in self?.updateContextMenuItems() }
         collectionView.onOpen = { [weak self] in self?.openSelection() }
         collectionView.onOpenElsewhere = { [weak self] destination in self?.openFocused(in: destination) }
@@ -1924,9 +1957,8 @@ public final class BrowserPaneViewController: NSViewController {
         onSelectionChanged?()
         let resultsMode = model.isSearchResults
         let count = model.displayItems.count
-        let selected = model.settings.mode == .icon
-            ? collectionView.selectionIndexPaths.count
-            : usesMarks ? markedRows.count : tableView.selectedRowIndexes.count
+        let selected = usesMarks ? markedRows.count
+            : showsIcons ? collectionView.selectionIndexPaths.count : tableView.selectedRowIndexes.count
         var text: String
         if resultsMode {
             text = count == 1
@@ -2184,7 +2216,7 @@ public final class BrowserPaneViewController: NSViewController {
     public func performShare() { shareAction() }
 
     public var selectedItems: [FileItem] {
-        if model.settings.mode == .icon {
+        if showsIcons, !usesMarks {
             let sections = iconSections
             return collectionView.selectionIndexPaths.sorted().compactMap { indexPath -> FileItem? in
                 guard indexPath.section < sections.count,
@@ -2200,7 +2232,7 @@ public final class BrowserPaneViewController: NSViewController {
     }
 
     public var focusedItem: FileItem? {
-        if model.settings.mode == .icon {
+        if showsIcons, !usesMarks {
             return selectedItems.first
         }
         if let contextRows, contextRows.isEmpty { return nil }
@@ -2340,6 +2372,13 @@ public final class BrowserPaneViewController: NSViewController {
 
     private func collectionDoubleClicked(at point: NSPoint) {
         let destination = OpenDestination.forCurrentEvent
+        if usesMarks {
+            guard let row = collectionView.tilePath(at: point).flatMap(row(for:)), case .item(let item) = rows[row] else { return }
+            placeCursor(row: row)
+            activate()
+            open(item, in: destination)
+            return
+        }
         if destination != .here, let indexPath = collectionView.indexPathForItem(at: point),
            indexPath.section < iconSections.count, indexPath.item < iconSections[indexPath.section].items.count {
             // As in the list: the tile double-clicked opens, alone selected.
@@ -3897,13 +3936,22 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
                 if event.clickCount > 1 { super.mouseDown(with: event) }
                 return
             }
+            // With the left button marking, a click takes the marks away,
+            // but a press on a marked file may be the start of a drag.
+            let pressesMarked = clickedRow >= 0 && isOnItem(point) && commander.isMarked(row: clickedRow)
+            if commander.marksWithLeftButton, flags.isEmpty, !pressesMarked { commander.clearMarks() }
             // The table ignores clicks while Gubu is still becoming active.
             if event.clickCount == 1, flags.isEmpty, clickedRow >= 0, !commander.isMarked(row: clickedRow),
                delegate?.tableView?(self, shouldSelectRow: clickedRow) != false {
                 selectRowIndexes([clickedRow], byExtendingSelection: false)
             }
             if event.clickCount == 1, flags.isEmpty, isOnItem(point), commander.isMarked(row: clickedRow) {
+                let severalMarked = commander.markedRows.count > 1
                 pressMarkedRow(clickedRow, with: event, commander: commander)
+                if commander.marksWithLeftButton, !renameClick.dragBegan(since: event) {
+                    commander.clearMarks()
+                    if severalMarked { return }
+                }
                 if wasOnlySelected, isOnName(point), selectedRowIndexes == [clickedRow], NSEvent.pressedMouseButtons & 1 == 0 {
                     renameClick.schedule(after: event) { [weak self] in self?.onRenameClick?() }
                 }
@@ -3945,12 +3993,12 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
         selectRowIndexes([row], byExtendingSelection: false)
     }
 
-    /// In the commander selection the right button marks: a click toggles
-    /// one file, dragging takes the files passed along. Held still, or on
+    /// In the commander selection the right button marks (unless the left
+    /// one does): a click toggles one file, dragging takes the files passed along. Held still, or on
     /// free space, it opens the context menu (⌃-click does at once).
     override func rightMouseDown(with event: NSEvent) {
         let row = row(at: convert(event.locationInWindow, from: nil))
-        guard let commander, let window, row >= 0, event.type == .rightMouseDown,
+        guard let commander, !commander.marksWithLeftButton, let window, row >= 0, event.type == .rightMouseDown,
               delegate?.tableView?(self, shouldSelectRow: row) != false else {
             super.rightMouseDown(with: event)
             return
@@ -4163,7 +4211,7 @@ final class ActivatingTableView: NSTableView, FirstClickTarget {
 }
 
 /// The rectangle drawn while selecting files by dragging.
-private final class SelectionFrameView: NSView {
+final class SelectionFrameView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
@@ -4285,7 +4333,7 @@ public enum MenuKeyRouting {
 
 /// Collection view that reports activation, open-on-double-click and Space
 /// the same way the table does.
-private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
+final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
     /// A double-click on a tile, with the point in this view.
     var onDoubleClick: ((NSPoint) -> Void)?
 
@@ -4309,7 +4357,7 @@ private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
 
     /// The tile at a point, from the layout. indexPathForItem(at:) hit-tests,
     /// which finds nothing while hitTest hands the activating click to self.
-    private func tilePath(at point: NSPoint) -> IndexPath? {
+    func tilePath(at point: NSPoint) -> IndexPath? {
         indexPathsForVisibleItems().first { path in
             layoutAttributesForItem(at: path)?.frame.contains(point) == true
         }
@@ -4318,16 +4366,25 @@ private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         let path = tilePath(at: point)
-        let wasOnlySelected = path != nil && selectionIndexPaths == [path!] && window?.firstResponder === self
+        var wasOnlySelected = path != nil && selectionIndexPaths == [path!] && window?.firstResponder === self
         renameClick.cancel()
         onActivate?()
+        if let commander {
+            if pressInCommander(event, at: point, tile: path, commander) { return }
+            // With the left button marking, a click on a marked tile takes
+            // the marks away once it is clear that nothing is dragged.
+            let clears = commander.marksWithLeftButton && !commander.markedRows.isEmpty
+            unmarkingClick = clears ? event : nil
+            if clears, commander.markedRows.count > 1 { wasOnlySelected = false }
+        }
         let before = selectionIndexPaths
         super.mouseDown(with: event)
+        if commander != nil, NSEvent.pressedMouseButtons & 1 == 0 { finishPressInCommander() }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         // NSCollectionView sometimes drops a click: the one that brings the
         // window forward, or the first after a tab switch. A plain click on
         // a tile then selects it here, as it would have.
-        if event.clickCount == 1, flags.isEmpty, let path,
+        if commander == nil, event.clickCount == 1, flags.isEmpty, let path,
            !selectionIndexPaths.contains(path), !before.contains(path) {
             let before = selectionIndexPaths
             selectionIndexPaths = [path]
@@ -4351,6 +4408,37 @@ private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
     override func mouseDragged(with event: NSEvent) {
         renameClick.cancel()
         super.mouseDragged(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        super.mouseUp(with: event)
+        finishPressInCommander()
+    }
+
+    private var unmarkingClick: NSEvent?
+
+    private func finishPressInCommander() {
+        if let click = unmarkingClick, !renameClick.dragBegan(since: click) { commander?.clearMarks() }
+        unmarkingClick = nil
+        // All marked tiles were selected in case they were dragged.
+        commander?.showCursorInIcons()
+    }
+
+    /// Set while files are selected as in Total Commander.
+    weak var commander: CommanderSelecting?
+
+    override func rightMouseDown(with event: NSEvent) {
+        if let commander, !commander.marksWithLeftButton, event.type == .rightMouseDown,
+           let path = tilePath(at: convert(event.locationInWindow, from: nil)) {
+            renameClick.cancel()
+            onActivate?()
+            if markWithRightButton(event, tile: path, commander) { return }
+        }
+        super.rightMouseDown(with: event)
+    }
+
+    override func selectAll(_ sender: Any?) {
+        if let commander { commander.markAll() } else { super.selectAll(sender) }
     }
 
     /// Tiles are being dragged out: no slow-click rename for this press.
@@ -4395,7 +4483,10 @@ private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
     override func menu(for event: NSEvent) -> NSMenu? {
         onActivate?()
         let clicked = indexPathForItem(at: convert(event.locationInWindow, from: nil))
-        if clicked == nil || !selectionIndexPaths.contains(clicked!) {
+        if let commander {
+            // The marks stay; the menu is about the file clicked.
+            commander.beginContextMenu(row: clicked.flatMap(commander.row(for:)) ?? -1)
+        } else if clicked == nil || !selectionIndexPaths.contains(clicked!) {
             let old = selectionIndexPaths
             let new: Set<IndexPath> = clicked.map { [$0] } ?? []
             selectionIndexPaths = new
@@ -4409,6 +4500,10 @@ private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
 
     /// ⌘↩, ⌥↩ or ⌥⌘↩: open the focused folder elsewhere.
     var onOpenElsewhere: ((OpenDestination) -> Void)?
+    /// Esc: closes the search, stops a transfer, takes marks away.
+    var onCancel: (() -> Void)?
+    /// A letter typed: go to the file. False when it is another key.
+    var onType: ((NSEvent) -> Bool)?
 
     override func keyDown(with event: NSEvent) {
         renameClick.cancel()
@@ -4419,6 +4514,15 @@ private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
             onOpen()
             return
         }
+        // After a click the collection view keeps Esc to itself.
+        if event.keyCode == 53, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty, let onCancel {
+            onCancel()
+            return
+        }
+        if let commander {
+            commander.endContextMenu()
+            if commander.performMarkKey(event) { return }
+        }
         if event.keyCode == 49,
            event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
            let onQuickLook {
@@ -4426,12 +4530,13 @@ private final class BrowserCollectionView: NSCollectionView, FirstClickTarget {
             return
         }
         if MenuKeyRouting.performPatternKey(event, from: self) { return }
+        if onType?(event) == true { return }
         super.keyDown(with: event)
     }
 }
 
 /// One file tile: icon above a two-line, centered name.
-private final class IconItemView: NSCollectionViewItem {
+final class IconItemView: NSCollectionViewItem {
     static let identifier = NSUserInterfaceItemIdentifier("IconItem")
 
     private let iconView = NSImageView()
@@ -4531,7 +4636,29 @@ private final class IconItemView: NSCollectionViewItem {
         didSet { updateBackground() }
     }
 
+    /// Commander selection: marked tiles are filled, the cursor is a
+    /// frame, as in the list. Nil for the selection as in Finder.
+    struct Mark: Equatable {
+        var isMarked: Bool
+        var isCursor: Bool
+        var color: NSColor
+    }
+
+    var mark: Mark? {
+        didSet { if mark != oldValue { updateBackground() } }
+    }
+
     private func updateBackground() {
+        if let mark, highlightState != .asDropTarget {
+            view.layer?.cornerRadius = 6
+            view.layer?.backgroundColor = !mark.isMarked ? NSColor.clear.cgColor
+                : hidesSelection ? NSColor.unemphasizedSelectedContentBackgroundColor.cgColor
+                : mark.color.withAlphaComponent(0.55).cgColor
+            view.layer?.borderWidth = mark.isCursor ? 1.5 : 0
+            view.layer?.borderColor = (hidesSelection ? NSColor.tertiaryLabelColor
+                : mark.isMarked ? .labelColor : .gubuAccent).cgColor
+            return
+        }
         let selected = isSelected || highlightState == .forSelection
         let dropTarget = highlightState == .asDropTarget
         view.layer?.cornerRadius = 6
@@ -4609,6 +4736,7 @@ extension BrowserPaneViewController: NSCollectionViewDataSource {
             badgeTip: status?.summary
         )
         tile.fileURL = file.url
+        showMarks(on: tile, at: indexPath)
         loadThumbnail(for: file, into: tile)
         return tile
     }
@@ -4651,7 +4779,8 @@ extension BrowserPaneViewController: NSCollectionViewDataSource {
 
 extension BrowserPaneViewController: NSCollectionViewDelegate, NSCollectionViewDelegateFlowLayout {
     public func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
-        guard !isRestoringSelection else { return }
+        // In the commander selection the tiles only show marks and cursor.
+        guard !isRestoringSelection, !usesMarks else { return }
         selectedURLCache = Set(selectedItems.map(\.url))
         updateStatus()
         activate()
@@ -4663,8 +4792,12 @@ extension BrowserPaneViewController: NSCollectionViewDelegate, NSCollectionViewD
         self.collectionView.noteDragBegan()
     }
 
+    public func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, dragOperation operation: NSDragOperation) {
+        showCursorInIcons()
+    }
+
     public func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
-        guard !isRestoringSelection else { return }
+        guard !isRestoringSelection, !usesMarks else { return }
         selectedURLCache = Set(selectedItems.map(\.url))
         updateStatus()
     }
@@ -5029,6 +5162,9 @@ private final class SlowClickRename {
         cancel()
         lastDragBegan = ProcessInfo.processInfo.systemUptime
     }
+
+    /// Whether the press of `click` turned into a drag.
+    func dragBegan(since click: NSEvent) -> Bool { lastDragBegan >= click.timestamp }
 
     /// Renames after a moment, unless the press of `click` turned into a
     /// drag (the list may only return from the press once the drag has

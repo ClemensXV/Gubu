@@ -416,6 +416,10 @@ final class TestingBridge: NSObject {
                 modifiers: Self.flags(pressed)
             )
 
+        case "listFrame":
+            // Draws a selection frame from below the last file to `name`.
+            ScriptedDialogAnswers.log("[listFrame] \(controller.activePane.testDrawFrame(to: payload.value("name") ?? ""))")
+
         case "listClick":
             // A click on `name`; with `right`, the right button, and with
             // `to`, dragged on to that file.

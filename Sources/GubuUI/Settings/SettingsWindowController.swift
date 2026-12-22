@@ -351,7 +351,7 @@ public final class SettingsWindowController: NSWindowController {
         }
         selectionStylePopUp.target = self
         selectionStylePopUp.action = #selector(selectionStyleChanged(_:))
-        selectionStylePopUp.toolTip = NSLocalizedString("As in Total Commander: a cursor moves over the list and files stay marked. Space, Insert, ⇧↓, ⌘-click or a right-click marks a file; hold the right button or ⌃-click for the context menu. Commands act on the marked files, or on the one under the cursor. Quick Look is then on ⌘Y, or F3 in the Classic Commander shortcuts. The icon view always selects as in Finder.", comment: "Settings tooltip")
+        selectionStylePopUp.toolTip = NSLocalizedString("As in Total Commander: a cursor moves over the files, and marked ones are what commands act on; with none marked, it is the one under the cursor. Space, Insert, ⇧↓ or a ⌘-click marks a file.\n\nRight mouse button: a right-click or dragging with the right button marks, and marks stay when you click elsewhere. Hold the right button or ⌃-click for the context menu.\n\nLeft mouse button: a frame drawn with the left button marks, and a plain click takes all marks away, as in Windows. A right-click opens the context menu.\n\nQuick Look is then on ⌘Y, or F3 in the Classic Commander shortcuts.", comment: "Settings tooltip")
         updateSelectionStylePopUp()
         observers.add(NotificationCenter.default.addObserver(forName: .gubuSelectionStyleDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateSelectionStylePopUp() }
