@@ -161,6 +161,26 @@ Decided on 2026-12-18; not started.
          never write it. Medium, the riskiest part.
       5. The Trash of other volumes (`/Volumes/X/.Trashes/<uid>`), shown
          merged with the home Trash as Finder does. Medium.
+      Problems to solve:
+      - Full Disk Access: without it Gubu cannot even list the Trash, so
+        every part depends on the user granting it in System Settings,
+        and Gubu must say so clearly when it is missing.
+      - Finder's Put Back data is private and undocumented: Apple can
+        change the `.DS_Store` format with any macOS update, and items
+        trashed before Gubu ran may have no record at all. Put Back must
+        fail gracefully (offer a folder to move the item to).
+      - No official API: macOS offers `trashItem` to move into the Trash,
+        but nothing to put back or empty. Everything beyond that is Gubu's
+        own code on the files.
+      - Name clashes: an item in the Trash is often renamed (`a.txt
+        04-38-48-576.txt`); Put Back must restore the original name and
+        handle a file of that name that exists again at the old place.
+      - The original folder may be gone, or on a volume that is not
+        mounted; Put Back then has to ask where to put the item.
+      - Emptying is final and cannot be undone; locked files and items
+        in use need a clear message instead of a silent failure.
+      - iCloud Drive keeps its own "Recently Deleted", separate from the
+        Trash; Finder shows those items in the Trash, Gubu would not.
 
 ## Ideas 💡
 
