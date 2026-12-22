@@ -2,6 +2,7 @@
 # Builds Gubu and assembles a runnable .app bundle.
 #
 # Usage: Scripts/make-app.sh [debug|release] [--universal]
+#   The version shows as <version>-dev+<commit> unless GUBU_RELEASE=1.
 #   --universal  one app for Apple silicon and Intel Macs (arm64 + x86_64)
 set -euo pipefail
 
@@ -30,6 +31,11 @@ else
     cp "$BIN_PATH/Gubu" "$APP/Contents/MacOS/Gubu"
 fi
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+# Only a release carries the plain version; every other build says it is
+# a development build and from which commit (Scripts/release.sh sets this).
+if [ "${GUBU_RELEASE:-}" != "1" ]; then
+    "$ROOT/Scripts/stamp-dev-version.sh" "$APP/Contents/Info.plist"
+fi
 if [ -f "$ROOT/Resources/Gubu.icns" ]; then
     cp "$ROOT/Resources/Gubu.icns" "$APP/Contents/Resources/Gubu.icns"
 fi

@@ -15,6 +15,11 @@ open /Applications/Gubu.app
 For a quick debug run: `./Scripts/make-app.sh debug && open build/Gubu.app`,
 or `swift run Gubu`.
 
+A build made this way shows a development version in Settings, such as
+`0.3.1-dev+ae9dd5e` (the commit it was built from), with `.modified-<date-time>`
+added when there were changes not committed yet. Only `Scripts/release.sh`
+builds the plain version.
+
 ## Signing (keeps macOS permissions across builds)
 
 `make-app.sh` signs with a certificate named **Gubu Local Signing** when the

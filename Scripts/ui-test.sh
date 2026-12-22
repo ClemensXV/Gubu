@@ -20,6 +20,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_PATH/Gubu" "$APP/Contents/MacOS/Gubu"
 sed 's/dev\.gubu\.Gubu/dev.gubu.uitest/' "$ROOT/Resources/Info.plist" > "$APP/Contents/Info.plist"
+"$ROOT/Scripts/stamp-dev-version.sh" "$APP/Contents/Info.plist"
 for bundle in "$BIN_PATH"/*.bundle; do
     [ -d "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
 done

@@ -52,7 +52,7 @@ swift run -c release GubuSelfTest | tail -1
 
 echo "== Universal app"
 # Ad-hoc signed: users have no copy of a local signing certificate anyway.
-GUBU_SIGN_IDENTITY="-" "$ROOT/Scripts/make-app.sh" release --universal
+GUBU_RELEASE=1 GUBU_SIGN_IDENTITY="-" "$ROOT/Scripts/make-app.sh" release --universal
 lipo -archs "$ROOT/build/Gubu.app/Contents/MacOS/Gubu"
 
 APP="$ROOT/build/Gubu.app"
