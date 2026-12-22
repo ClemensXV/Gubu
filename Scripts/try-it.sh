@@ -34,4 +34,19 @@ cp "$ROOT/Resources/Gubu.icns" "$APP/Contents/Resources/"
 codesign --force --sign - --timestamp=none "$APP" >/dev/null 2>&1
 
 [ -d "$FOLDER" ] || python3 "$ROOT/Scripts/make-demo-folder.py" "$FOLDER" >/dev/null
-open -a "$APP" "$FOLDER"
+# Gubu opens where it was left; the left side starts in the folder instead.
+STATE="$HOME/Library/Application Support/dev.gubu.handtest/window-state.json"
+if [ -f "$STATE" ]; then
+    python3 - "$STATE" "$FOLDER" <<'PY'
+import json, sys
+path, folder = sys.argv[1:]
+state = json.load(open(path))
+state["left"]["path"] = folder
+tabs = state.get("leftTabs") or []
+if tabs:
+    tabs[min(state.get("leftActiveTab", 0), len(tabs) - 1)]["path"] = folder
+json.dump(state, open(path, "w"))
+PY
+fi
+open "$APP"
+echo "Shows $FOLDER"
