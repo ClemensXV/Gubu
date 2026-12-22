@@ -74,13 +74,18 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
         return copy
     }
 
-    /// Gubu's own look: system lists, the logo's orange as accent. It keeps
-    /// the old "system" identifier, so earlier choices keep their look.
+    /// Gubu's own look: system lists, the logo's orange as accent, light or
+    /// dark as macOS is. It keeps the old "system" identifier, so earlier
+    /// choices keep their look.
     public static let gubu = Theme(
         id: "system",
         name: "Gubu",
         appearance: .system
     )
+
+    /// The same look, always light or always dark.
+    public static let gubuLight = Theme(id: "gubu-light", name: "Gubu Light", appearance: .light)
+    public static let gubuDark = Theme(id: "gubu-dark", name: "Gubu Dark", appearance: .dark)
 
     /// Nothing but macOS colors, the accent included.
     public static let system = Theme(
@@ -159,6 +164,8 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
 
     public static let builtIn: [Theme] = [
         .gubu,
+        .gubuLight,
+        .gubuDark,
         .system,
         .crazy,
         .graphite,
@@ -177,6 +184,8 @@ public struct Theme: Codable, Hashable, Sendable, Identifiable {
         guard isBuiltIn else { return name }
         switch id {
         case "system": return NSLocalizedString("Gubu", comment: "Theme name")
+        case "gubu-light": return NSLocalizedString("Gubu Light", comment: "Theme name")
+        case "gubu-dark": return NSLocalizedString("Gubu Dark", comment: "Theme name")
         case "system-colors": return NSLocalizedString("System", comment: "Theme name")
         case "crazy": return NSLocalizedString("Crazy", comment: "Theme name")
         case "graphite": return NSLocalizedString("Graphite", comment: "Theme name")

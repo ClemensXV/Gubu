@@ -142,10 +142,7 @@ public final class WelcomeWindowController: NSWindowController {
         nextButton.title = text(page == .tricks ? "Get Started" : "Continue")
         skipButton.isHidden = page == .tricks
         dots.setViews(Page.allCases.map { each in
-            let dot = NSView()
-            dot.wantsLayer = true
-            dot.layer?.cornerRadius = 3.5
-            dot.layer?.backgroundColor = (each == page ? NSColor.gubuAccent : .tertiaryLabelColor).cgColor
+            let dot = PageDot(isOn: each == page)
             dot.widthAnchor.constraint(equalToConstant: 7).isActive = true
             dot.heightAnchor.constraint(equalToConstant: 7).isActive = true
             return dot
@@ -359,6 +356,10 @@ public final class WelcomeWindowController: NSWindowController {
                 self?.showPage()
             }
         }
+        let cards = NSStackView(views: [row(Array(themes.prefix(5)), spacing: 10), row(Array(themes.dropFirst(5)), spacing: 10)])
+        cards.orientation = .vertical
+        cards.alignment = .centerX
+        cards.spacing = 10
         let hidden = NSButton(checkboxWithTitle: text("Show hidden files"), target: self, action: #selector(hiddenChanged(_:)))
         hidden.state = host.showsHidden() ? .on : .off
         let key = keys(of: "toggleHiddenFiles:").first ?? ""
@@ -374,7 +375,7 @@ public final class WelcomeWindowController: NSWindowController {
         options.spacing = 10
         return [
             headline(text("How should it look?"), text("You can make your own theme in Settings ▸ Appearance.")),
-            row(themes, spacing: 10), options
+            cards, options
         ]
     }
 
@@ -652,6 +653,25 @@ private final class ChoiceCard: CardButton {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
+/// One of the dots for the pages. Drawn, so its gray is that of the window:
+/// a layer color would keep the one macOS had when it was made.
+private final class PageDot: NSView {
+    private let isOn: Bool
+
+    init(isOn: Bool) {
+        self.isOn = isOn
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        (isOn ? NSColor.gubuAccent : .tertiaryLabelColor).setFill()
+        NSBezierPath(ovalIn: bounds).fill()
+    }
+}
+
 /// A theme as a small picture of the file list.
 @MainActor
 private final class ThemeCard: CardButton {
@@ -694,6 +714,17 @@ private final class ThemePicture: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).addClip()
+        guard theme.appearance == .system else { return drawList() }
+        // Follows macOS: one half light, the other dark.
+        for (name, x) in [(NSAppearance.Name.aqua, CGFloat(0)), (.darkAqua, bounds.midX)] {
+            NSGraphicsContext.saveGraphicsState()
+            NSRect(x: x, y: 0, width: bounds.width / 2, height: bounds.height).clip()
+            NSAppearance(named: name)?.performAsCurrentDrawingAppearance { drawList() }
+            NSGraphicsContext.restoreGraphicsState()
+        }
+    }
+
+    private func drawList() {
         (theme.backgroundColor ?? .controlBackgroundColor).setFill()
         bounds.fill()
         (theme.sidebarBackgroundColor ?? .windowBackgroundColor).setFill()

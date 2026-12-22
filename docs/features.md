@@ -395,7 +395,8 @@ into the pane's current folder. A folder can't be dropped into itself.
 
 - Themes set the list background, alternating rows, selection, Gubu's
   accent, the tabs, and the backgrounds of the window, the preview and the
-  sidebar. Built in: Gubu (system lists, the logo's orange), System (only
+  sidebar. Built in: Gubu (system lists, the logo's orange, light or dark
+  as macOS is), Gubu Light and Gubu Dark (always one of them), System (only
   macOS colors), Crazy, Graphite, Nord, Solarized light and dark. **Make your
   own** in Settings (New…, Edit…): each color is the default, a macOS color
   that follows your accent and light or dark mode, or your own from the

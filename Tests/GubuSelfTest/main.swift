@@ -1056,6 +1056,8 @@ do {
     check(Theme.gubu.background == nil && Theme.gubu.selection == nil && Theme.gubu.accent == nil, "the Gubu theme leaves colors to AppKit and the logo orange")
     check(Theme.system.accent == "system:accent" && SystemColorName(reference: "system:accent") == .accent, "the System theme takes the system accent")
     check(Theme.gubu.id == "system", "the Gubu theme keeps the old identifier")
+    check(Theme.gubu.appearance == .system && Theme.gubuLight.appearance == .light && Theme.gubuDark.appearance == .dark, "Gubu follows macOS, and has a light and a dark twin")
+    check(Theme.gubuLight.background == nil && Theme.gubuDark.accent == nil, "the twins have Gubu's colors")
     check(Theme.nord.appearance == .dark, "nord is a dark theme")
     check(Theme.solarizedLight.appearance == .light, "solarized light is a light theme")
     check(Theme.graphite.background != nil && Theme.graphite.selection != nil, "graphite defines row colors")

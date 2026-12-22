@@ -298,6 +298,8 @@
 "No Selection" = "Keine Auswahl";
 "None" = "Ohne";
 "Nord" = "Nord";
+"Gubu Light" = "Gubu Hell";
+"Gubu Dark" = "Gubu Dunkel";
 "Not available in search results" = "In Suchergebnissen nicht verfügbar";
 "Nothing is staged. %ld changed file can be staged for this commit." = "Nichts vorgemerkt. %ld geänderte Datei kann für diesen Commit vorgemerkt werden.";
 "Nothing is staged. %ld changed files can be staged for this commit." = "Nichts vorgemerkt. %ld geänderte Dateien können für diesen Commit vorgemerkt werden.";
