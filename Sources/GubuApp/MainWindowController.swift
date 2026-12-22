@@ -2182,8 +2182,11 @@ public final class MainWindowController: NSWindowController {
         let pane = target.activePane
         if pane.model.isSearchResults || pane.model.isRemote || pane.model.isArchive {
             target.newTab(at: url)
-        } else {
+        } else if notification.userInfo?["select"] == nil {
             pane.model.navigate(to: url)
+        }
+        if let file = notification.userInfo?["select"] as? URL {
+            target.activePane.reveal(file)
         }
         target.activePane.activate()
     }

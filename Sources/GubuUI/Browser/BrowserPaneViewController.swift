@@ -2674,7 +2674,11 @@ public final class BrowserPaneViewController: NSViewController {
         NotificationCenter.default.post(
             name: .gubuOpenInOtherPane,
             object: self,
-            userInfo: ["url": item.isBrowsableDirectory ? item.url : item.url.deletingLastPathComponent()]
+            userInfo: item.isBrowsableDirectory
+                ? ["url": item.url]
+                // A file: its folder opens there with the file selected, so
+                // the preview under that pane shows it.
+                : ["url": item.url.deletingLastPathComponent(), "select": item.url]
         )
     }
 
