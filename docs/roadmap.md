@@ -139,6 +139,11 @@ Decided on 2026-12-18; not started.
       beside each, to copy or move them all at once. ⌃B again goes back.
       A warning comes first for very large folder trees. Decided on
       2026-12-19, after the other Total Commander keys.
+- [ ] Trash in the sidebar, complete: empty the Trash, put items back
+      where they came from, and delete single items for good. Showing it
+      under Locations is already built (needs Full Disk Access) but hidden
+      behind `SidebarViewController.trashFeatureEnabled` until the rest is
+      there. Decided on 2026-12-22.
 
 ## Ideas 💡
 

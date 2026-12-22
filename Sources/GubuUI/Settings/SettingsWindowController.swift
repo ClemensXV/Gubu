@@ -165,6 +165,7 @@ public final class SettingsWindowController: NSWindowController {
         trashRow.orientation = .vertical
         trashRow.alignment = .leading
         trashRow.spacing = 2
+        trashRow.isHidden = !SidebarViewController.trashFeatureEnabled
 
         let resetButton = NSButton(
             title: NSLocalizedString("Reset All Folder Views…", comment: "Settings button"),

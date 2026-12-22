@@ -87,8 +87,6 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   or by pinching on the trackpad. The size is the same in every pane and
   tab and is kept across launches; while the active pane shows icons,
   ⌘+ / ⌘− / ⌘0 size the icons instead of the list text.
-- The Trash can show under Locations (Settings, off by default: macOS only
-  lets Gubu see into it with Full Disk Access).
 - Sidebar sections: Favorites (import them from Finder in Settings),
   Locations, Cloud Drives, Network and Tags.
 - Go ▸ Favorites… (⌃D) opens the favorites as a menu over the active

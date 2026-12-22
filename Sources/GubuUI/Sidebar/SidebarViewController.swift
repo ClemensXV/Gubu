@@ -374,9 +374,15 @@ public final class SidebarViewController: NSViewController {
         }
     }
 
+    /// The Trash is held back for the evaluation phase: Gubu can show it but
+    /// not empty it, put items back or delete single items for good (see
+    /// docs/roadmap.md). While this is false the Settings option is hidden
+    /// and the Trash never shows, whatever was stored before.
+    public static let trashFeatureEnabled = false
+
     public static let showsTrashKey = "Gubu.sidebarShowsTrash"
     public static var showsTrash: Bool {
-        get { UserDefaults.standard.bool(forKey: showsTrashKey) }
+        get { trashFeatureEnabled && UserDefaults.standard.bool(forKey: showsTrashKey) }
         set {
             UserDefaults.standard.set(newValue, forKey: showsTrashKey)
             NotificationCenter.default.post(name: .gubuSidebarOptionsDidChange, object: nil)
