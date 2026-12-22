@@ -41,6 +41,8 @@ public final class TextPreviewView: NSView {
     private let quickLookHost = QuickLookPreviewHost()
     /// Quick Look shows the file; for the tests.
     public var showsQuickLook: Bool { quickLookHost.isShowing }
+    /// How a middle-button drag moves Quick Look's document; for the tests.
+    public var quickLookPanMode: String { quickLookHost.panMode }
     /// What the second mode shows for the loaded text: Markdown, colored
     /// JSON/XML, or a table. Nil for plain text.
     private enum Formatted {

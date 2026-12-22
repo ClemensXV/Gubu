@@ -949,7 +949,7 @@ public final class BrowserTabsViewController: NSViewController {
         setPreviewVisible(true)
         let responder = view.window?.firstResponder as? NSView
         let inList = responder.map { $0.isDescendant(of: activePane.view) } ?? false
-        return "file=\(preview.url?.lastPathComponent ?? "-") quickLook=\(preview.showsQuickLook) focusInList=\(inList)"
+        return "file=\(preview.url?.lastPathComponent ?? "-") quickLook=\(preview.showsQuickLook) pan=\(preview.quickLookPanMode) focusInList=\(inList)"
     }
     #endif
 

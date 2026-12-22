@@ -20,6 +20,13 @@ final class QuickLookPreviewHost: NSView {
     /// True once Quick Look shows `url`; for the tests.
     var isShowing: Bool { url != nil && shownURL == url && previewView != nil }
 
+    /// How a middle-button drag moves the document: `scrollView` when
+    /// Quick Look's scroll view is in this process, else `wheel`; for the tests.
+    var panMode: String {
+        guard let previewView else { return "none" }
+        return Self.firstScrollView(in: previewView) != nil ? "scrollView" : "wheel"
+    }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         isHidden = true
@@ -106,8 +113,26 @@ final class QuickLookPreviewHost: NSView {
         if newWindow == nil { detach() }
     }
 
+    /// Drag with the middle mouse button to move the document, as in the
+    /// other previews. Quick Look's own scroll view, where there is one in
+    /// this process, is moved directly; otherwise the drag goes to Quick
+    /// Look as scroll-wheel events.
+    private lazy var panner = MiddleDragPanner(view: self, scrollsWithWheelEvents: true) { [weak self] in
+        guard let self, self.url != nil, let previewView = self.previewView else { return nil }
+        return Self.firstScrollView(in: previewView)
+    }
+
+    private static func firstScrollView(in view: NSView) -> NSScrollView? {
+        for subview in view.subviews {
+            if let scroll = subview as? NSScrollView, !scroll.isHiddenOrHasHiddenAncestor { return scroll }
+            if let found = firstScrollView(in: subview) { return found }
+        }
+        return nil
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        panner.update()
         guard let window, windowObservers.isEmpty else { return }
         let center = NotificationCenter.default
         windowObservers.append(center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in

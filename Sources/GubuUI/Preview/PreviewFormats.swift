@@ -100,9 +100,15 @@ final class MiddleDragPanner {
     private let scrollView: () -> NSScrollView?
     private var monitor: Any?
     private var last: NSPoint?
+    /// For content whose scroll view is out of reach (Quick Look draws in
+    /// a process of its own): the drag goes to it as scroll-wheel events.
+    private let scrollsWithWheelEvents: Bool
+    /// What is left of each wheel step after rounding to whole points.
+    private var wheelRest = CGPoint.zero
 
-    init(view: NSView, scrollView: @escaping () -> NSScrollView?) {
+    init(view: NSView, scrollsWithWheelEvents: Bool = false, scrollView: @escaping () -> NSScrollView?) {
         self.view = view
+        self.scrollsWithWheelEvents = scrollsWithWheelEvents
         self.scrollView = scrollView
     }
 
@@ -132,12 +138,23 @@ final class MiddleDragPanner {
         case .otherMouseDown:
             guard let view, view.window === event.window, !view.isHiddenOrHasHiddenAncestor,
                   view.bounds.contains(view.convert(event.locationInWindow, from: nil)),
-                  scrollView() != nil else { return false }
+                  scrollView() != nil || scrollsWithWheelEvents else { return false }
             last = event.locationInWindow
+            wheelRest = .zero
             NSCursor.closedHand.push()
             return true
         case .otherMouseDragged:
-            guard let previous = last, let scroll = scrollView() else { return false }
+            guard let previous = last else { return false }
+            guard let scroll = scrollView() else {
+                guard scrollsWithWheelEvents else { return false }
+                sendWheel(
+                    dx: event.locationInWindow.x - previous.x,
+                    dy: event.locationInWindow.y - previous.y,
+                    like: event
+                )
+                last = event.locationInWindow
+                return true
+            }
             let clip = scroll.contentView
             let old = clip.convert(previous, from: nil)
             let new = clip.convert(event.locationInWindow, from: nil)
@@ -156,6 +173,24 @@ final class MiddleDragPanner {
         default:
             return false
         }
+    }
+
+    /// Moves the content under the pointer as far as the pointer went, by
+    /// scroll-wheel events in points: the content follows the hand.
+    private func sendWheel(dx: CGFloat, dy: CGFloat, like drag: NSEvent) {
+        let x = dx + wheelRest.x
+        let y = -dy + wheelRest.y
+        let steps = (x: x.rounded(.towardZero), y: y.rounded(.towardZero))
+        wheelRest = CGPoint(x: x - steps.x, y: y - steps.y)
+        guard steps.x != 0 || steps.y != 0,
+              let window = drag.window,
+              let wheel = CGEvent(
+                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                wheel1: Int32(steps.y), wheel2: Int32(steps.x), wheel3: 0
+              ) else { return }
+        if let location = drag.cgEvent?.location { wheel.location = location }
+        guard let event = NSEvent(cgEvent: wheel) else { return }
+        window.sendEvent(event)
     }
 }
 

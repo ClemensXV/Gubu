@@ -231,7 +231,7 @@ into the pane's current folder. A folder can't be dropped into itself.
   wheel or a pinch; Reload goes back to the full view. PDFs also zoom with
   ⌘+ / ⌘- once clicked, and ⌘0 or a double-click fits the width again.
   Drag with the middle mouse button (press the wheel) to move a zoomed
-  image or PDF around.
+  image or PDF around, and a document in the Quick Look preview.
 - Code with syntax colors in about 190 languages, picked from the file name
   or chosen from a menu, as in a code editor.
 - Archives show their contents as a tree with sizes, dates and totals.
