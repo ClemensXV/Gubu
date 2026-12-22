@@ -479,6 +479,42 @@ public final class ShortcutStore: @unchecked Sendable {
         }
     }
 
+    // MARK: - Layout files
+
+    /// The layout in use as a file: its name (the preset's title when no
+    /// saved layout is in use), its preset and the keys changed on top.
+    public func exportedLayout() -> ShortcutLayoutFile {
+        queue.sync {
+            let preset = loadPreset()
+            return ShortcutLayoutFile(
+                name: defaults.string(forKey: activeKey) ?? preset.title,
+                preset: preset,
+                keys: loadMap().mapValues(\.keys)
+            )
+        }
+    }
+
+    /// Saves a layout read from a file under a name (replacing a layout of
+    /// that name) and makes it the one in use.
+    public func importLayout(_ file: ShortcutLayoutFile, named name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        var overrides: [String: Stored] = [:]
+        for (id, keys) in file.keys where !Self.layoutIndependentIDs.contains(id) {
+            var unique: [KeyboardShortcut] = []
+            for key in keys where !unique.contains(key) { unique.append(key) }
+            overrides[id] = Stored(Array(unique.prefix(2)))
+        }
+        queue.sync {
+            var layouts = loadLayouts()
+            layouts[name] = Layout(preset: file.preset, overrides: overrides)
+            saveLayouts(layouts)
+            defaults.set(file.preset.rawValue, forKey: presetKey)
+            save(overrides)
+            defaults.set(name, forKey: activeKey)
+        }
+    }
+
     private var activeKey: String { storageKey + ".activeLayout" }
     private var layoutsKey: String { storageKey + ".layouts" }
 

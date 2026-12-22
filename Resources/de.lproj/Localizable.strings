@@ -1055,3 +1055,20 @@
 "Save as UTF-8" = "Als UTF-8 sichern";
 "Show network shares under their server in Network" = "Netzwerkfreigaben unter ihrem Server in „Netzwerk“ zeigen";
 "On: mounted shares are listed under their server in Network. Off: under Locations, as in Finder." = "Ein: Eingehängte Freigaben stehen unter ihrem Server in „Netzwerk“. Aus: unter „Orte“, wie im Finder.";
+
+/* Shortcut layout files */
+"Rename, delete, import or export a layout" = "Belegung umbenennen, löschen, importieren oder exportieren";
+"Layout Actions" = "Aktionen für Belegungen";
+"Import Layout…" = "Belegung importieren …";
+"Export Layout…" = "Belegung exportieren …";
+"Add a layout from a file and use it" = "Eine Belegung aus einer Datei hinzufügen und verwenden";
+"Save the layout in use as a file, to keep it or use it on another Mac" = "Die aktuelle Belegung als Datei sichern, um sie aufzuheben oder auf einem anderen Mac zu nutzen";
+"Export Layout" = "Belegung exportieren";
+"Import Layout" = "Belegung importieren";
+"Import Layout As" = "Belegung importieren als";
+"“%@” could not be imported." = "„%@“ konnte nicht importiert werden.";
+"It is not a shortcut layout exported from Gubu." = "Das ist keine aus Gubu exportierte Tastenbelegung.";
+"It was exported from a newer Gubu. Update Gubu to import it." = "Sie wurde aus einem neueren Gubu exportiert. Aktualisiere Gubu, um sie zu importieren.";
+"It contains a key Gubu cannot read: %@" = "Sie enthält eine Taste, die Gubu nicht lesen kann: %@";
+"Export" = "Exportieren";
+"Import" = "Importieren";

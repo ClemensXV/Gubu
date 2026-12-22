@@ -1,5 +1,6 @@
 import AppKit
 import GubuCore
+import UniformTypeIdentifiers
 
 /// Formats and captures menu shortcuts.
 @MainActor
@@ -199,8 +200,10 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
     private let store: ShortcutStore
     private let layoutPopup = NSPopUpButton()
     private let saveAsButton = NSButton()
-    private let renameButton = NSButton()
-    private let deleteButton = NSButton()
+    /// Rename, Delete, Import and Export, in one menu.
+    private let actionButton = NSPopUpButton(frame: .zero, pullsDown: true)
+    private let renameItem = NSMenuItem()
+    private let deleteItem = NSMenuItem()
     private let layoutDescription = NSTextField(wrappingLabelWithString: "")
     private let searchField = NSSearchField()
     private let tableView = NSTableView()
@@ -257,23 +260,16 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
         layoutPopup.action = #selector(layoutChanged(_:))
         layoutPopup.toolTip = NSLocalizedString("Choose a ready-made layout or one you saved", comment: "Shortcuts window tooltip")
 
-        for (button, title, tip, action) in [
-            (saveAsButton, NSLocalizedString("Save As…", comment: "Shortcuts window button"),
-             NSLocalizedString("Save the keys shown here as a layout with its own name", comment: "Shortcuts window tooltip"), #selector(saveLayoutAs(_:))),
-            (renameButton, NSLocalizedString("Rename…", comment: "Shortcuts window button"),
-             NSLocalizedString("Give the saved layout another name", comment: "Shortcuts window tooltip"), #selector(renameLayout(_:))),
-            (deleteButton, NSLocalizedString("Delete", comment: "Shortcuts window button"),
-             NSLocalizedString("Delete the saved layout; the keys in use stay as they are", comment: "Shortcuts window tooltip"), #selector(deleteLayout(_:)))
-        ] {
-            button.title = title
-            button.toolTip = tip
-            button.target = self
-            button.action = action
-            button.bezelStyle = .rounded
-            button.controlSize = .small
-        }
+        saveAsButton.title = NSLocalizedString("Save As…", comment: "Shortcuts window button")
+        saveAsButton.toolTip = NSLocalizedString("Save the keys shown here as a layout with its own name", comment: "Shortcuts window tooltip")
+        saveAsButton.target = self
+        saveAsButton.action = #selector(saveLayoutAs(_:))
+        saveAsButton.bezelStyle = .rounded
+        saveAsButton.controlSize = .small
 
-        let layoutRow = NSStackView(views: [layoutLabel, layoutPopup, saveAsButton, renameButton, deleteButton])
+        configureActionButton()
+
+        let layoutRow = NSStackView(views: [layoutLabel, layoutPopup, saveAsButton, actionButton])
         layoutRow.orientation = .horizontal
         layoutRow.spacing = 8
         layoutRow.translatesAutoresizingMaskIntoConstraints = false
@@ -371,6 +367,37 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
         ])
     }
 
+    private func configureActionButton() {
+        actionButton.bezelStyle = .rounded
+        actionButton.controlSize = .small
+        actionButton.autoenablesItems = false
+        actionButton.imagePosition = .imageOnly
+        actionButton.toolTip = NSLocalizedString("Rename, delete, import or export a layout", comment: "Shortcuts window tooltip")
+        actionButton.setAccessibilityLabel(NSLocalizedString("Layout Actions", comment: "Accessibility label of the shortcuts window's action menu"))
+        guard let menu = actionButton.menu else { return }
+        // A pull-down button shows its first item as its face.
+        let face = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        face.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: nil)
+        menu.addItem(face)
+
+        func item(_ item: NSMenuItem, _ title: String, _ tip: String, _ action: Selector) -> NSMenuItem {
+            item.title = title
+            item.toolTip = tip
+            item.target = self
+            item.action = action
+            return item
+        }
+        menu.addItem(item(renameItem, NSLocalizedString("Rename…", comment: "Shortcuts window menu item"),
+                          NSLocalizedString("Give the saved layout another name", comment: "Shortcuts window tooltip"), #selector(renameLayout(_:))))
+        menu.addItem(item(deleteItem, NSLocalizedString("Delete", comment: "Shortcuts window menu item"),
+                          NSLocalizedString("Delete the saved layout; the keys in use stay as they are", comment: "Shortcuts window tooltip"), #selector(deleteLayout(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item(NSMenuItem(), NSLocalizedString("Import Layout…", comment: "Shortcuts window menu item"),
+                          NSLocalizedString("Add a layout from a file and use it", comment: "Shortcuts window tooltip"), #selector(importLayout(_:))))
+        menu.addItem(item(NSMenuItem(), NSLocalizedString("Export Layout…", comment: "Shortcuts window menu item"),
+                          NSLocalizedString("Save the layout in use as a file, to keep it or use it on another Mac", comment: "Shortcuts window tooltip"), #selector(exportLayout(_:))))
+    }
+
     // MARK: - State
 
     private func reloadAll() {
@@ -413,8 +440,8 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
         } else {
             layoutPopup.selectItem(at: ShortcutPreset.allCases.firstIndex(of: store.preset) ?? 0)
         }
-        renameButton.isEnabled = active != nil
-        deleteButton.isEnabled = active != nil
+        renameItem.isEnabled = active != nil
+        deleteItem.isEnabled = active != nil
 
         if let active {
             layoutDescription.stringValue = String(
@@ -535,6 +562,84 @@ public final class ShortcutsWindowController: NSWindowController, NSSearchFieldD
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         store.deleteLayout(named: active)
         changed()
+    }
+
+    // MARK: - Layout files
+
+    @objc private func exportLayout(_ sender: Any?) {
+        let file = store.exportedLayout()
+        let panel = NSSavePanel()
+        panel.title = NSLocalizedString("Export Layout", comment: "Save panel title")
+        panel.prompt = NSLocalizedString("Export", comment: "Save panel button")
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = file.name.replacingOccurrences(of: "/", with: "-") + "." + ShortcutLayoutFile.fileExtension
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try file.data().write(to: url, options: .atomic)
+        } catch {
+            let alert = NSAlert(error: error)
+            alert.runModal()
+        }
+    }
+
+    @objc private func importLayout(_ sender: Any?) {
+        guard confirmDiscardingChanges() else { return }
+        let panel = NSOpenPanel()
+        panel.title = NSLocalizedString("Import Layout", comment: "Open panel title")
+        panel.prompt = NSLocalizedString("Import", comment: "Open panel button")
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        let file: ShortcutLayoutFile
+        do {
+            file = try ShortcutLayoutFile(data: Data(contentsOf: url))
+        } catch {
+            showImportError(error, file: url)
+            return
+        }
+        // A file exported from a ready-made layout carries its title, which
+        // a saved layout cannot have.
+        let isPresetTitle = ShortcutPreset.allCases.contains { $0.title == file.name }
+        let suggested = isPresetTitle ? url.deletingPathExtension().lastPathComponent : file.name
+        guard let name = askForName(
+            title: NSLocalizedString("Import Layout As", comment: "Alert title"),
+            initial: suggested
+        ) else { return }
+        if store.layoutNames.contains(name) {
+            let alert = NSAlert()
+            alert.messageText = String(format: NSLocalizedString("Replace the layout “%@”?", comment: "Alert title; layout name"), name)
+            alert.addButton(withTitle: NSLocalizedString("Replace", comment: "Alert button"))
+            alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        store.importLayout(file, named: name)
+        changed()
+    }
+
+    private func showImportError(_ error: Error, file url: URL) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(
+            format: NSLocalizedString("“%@” could not be imported.", comment: "Alert title; file name"),
+            url.lastPathComponent
+        )
+        switch error as? ShortcutLayoutFile.ReadError {
+        case .notALayout:
+            alert.informativeText = NSLocalizedString("It is not a shortcut layout exported from Gubu.", comment: "Import error")
+        case .newerVersion, .unknownPreset:
+            alert.informativeText = NSLocalizedString("It was exported from a newer Gubu. Update Gubu to import it.", comment: "Import error")
+        case .unknownKey(let key):
+            alert.informativeText = String(
+                format: NSLocalizedString("It contains a key Gubu cannot read: %@", comment: "Import error; the key as written in the file"),
+                key
+            )
+        case nil:
+            alert.informativeText = error.localizedDescription
+        }
+        alert.runModal()
     }
 
     // MARK: - Editing keys

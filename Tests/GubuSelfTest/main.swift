@@ -2454,6 +2454,64 @@ do {
     check(resolved["goBack:"]?.count == 1, "its other key stays")
 }
 
+// MARK: - Shortcut layout files
+
+do {
+    let suite = "GubuSelfTest.layoutFiles.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let samples: [(KeyboardShortcut, String)] = [
+        (KeyboardShortcut(key: "n", modifiers: [.command, .shift]), "shift+cmd+n"),
+        (KeyboardShortcut(key: ShortcutKey.f5, modifiers: []), "F5"),
+        (KeyboardShortcut(key: ShortcutKey.leftArrow, modifiers: [.option]), "opt+left"),
+        (KeyboardShortcut(key: ShortcutKey.returnKey, modifiers: [.control, .option, .shift, .command]), "ctrl+opt+shift+cmd+return"),
+        (KeyboardShortcut(key: "+", modifiers: [.command]), "cmd+plus"),
+        (KeyboardShortcut(key: "\\", modifiers: [.control]), "ctrl+\\")
+    ]
+    for (shortcut, text) in samples {
+        check(ShortcutLayoutFile.text(for: shortcut) == text, "a key is written as \(text)")
+        check(ShortcutLayoutFile.shortcut(from: text) == shortcut, "\(text) is read back")
+    }
+    check(ShortcutLayoutFile.shortcut(from: "Cmd+Shift+N") == samples[0].0, "keys are read in any case")
+    check(ShortcutLayoutFile.shortcut(from: "hyper+n") == nil, "an unknown modifier is no key")
+    check(ShortcutLayoutFile.shortcut(from: "cmd+") == nil, "a missing key is no key")
+
+    let store = ShortcutStore(defaults: defaults, storageKey: "s")
+    store.setPreset(.classicCommander)
+    let own = KeyboardShortcut(key: "j", modifiers: [.option])
+    store.setKeys([own, samples[1].0], forID: "refresh:")
+    store.setKeys([], forID: "quickLook:")
+    store.saveLayout(named: "Desk")
+    let exported = store.exportedLayout()
+    check(exported.name == "Desk" && exported.preset == .classicCommander, "the file carries the layout's name and preset")
+
+    let other = ShortcutStore(defaults: defaults, storageKey: "other")
+    let read = try? ShortcutLayoutFile(data: exported.data())
+    check(read == exported, "a layout file is read back as written")
+    if let read { other.importLayout(read, named: "Imported") }
+    check(other.activeLayoutName == "Imported" && other.preset == .classicCommander, "an imported layout is saved and used")
+    check(other.keys(forID: "refresh:", builtIn: nil) == [own, samples[1].0], "an imported layout brings its keys")
+    check(other.keys(forID: "quickLook:", builtIn: KeyboardShortcut(key: "y", modifiers: [.command])).isEmpty, "and the keys it took away")
+    check(!other.hasUnsavedChanges, "an imported layout has no unsaved changes")
+    other.setPreset(.standard)
+    check(other.useLayout(named: "Imported") && other.keys(forID: "refresh:", builtIn: nil) == [own, samples[1].0], "an imported layout can be chosen again")
+
+    let unsaved = ShortcutStore(defaults: defaults, storageKey: "fresh")
+    check(unsaved.exportedLayout().name == ShortcutPreset.standard.title, "a preset in use is exported under its title")
+
+    func readError(_ text: String) -> ShortcutLayoutFile.ReadError? {
+        if case .failure(let error) = Result(catching: { try ShortcutLayoutFile(data: Data(text.utf8)) }) {
+            return error as? ShortcutLayoutFile.ReadError
+        }
+        return nil
+    }
+    check(readError(#"{"a":1}"#) == .notALayout, "other JSON is not a layout")
+    check(readError(#"{"format":"dev.gubu.shortcut-layout","version":9,"name":"x","preset":"standard","keys":{}}"#) == .newerVersion, "a newer file is refused")
+    check(readError(#"{"format":"dev.gubu.shortcut-layout","version":1,"name":"x","preset":"nope","keys":{}}"#) == .unknownPreset("nope"), "an unknown preset is refused")
+    check(readError(#"{"format":"dev.gubu.shortcut-layout","version":1,"name":"x","preset":"standard","keys":{"refresh:":["cmd+zz"]}}"#) == .unknownKey("cmd+zz"), "an unknown key is refused")
+}
+
 // MARK: - Switching layouts with a key
 
 do {
