@@ -139,11 +139,28 @@ Decided on 2026-12-18; not started.
       beside each, to copy or move them all at once. ⌃B again goes back.
       A warning comes first for very large folder trees. Decided on
       2026-12-19, after the other Total Commander keys.
-- [ ] Trash in the sidebar, complete: empty the Trash, put items back
-      where they came from, and delete single items for good. Showing it
-      under Locations is already built (needs Full Disk Access) but hidden
-      behind `SidebarViewController.trashFeatureEnabled` until the rest is
-      there. Decided on 2026-12-22.
+- [ ] Trash in the sidebar, complete, as in Finder: empty the Trash, put
+      items back where they came from, and delete single items for good.
+      Showing it under Locations is already built (needs Full Disk Access)
+      but hidden behind `SidebarViewController.trashFeatureEnabled` until
+      the rest is there. Decided on 2026-12-22. Estimated 1–2 days, in
+      five parts (the first three give a usable Trash):
+      1. Context menu inside the Trash: Put Back, Delete Immediately…,
+         Empty Trash instead of Move to Trash (today the Trash shows the
+         normal menu, with a pointless Move to Trash). Small.
+      2. Empty Trash: with Full Disk Access Gubu deletes the contents of
+         `~/.Trash` itself, after a confirmation that says it is final.
+         (Finder's AppleScript `empty trash` would need Automation
+         permission instead.) Small.
+      3. Put Back for items Gubu trashed: Gubu already keeps the original
+         place for undo; store it beside the Trash (original path per
+         trashed name) so it survives a relaunch. Undoable. Small.
+      4. Put Back for items Finder trashed: Finder keeps the original
+         folder and name in the `.DS_Store` of `~/.Trash` (records `ptbL`
+         and `ptbN`). The format is undocumented but well known; read it,
+         never write it. Medium, the riskiest part.
+      5. The Trash of other volumes (`/Volumes/X/.Trashes/<uid>`), shown
+         merged with the home Trash as Finder does. Medium.
 
 ## Ideas 💡
 
