@@ -313,6 +313,9 @@ final class TestingBridge: NSObject {
             // What a press on the line between the panes lands on.
             ScriptedDialogAnswers.log("[junctionHits] \(controller.testJunctionHits())")
 
+        case "terminalType":
+            controller.activeTabs.terminals.last?.testType(payload.values["text"] ?? "")
+
         case "closeTerminals":
             controller.activeTabs.testCloseTerminals()
 

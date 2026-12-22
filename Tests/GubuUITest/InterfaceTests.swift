@@ -357,6 +357,18 @@ func runInterfaceTests(_ driver: AppDriver) {
     invoke("addTerminal:")
     Thread.sleep(forTimeInterval: 1)
     check(!reachesFiles("a", 0, 8), "in a terminal ⌃A stays with the shell")
+    // ⌥5 and ⌥6 are [ ] there: not F5 and F6, and not the Meta key either,
+    // which would send Escape and the digit.
+    let typedFile = root.appendingPathComponent("typed.txt")
+    driver.send("terminalType", ["text": "cat > '\(typedFile.path)'\r"])
+    Thread.sleep(forTimeInterval: 1)
+    let ran = [numberKey(23, 4, "["), numberKey(22, 4, "]")]
+    Thread.sleep(forTimeInterval: 0.5)
+    driver.send("terminalType", ["text": "\r\u{4}"])
+    func typedText() -> String { (try? String(contentsOf: typedFile, encoding: .utf8)) ?? "" }
+    check(waitUntil { typedText().hasSuffix("\n") }, "the shell writes down what is typed")
+    check(ran == ["[numberKey] false", "[numberKey] false"], "in a terminal ⌥5 and ⌥6 run no command (\(ran))")
+    check(typedText().count == 3 && !typedText().contains("\u{1B}"), "they type the characters of the keyboard layout (\(typedText().debugDescription))")
     driver.send("closeTerminals")
     activate(0)
     // As the keyboard sends it: ⌫ says 7F.

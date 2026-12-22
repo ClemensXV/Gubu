@@ -25,6 +25,11 @@ public final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
         view.nativeBackgroundColor = .textBackgroundColor
         view.nativeForegroundColor = .textColor
         view.caretColor = .gubuAccent
+        // ⌥ types what the keyboard layout has there, as in Terminal: on a
+        // German one [ ] | { } and @ need it. With ⌫ and the like it stays
+        // the Meta key (⌥⌫ deletes a word).
+        view.optionAsMetaKey = false
+        view.optionAsMetaKeyForFunctionalKeys = true
         start()
     }
 
@@ -47,6 +52,9 @@ public final class TerminalSession: NSObject, LocalProcessTerminalViewDelegate {
             currentDirectory: directory.path
         )
     }
+
+    /// Test runs: types text into the shell.
+    public func testType(_ text: String) { view.send(txt: text) }
 
     /// Types a `cd` to the folder into the shell.
     public func changeDirectory(to url: URL) {
