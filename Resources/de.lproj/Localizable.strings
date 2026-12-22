@@ -1123,7 +1123,7 @@
 "How do you like to work?" = "Wie arbeitest du gern?";
 "Show hidden files" = "Versteckte Dateien zeigen";
 "The eye in the toolbar (%@) switches this at any time." = "Das Auge in der Symbolleiste (%@) schaltet das jederzeit um.";
-"Folder sizes in network and cloud folders too" = "Ordnergrößen auch in Netzwerk- und Cloud-Ordnern";
+"Show folder sizes in network and cloud folders too" = "Ordnergrößen auch in Netzwerk- und Cloud-Ordnern zeigen";
 "Gubu shows the size of folders on this Mac by itself. On network drives and in cloud folders this can be slow and may download files." = "Auf diesem Mac zeigt Gubu Ordnergrößen von selbst. Auf Netzlaufwerken und in Cloud-Ordnern kann das langsam sein und Dateien herunterladen.";
 "How should it look?" = "Wie soll es aussehen?";
 "You can make your own theme in Settings ▸ Appearance." = "Ein eigenes Theme machst du in Einstellungen ▸ Erscheinungsbild.";

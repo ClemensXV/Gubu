@@ -165,6 +165,11 @@ final class TestingBridge: NSObject {
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
             ScriptedDialogAnswers.log("[snapshot] \(path)")
 
+        case "openFromOutside":
+            // As Open With ▸ Gubu in Finder; `paths` is separated by "|".
+            let urls = (payload.value("paths") ?? "").split(separator: "|").map { URL(fileURLWithPath: String($0)) }
+            NSApp.delegate?.application?(NSApp, open: urls)
+
         case "navigate":
             guard let path = payload.value("path") else { return }
             controller.testNavigate(to: URL(fileURLWithPath: path, isDirectory: true))

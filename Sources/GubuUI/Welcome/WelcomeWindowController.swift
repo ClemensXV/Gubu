@@ -363,7 +363,7 @@ public final class WelcomeWindowController: NSWindowController {
         hidden.state = host.showsHidden() ? .on : .off
         let key = keys(of: "toggleHiddenFiles:").first ?? ""
         let eye = small(String(format: text("The eye in the toolbar (%@) switches this at any time."), key))
-        let sizes = NSButton(checkboxWithTitle: text("Folder sizes in network and cloud folders too"), target: self, action: #selector(sizesChanged(_:)))
+        let sizes = NSButton(checkboxWithTitle: text("Show folder sizes in network and cloud folders too"), target: self, action: #selector(sizesChanged(_:)))
         sizes.state = host.sizesInNetworkFolders() ? .on : .off
         let options = NSStackView(views: [
             row([hidden, symbol("eye", size: 12, color: .secondaryLabelColor), eye]),
@@ -472,6 +472,14 @@ public final class WelcomeWindowController: NSWindowController {
 
     public func testRun(press title: String?) -> String {
         if let title, !testPress(title) { return "no button \(title)" }
+        #if DEBUG
+        if title == InfoButton.label {
+            // The text in the popover, as wide as it is really drawn.
+            guard let shown = InfoButton.shownText else { return "no info" }
+            shown.window?.layoutIfNeeded()
+            return "info width=\(Int(shown.frame.width)) \(shown.stringValue)"
+        }
+        #endif
         return window?.isVisible == true ? testTexts : "closed"
     }
 }
@@ -480,6 +488,10 @@ public final class WelcomeWindowController: NSWindowController {
 @MainActor
 private final class InfoButton: NSButton {
     private let info: String
+    static var label: String { NSLocalizedString("More information", comment: "Accessibility label of an ⓘ button") }
+    #if DEBUG
+    static weak var shownText: NSTextField?
+    #endif
 
     init(_ info: String) {
         self.info = info
@@ -488,7 +500,7 @@ private final class InfoButton: NSButton {
         isBordered = false
         contentTintColor = .secondaryLabelColor
         toolTip = info
-        setAccessibilityLabel(NSLocalizedString("More information", comment: "Accessibility label of an ⓘ button"))
+        setAccessibilityLabel(Self.label)
         target = self
         action = #selector(showInfo(_:))
     }
@@ -497,19 +509,18 @@ private final class InfoButton: NSButton {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     @objc private func showInfo(_ sender: Any?) {
+        // Measured here: left to constraints, the popover makes the text a
+        // few points wide and looks empty.
         let label = NSTextField(wrappingLabelWithString: info)
-        label.preferredMaxLayoutWidth = 320
-        label.translatesAutoresizingMaskIntoConstraints = false
+        let size = label.sizeThatFits(NSSize(width: 320, height: CGFloat.greatestFiniteMagnitude))
+        label.frame = NSRect(x: 14, y: 14, width: size.width.rounded(.up), height: size.height.rounded(.up))
         let controller = NSViewController()
-        controller.view = NSView()
+        controller.view = NSView(frame: NSRect(x: 0, y: 0, width: label.frame.maxX + 14, height: label.frame.maxY + 14))
         controller.view.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.topAnchor.constraint(equalTo: controller.view.topAnchor, constant: 14),
-            label.bottomAnchor.constraint(equalTo: controller.view.bottomAnchor, constant: -14),
-            label.leadingAnchor.constraint(equalTo: controller.view.leadingAnchor, constant: 14),
-            label.trailingAnchor.constraint(equalTo: controller.view.trailingAnchor, constant: -14),
-            label.widthAnchor.constraint(lessThanOrEqualToConstant: 320)
-        ])
+        controller.preferredContentSize = controller.view.frame.size
+        #if DEBUG
+        Self.shownText = label
+        #endif
         let popover = NSPopover()
         popover.contentViewController = controller
         popover.behavior = .transient

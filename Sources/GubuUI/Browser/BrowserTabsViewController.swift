@@ -963,10 +963,11 @@ public final class BrowserTabsViewController: NSViewController {
     /// Test runs: what the preview area shows, and whether the keyboard
     /// stayed in the file list.
     public func testPreviewState() -> String {
+        let wasVisible = isPreviewVisible
         setPreviewVisible(true)
         let responder = view.window?.firstResponder as? NSView
         let inList = responder.map { $0.isDescendant(of: activePane.view) } ?? false
-        return "file=\(preview.url?.lastPathComponent ?? "-") quickLook=\(preview.showsQuickLook) pan=\(preview.quickLookPanMode) focusInList=\(inList)"
+        return "file=\(preview.url?.lastPathComponent ?? "-") quickLook=\(preview.showsQuickLook) pan=\(preview.quickLookPanMode) focusInList=\(inList) wasVisible=\(wasVisible)"
     }
     #endif
 

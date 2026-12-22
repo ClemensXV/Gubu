@@ -1375,9 +1375,7 @@ public final class BrowserPaneViewController: NSViewController {
         if pendingSelectionDirectory == model.directory {
             let items = model.displayItems
             if !items.isEmpty {
-                let available = Set(items.map(\.url))
-                let remembered = rememberedSelections[model.directory]?
-                    .intersection(available) ?? []
+                let remembered = listed(rememberedSelections[model.directory] ?? [], in: items)
                 if remembered.isEmpty {
                     selection = items.first.map { [$0.url] } ?? []
                 } else {
@@ -1510,17 +1508,31 @@ public final class BrowserPaneViewController: NSViewController {
     /// keeps the cursor stable across refreshes, sorting and view-mode changes.
     /// Opens the folder that holds `url` and selects it, without taking focus.
     public func reveal(_ url: URL) {
-        let parent = url.deletingLastPathComponent()
+        reveal([url], in: url.deletingLastPathComponent())
+    }
+
+    /// The same for several files of one folder.
+    public func reveal(_ urls: Set<URL>, in parent: URL) {
         // Remembered for when the listing arrives (a new tab is still loading).
-        rememberedSelections[parent.standardizedFileURL] = [url]
-        rememberedSelections[parent] = [url]
+        rememberedSelections[parent.standardizedFileURL] = urls
+        rememberedSelections[parent] = urls
         if parent.standardizedFileURL == model.directory.standardizedFileURL {
-            applySelection([url], scroll: true)
+            applySelection(listed(urls, in: model.displayItems), scroll: true)
             // applySelection is quiet; the preview should follow.
             onSelectionChanged?()
         } else {
             model.navigate(to: parent)
         }
+    }
+
+    /// The files as the listing names them: a path from outside may be
+    /// written another way (/tmp for /private/tmp).
+    private func listed(_ urls: Set<URL>, in items: [FileItem]) -> Set<URL> {
+        guard !urls.isEmpty else { return [] }
+        let exact = Set(items.lazy.map(\.url).filter(urls.contains))
+        guard exact.isEmpty else { return exact }
+        let paths = Set(urls.map { $0.standardizedFileURL.path })
+        return Set(items.lazy.map(\.url).filter { $0.isFileURL && paths.contains($0.standardizedFileURL.path) })
     }
 
     func rememberSelection(_ urls: Set<URL>) { selectedURLCache = urls }

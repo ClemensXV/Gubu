@@ -5,6 +5,8 @@ import GubuUI
 /// Application lifecycle.
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mainWindowController: MainWindowController?
+    /// Handed over while the app still starts, before there is a window.
+    private var urlsToOpen: [URL] = []
     #if DEBUG
     private var testingBridge: TestingBridge?
     #endif
@@ -53,6 +55,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         controller.showWelcomeIfNeeded(isFirstLaunch: isFirstLaunch)
         #endif
+
+        if !urlsToOpen.isEmpty { controller.openFromOutside(urlsToOpen) }
+        urlsToOpen = []
+    }
+
+    /// Open With ▸ Gubu in Finder, files dropped on the Dock icon, or
+    /// `open -a Gubu` in a terminal.
+    public func application(_ application: NSApplication, open urls: [URL]) {
+        guard let mainWindowController else {
+            urlsToOpen += urls
+            return
+        }
+        mainWindowController.openFromOutside(urls)
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

@@ -967,6 +967,37 @@ public final class MainWindowController: NSWindowController {
 
     // MARK: - Navigation
 
+    /// Shows what another app hands over: a folder opens, a file is
+    /// selected in its folder and shown in the preview area. Each folder gets a tab on the active side,
+    /// so nothing shown is lost, unless a tab there shows it already.
+    func openFromOutside(_ urls: [URL]) {
+        var folders: [URL] = []
+        var files: [URL: Set<URL>] = [:]
+        for url in urls where url.isFileURL {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+            let isFolder = values?.isDirectory == true && values?.isPackage != true
+            let folder = (isFolder ? url : url.deletingLastPathComponent()).standardizedFileURL
+            if !folders.contains(folder) { folders.append(folder) }
+            if !isFolder { files[folder, default: []].insert(url.standardizedFileURL) }
+        }
+        guard !folders.isEmpty else { return }
+        showWindow(nil)
+        let tabs = activeTabs
+        for folder in folders {
+            if let shown = tabs.panes.firstIndex(where: {
+                !$0.model.isSearchResults && !$0.model.isRemote && !$0.model.isArchive
+                    && $0.model.directory.standardizedFileURL == folder
+            }) {
+                if shown != tabs.activeIndex { tabs.selectTab(shown) }
+            } else {
+                tabs.newTab(at: folder)
+            }
+            if let files = files[folder] { tabs.activePane.reveal(files, in: folder) }
+        }
+        if let last = folders.last, files[last] != nil { tabs.showPreviewTab() }
+        tabs.activePane.activate()
+    }
+
     @objc func goToFolder(_ sender: Any?) {
         let alert = NSAlert()
         alert.messageText = NSLocalizedString("Go to Folder", comment: "Go to Folder alert title")

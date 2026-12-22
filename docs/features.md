@@ -164,6 +164,9 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
 
 ## Files
 
+- Open With ▸ Gubu in Finder, a drop on Gubu's Dock icon or `open -a Gubu`
+  in a terminal: a folder opens in a tab of the active side, a file is
+  selected in its folder and shown in the preview area, which opens for it.
 - New folder, rename, duplicate, move to Trash (with confirmation), reveal in
   Finder, open in Terminal, Open With, Get Info and Quick Look.
 - Delete Immediately (⌥⌘⌫, or the third button when Move to Trash asks)

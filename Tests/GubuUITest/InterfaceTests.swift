@@ -819,6 +819,9 @@ func runInterfaceTests(_ driver: AppDriver) {
     _ = welcome(["press": "With the keys of Windows and Linux"])
     says = welcome(["press": "Continue"])
     check(says.contains("⇧⌘."), "and follow it when it changes (\(says))")
+    says = welcome(["press": "More information"])
+    let infoWidth = says.range(of: "width=").flatMap { Int(says[$0.upperBound...].prefix { $0.isNumber }) } ?? 0
+    check(infoWidth > 100, "an ⓘ shows its text (\(says))")
     _ = welcome(["press": "Show hidden files"])
     write(left.appendingPathComponent(".welcome-hidden"), "x")
     driver.navigate(to: left)
@@ -1002,6 +1005,27 @@ func runInterfaceTests(_ driver: AppDriver) {
     driver.send("theme", ["id": "nord"])
     _ = expect("which stays selected in another theme") { !alone.isEmpty && $0.active.selected == alone }
     driver.send("theme", ["id": "system"])
+
+    // MARK: Folders and files handed over by another app
+
+    let handed = root.appendingPathComponent("handed", isDirectory: true)
+    for name in ["one.txt", "two.txt", "three.txt"] { write(handed.appendingPathComponent(name), name) }
+    write(handed.appendingPathComponent("Inner/deep.txt"), "x")
+    write(handed.appendingPathComponent("Inner/another.txt"), "x")
+    activate(0)
+    driver.send("openFromOutside", ["paths": handed.path])
+    _ = expect("a folder handed over opens") { isShowing(handed)($0) }
+    driver.send("openFromOutside", ["paths": handed.path + "/Inner/deep.txt"])
+    _ = expect("a file is selected in its folder") { isShowing(handed.appendingPathComponent("Inner"))($0) && $0.active.selected == ["deep.txt"] }
+    invoke("togglePreviewArea:")
+    driver.send("openFromOutside", ["paths": handed.path + "/three.txt"])
+    let handedPreview = previewState("three.txt")
+    check(handedPreview?.contains("file=three.txt ") == true && handedPreview?.contains("wasVisible=true") == true,
+          "the file shows in the preview area, which opens for it (\(handedPreview ?? "no answer"))")
+    driver.send("openFromOutside", ["paths": handed.path + "/one.txt|" + handed.path + "/two.txt"])
+    _ = expect("several files are selected together, in the tab that shows their folder") { isShowing(handed)($0) && Set($0.active.selected) == ["one.txt", "two.txt"] }
+    invoke("closeTab:")
+    invoke("closeTab:")
 
     // MARK: Syntax colors follow the theme
 
