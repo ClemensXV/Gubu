@@ -822,6 +822,13 @@ public final class BrowserTabsViewController: NSViewController {
         return view.convert(rect, from: split)
     }
 
+    /// Where the round handle takes the mouse, in window coordinates; nil
+    /// while it is hidden.
+    public var junctionRectInWindow: NSRect? {
+        guard let junction, !junction.isHiddenOrHasHiddenAncestor, junction.window != nil else { return nil }
+        return junction.convert(junction.bounds, to: nil)
+    }
+
     public func setJunctionVisible(_ visible: Bool) {
         junction?.isHidden = !visible || dividerRectInView == nil
         if junction?.isHidden == true { setDividerHighlighted(false) }

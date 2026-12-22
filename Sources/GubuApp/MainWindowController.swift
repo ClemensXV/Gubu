@@ -151,6 +151,11 @@ public final class MainWindowController: NSWindowController {
         let rightItem = NSSplitViewItem(viewController: rightTabs)
         rightItem.minimumThickness = 260
 
+        let panesSplitView = PanesSplitView()
+        panesSplitView.reservedRects = { [weak leftTabs, weak rightTabs] in
+            [leftTabs?.junctionRectInWindow, rightTabs?.junctionRectInWindow].compactMap { $0 }
+        }
+        panesSplit.splitView = panesSplitView
         panesSplit.splitView.isVertical = true
         panesSplit.splitView.dividerStyle = .thin
         panesSplit.addSplitViewItem(leftItem)
@@ -1138,6 +1143,7 @@ public final class MainWindowController: NSWindowController {
             tabs.onJunctionDrag = { [weak self] y in
                 self?.leftTabs.movePreviewDivider(toWindowY: y)
                 self?.rightTabs.movePreviewDivider(toWindowY: y)
+                (self?.panesSplit.splitView as? PanesSplitView)?.handleMoved()
             }
         }
         updateJunctionVisibility()
@@ -1148,6 +1154,7 @@ public final class MainWindowController: NSWindowController {
             && !leftTabs.view.isHidden && !rightTabs.view.isHidden
         leftTabs.setJunctionVisible(both)
         rightTabs.setJunctionVisible(both)
+        (panesSplit.splitView as? PanesSplitView)?.handleMoved()
     }
 
     // MARK: - Text viewer
@@ -1872,6 +1879,24 @@ public final class MainWindowController: NSWindowController {
     }
 
     var testSidebar: SidebarViewController { sidebarViewController }
+
+    /// Test runs: with a preview on both sides, what a press on the line
+    /// between the panes lands on, at the round handle and away from it.
+    func testJunctionHits() -> String {
+        if isSinglePane { toggleSinglePane(nil) }
+        leftTabs.setPreviewVisible(true)
+        rightTabs.setPreviewVisible(true)
+        window?.layoutIfNeeded()
+        guard let content = window?.contentView, let handle = leftTabs.junctionRectInWindow,
+              let other = rightTabs.junctionRectInWindow else { return "no handle" }
+        // The middle of the divider between the panes.
+        let lineX = (handle.maxX + other.minX) / 2
+        func hit(_ y: CGFloat) -> String {
+            let view = content.hitTest(content.convert(NSPoint(x: lineX, y: y), from: nil))
+            return view.map { String(describing: type(of: $0)) } ?? "nothing"
+        }
+        return "handle=\(hit(handle.midY)) line=\(hit(handle.midY + 120))"
+    }
 
     /// Drops files on the sidebar row of a folder, the way a drag does.
     func testSidebarDrop(_ urls: [URL], onFolder folder: URL, modifiers: NSEvent.ModifierFlags) -> Bool {

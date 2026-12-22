@@ -283,6 +283,10 @@ final class TestingBridge: NSObject {
             // What a click on Open in Window in the Preview tab lands on.
             ScriptedDialogAnswers.log("[previewTabButton] \(controller.activeTabs.testPreviewTabButtonHit())")
 
+        case "junctionHits":
+            // What a press on the line between the panes lands on.
+            ScriptedDialogAnswers.log("[junctionHits] \(controller.testJunctionHits())")
+
         case "previewState":
             // What the active side's preview area shows (Quick Look or not)
             // and whether the keyboard stayed in the list.

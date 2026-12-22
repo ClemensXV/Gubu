@@ -304,6 +304,16 @@ func runInterfaceTests(_ driver: AppDriver) {
         return driver.waitForLine(after: mark) { $0.hasPrefix("[previewTabButton]") } == "[previewTabButton] button"
     }, "a click on Open in Window inside the Preview tab reaches the button (\(tabHit ?? "no answer"))")
 
+    // On the line between the panes, the round handle of the preview
+    // dividers takes the press; elsewhere on the line the panes resize.
+    var junction: String?
+    check(waitUntil {
+        let mark = driver.mark
+        driver.send("junctionHits")
+        junction = driver.waitForLine(after: mark) { $0.hasPrefix("[junctionHits]") }
+        return junction == "[junctionHits] handle=PreviewJunctionHandle line=PanesSplitView"
+    }, "the handle on the line between the panes takes the press, the rest of the line resizes the panes (\(junction ?? "no answer"))")
+
     // Quick Look in the preview area, for documents Gubu has no view of its own for.
     let documents = root.appendingPathComponent("documents", isDirectory: true)
     write(documents.appendingPathComponent("Note.rtf"), #"{\rtf1\ansi Hello {\b Gubu}}"#)
