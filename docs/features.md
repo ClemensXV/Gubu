@@ -141,6 +141,12 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
   Warp, kitty, WezTerm or Alacritty, whichever are installed.
 - Cut, copy and paste, compatible with Finder's clipboard. In the path field
   ⌘C / ⌘V / ⌘X work on the text.
+- The context menu shows only what applies: comparing for two files or
+  folders, Extract for archives, View as Text and Edit for files, Show
+  Treemap for a folder, Batch Rename for several items, and New Folder,
+  New File and Paste for a right-click on empty space. Open in the other
+  pane, a new tab there, Terminal and Finder are gathered under Open In.
+  Make Alias is in it, as in Finder.
 - In the context menu, ⌥ turns Open With into Always Open With (the file
   opens with that application from then on), Copy into Copy Path and Move to
   Trash into Delete Immediately.
@@ -321,7 +327,8 @@ into the pane's current folder. A folder can't be dropped into itself.
   Click a server to choose among its shares, a share to connect or to show
   it; green means connected, eject disconnects. Right-click a saved server
   or share and choose Remove from Sidebar to forget it. Settings can put
-  the mounted shares under Locations instead, as in Finder.
+  the mounted shares under Locations instead, as in Finder. Hover over the
+  Network title for a + that opens Connect to Server.
 - Drag a tab onto Favorites to add its folder there, as a folder dragged
   from the list is added; a disk, a mounted share or a cloud drive dragged
   from the sidebar itself is added the same way.

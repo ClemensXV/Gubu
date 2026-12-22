@@ -629,11 +629,14 @@ func runInterfaceTests(_ driver: AppDriver) {
     }
     let emptyMenu = contextMenu()
     check(!emptyMenu.contains("Open") && !emptyMenu.contains("Open With") && !emptyMenu.contains("Always Open With")
-          && !emptyMenu.contains("Delete Immediately…") && emptyMenu.contains("Move to Trash") && emptyMenu.contains("Get Info"),
-          "with nothing selected the menu has no Open, Open With or Delete Immediately (\(emptyMenu))")
+          && !emptyMenu.contains("Delete Immediately…") && !emptyMenu.contains("Move to Trash") && emptyMenu.contains("Get Info")
+          && emptyMenu.contains("New Folder") && emptyMenu.contains("Paste") && !emptyMenu.contains("Copy"),
+          "with nothing selected the menu is about the folder shown: New Folder and Paste, no Open or Move to Trash (\(emptyMenu))")
     select("KeysOne")
     _ = expect("a folder is selected for the menu") { $0.active.selected == ["KeysOne"] }
     let folderMenu = contextMenu()
+    check(folderMenu.contains("Show Treemap") && !folderMenu.contains("View as Text") && !folderMenu.contains("Edit"),
+          "a folder has Show Treemap but no View as Text or Edit (\(folderMenu))")
     check(folderMenu.contains("Open") && folderMenu.contains("Open With") && !folderMenu.contains("Always Open With")
           && folderMenu.contains("Delete Immediately…"),
           "a folder has Open With and Delete Immediately, but no Always Open With (\(folderMenu))")
@@ -644,6 +647,13 @@ func runInterfaceTests(_ driver: AppDriver) {
     let fileMenu = contextMenu()
     check(fileMenu.contains("Always Open With") && fileMenu.contains("Delete Immediately…"),
           "a file has Always Open With as well (\(fileMenu))")
+    // Only what applies to one text file: no folder commands, no
+    // comparing or extracting, nothing for a free spot.
+    check(fileMenu.contains("Make Alias") && fileMenu.contains("View as Text") && fileMenu.contains("Open In")
+          && !fileMenu.contains("New Folder") && !fileMenu.contains("Paste") && !fileMenu.contains("Show Treemap")
+          && !fileMenu.contains("Compare Folders…") && !fileMenu.contains("Extract") && !fileMenu.contains("Batch Rename…")
+          && !fileMenu.contains("Open in Other Pane"),
+          "a file's menu has only what applies to it (\(fileMenu))")
 
     // MARK: Copying blocks between compared files
 

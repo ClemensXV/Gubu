@@ -1075,3 +1075,9 @@
 "Files & Folders" = "Dateien & Ordner";
 "Apps" = "Programme";
 "Keyboard" = "Tastatur";
+
+/* Context menu submenu: other pane, new tab, Terminal, Finder */
+"Open In" = "Öffnen in";
+
+/* Context menu tooltip */
+"Make an alias of each selected item next to it" = "Für jedes ausgewählte Objekt daneben einen Alias erzeugen";

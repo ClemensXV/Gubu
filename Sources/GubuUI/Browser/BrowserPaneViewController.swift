@@ -893,32 +893,73 @@ public final class BrowserPaneViewController: NSViewController {
         setPreviewButtonState(false)
     }
 
-    private static let cloudSeparatorTag = 9_401
-
     /// Called right before a context menu opens, with the selection final.
     private func updateContextMenuItems() {
+        // Only what applies is shown: a right-click on a free spot is about
+        // the folder shown (new items, paste), one on items about them.
+        let items = selectedItems
+        let none = items.isEmpty
+        let hasFile = items.contains { !$0.isBrowsableDirectory }
+        let onlyFolders = !none && items.allSatisfy(\.isBrowsableDirectory)
         let canRun = runnableSelection != nil
         let hasCloud = !cloudSelection.isEmpty
-        // Open With needs an item to open. Always Open With is for files:
-        // a folder has no application of its own to change.
-        let focused = focusedItem
-        let canOpenWith = focused != nil
-        let canAlwaysOpenWith = focused.map { !$0.isBrowsableDirectory } ?? false
+        let canOpenWith = focusedItem != nil
+        let canAlwaysOpenWith = focusedItem.map { !$0.isBrowsableDirectory } ?? false
+        func windowCommandApplies(_ action: Selector, _ item: NSMenuItem) -> Bool {
+            guard let target = NSApp.target(forAction: action, to: nil, from: item) as? NSMenuItemValidation else { return false }
+            return target.validateMenuItem(item)
+        }
+        let itemOnly: Set<Selector> = [
+            #selector(cut(_:)), #selector(copy(_:)), #selector(renameAction), #selector(duplicateAction),
+            #selector(compressAction), #selector(shareAction), #selector(moveToTrashAction),
+            #selector(quickLookAction), Selector(("makeAlias:"))
+        ]
+        let folderOnly: Set<Selector> = [#selector(paste(_:)), #selector(newFolderAction), #selector(newFileAction)]
         for menu in [tableView.menu, collectionView.menu].compactMap({ $0 }) {
-            for item in menu.items {
-                if item.action == #selector(runInTerminalAction) {
+            for item in menu.items where !item.isSeparatorItem && !item.isAlternate {
+                // An item with a submenu has AppKit's own action
+                // (submenuAction:), so these go by the submenu, not the action.
+                if let submenu = item.submenu {
+                    if item.identifier == Self.extractItemID {
+                        item.isHidden = !windowCommandApplies(Selector(("extractHere:")), submenu.items.first ?? item)
+                    } else if item.identifier == Self.tagsItemID {
+                        item.isHidden = none
+                    } else if submenu.delegate === self, submenu.identifier != OpenWithMenu.alwaysIdentifier {
+                        item.isHidden = !canOpenWith
+                    }
+                    continue
+                }
+                switch item.action {
+                case #selector(runInTerminalAction)?:
                     item.isHidden = !canRun
-                } else if item.action == #selector(downloadCloudAction) || item.action == #selector(removeCloudDownloadAction)
-                            || item.tag == Self.cloudSeparatorTag {
+                case #selector(downloadCloudAction)?, #selector(removeCloudDownloadAction)?:
                     item.isHidden = !hasCloud
-                } else if item.submenu?.delegate === self, item.submenu?.identifier != OpenWithMenu.alwaysIdentifier {
-                    item.isHidden = !canOpenWith
-                } else if item.action == #selector(openSelection) {
+                case #selector(openSelection)?:
                     // With nothing selected the menu is about the folder
                     // shown, and that one is open already.
                     item.isHidden = !canOpenWith
+                case #selector(editSelectionAction)?:
+                    item.isHidden = !hasFile || !validateMenuItem(item)
+                case #selector(showTreemapAction)?:
+                    item.isHidden = !validateMenuItem(item)
+                case #selector(batchRenameAction)?:
+                    item.isHidden = items.count < 2
+                case Selector(("viewFile:"))?:
+                    item.isHidden = !hasFile
+                case Selector(("compareFiles:"))?:
+                    item.isHidden = !hasFile || !windowCommandApplies(Selector(("compareFiles:")), item)
+                case Selector(("compareFolders:"))?:
+                    // Two folders, or the two folders shown when nothing is selected.
+                    item.isHidden = !(onlyFolders || none) || !windowCommandApplies(Selector(("compareFolders:")), item)
+                case let action? where itemOnly.contains(action):
+                    item.isHidden = none
+                case let action? where folderOnly.contains(action):
+                    item.isHidden = !none
+                default:
+                    break
                 }
             }
+            Self.tidySeparators(in: menu)
         }
         // An item shown in place of another while ⌥ is held comes up with
         // ⌥ even when hidden, so one that does not apply is taken out of
@@ -935,13 +976,44 @@ public final class BrowserPaneViewController: NSViewController {
         }
     }
 
+    /// Hides separators that would stand at the top, at the bottom or next
+    /// to another one once the items that do not apply are hidden.
+    private static func tidySeparators(in menu: NSMenu) {
+        var previousVisibleIsSeparator = true
+        var lastSeparator: NSMenuItem?
+        for item in menu.items where !item.isAlternate {
+            if item.isSeparatorItem {
+                item.isHidden = previousVisibleIsSeparator
+                if !item.isHidden { lastSeparator = item; previousVisibleIsSeparator = true }
+            } else if !item.isHidden {
+                previousVisibleIsSeparator = false
+                lastSeparator = nil
+            }
+        }
+        lastSeparator?.isHidden = true
+    }
+
     /// The ⌥ variants that depend on the selection (Always Open With,
     /// Delete Immediately…), each with the item it stands in for.
     private var optionVariants: [(plain: NSMenuItem, variant: NSMenuItem, isDelete: Bool)] = []
 
     private func makeContextMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(withTitle: NSLocalizedString("Open", comment: "Context menu item"), action: #selector(openSelection), keyEquivalent: "")
+        func add(_ title: String, _ action: Selector, to target: NSMenu = menu) -> NSMenuItem {
+            let item = target.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.target = self
+            return item
+        }
+        func window(_ title: String, _ action: String, tip: String, to target: NSMenu = menu) -> NSMenuItem {
+            // Window-level commands: no target, so they travel the responder
+            // chain to the window controller, which also validates them.
+            let item = NSMenuItem(title: title, action: Selector((action)), keyEquivalent: "")
+            item.toolTip = tip
+            target.addItem(item)
+            return item
+        }
+
+        _ = add(NSLocalizedString("Open", comment: "Context menu item"), #selector(openSelection))
         let openWithItem = NSMenuItem(title: NSLocalizedString("Open With", comment: "Context menu submenu"), action: nil, keyEquivalent: "")
         let openWithMenu = NSMenu(title: NSLocalizedString("Open With", comment: "Context menu submenu"))
         openWithMenu.delegate = self
@@ -959,114 +1031,104 @@ public final class BrowserPaneViewController: NSViewController {
         alwaysItem.keyEquivalentModifierMask = [.option]
         menu.addItem(alwaysItem)
         optionVariants.append((openWithItem, alwaysItem, false))
-        menu.addItem(withTitle: NSLocalizedString("Edit", comment: "Context menu item: open in external editor"), action: #selector(editSelectionAction), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("Open in Other Pane", comment: "Context menu item"), action: #selector(openInOtherPane), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("Open in New Tab in Other Pane", comment: "Context menu item"), action: #selector(openInNewTabInOtherPane), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("Show Treemap", comment: "Context menu item: folder sizes as a map"), action: #selector(showTreemapAction), keyEquivalent: "")
+        _ = add(NSLocalizedString("Edit", comment: "Context menu item: open in external editor"), #selector(editSelectionAction))
+        // The places to open in, gathered in one submenu.
+        let openInMenu = NSMenu(title: NSLocalizedString("Open In", comment: "Context menu submenu: other pane, new tab, Terminal, Finder"))
+        _ = add(NSLocalizedString("Open in Other Pane", comment: "Context menu item"), #selector(openInOtherPane), to: openInMenu)
+        _ = add(NSLocalizedString("Open in New Tab in Other Pane", comment: "Context menu item"), #selector(openInNewTabInOtherPane), to: openInMenu)
+        openInMenu.addItem(.separator())
+        _ = add(NSLocalizedString("Open in Terminal", comment: "Context menu item"), #selector(openInTerminalAction), to: openInMenu)
+        _ = add(NSLocalizedString("Reveal in Finder", comment: "Context menu item"), #selector(revealInFinderAction), to: openInMenu)
+        let openInItem = NSMenuItem(title: openInMenu.title, action: nil, keyEquivalent: "")
+        openInItem.submenu = openInMenu
+        menu.addItem(openInItem)
+        _ = add(NSLocalizedString("Run in Terminal", comment: "Context menu item"), #selector(runInTerminalAction))
         menu.addItem(.separator())
-        menu.addItem(withTitle: NSLocalizedString("Quick Look", comment: "Context menu item"), action: #selector(quickLookAction), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("Get Info", comment: "Context menu item"), action: #selector(getInfoAction), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("Copy Path", comment: "Context menu item"), action: #selector(copyPathAction), keyEquivalent: "")
+        _ = add(NSLocalizedString("Quick Look", comment: "Context menu item"), #selector(quickLookAction))
+        _ = window(
+            NSLocalizedString("View as Text", comment: "File menu item"), "viewFile:",
+            tip: NSLocalizedString("Open the selected file in the text viewer, with line numbers and a formatted Markdown view", comment: "File menu item tooltip")
+        )
+        _ = add(NSLocalizedString("Get Info", comment: "Context menu item"), #selector(getInfoAction))
+        _ = add(NSLocalizedString("Show Treemap", comment: "Context menu item: folder sizes as a map"), #selector(showTreemapAction))
         menu.addItem(.separator())
-        menu.addItem(withTitle: NSLocalizedString("Cut", comment: "Context menu item"), action: #selector(cut(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("Copy", comment: "Context menu item"), action: #selector(copy(_:)), keyEquivalent: "")
+        _ = window(
+            NSLocalizedString("Compare Files…", comment: "Context menu item"), "compareFiles:",
+            tip: NSLocalizedString("Compare two selected files line by line: two files in one pane, or one file in each pane", comment: "File menu item tooltip")
+        )
+        _ = window(
+            NSLocalizedString("Compare Folders…", comment: "File menu item"), "compareFolders:",
+            tip: NSLocalizedString("Compare two selected folders and sync them: two folders in one pane, or one folder in each pane", comment: "Context menu tooltip")
+        )
+        let extractMenu = NSMenu(title: NSLocalizedString("Extract", comment: "File menu item"))
+        extractMenu.autoenablesItems = true
+        _ = window(
+            NSLocalizedString("Extract Here", comment: "File menu item"), "extractHere:",
+            tip: NSLocalizedString("Unpack the selected archives next to them. Several top-level items get a folder named after the archive.", comment: "File menu item tooltip"),
+            to: extractMenu
+        )
+        _ = window(
+            NSLocalizedString("Extract To…", comment: "File menu item"), "extractTo:",
+            tip: NSLocalizedString("Unpack the selected archive into a folder you choose", comment: "File menu item tooltip"),
+            to: extractMenu
+        )
+        _ = window(
+            NSLocalizedString("Extract to Other Pane", comment: "File menu item"), "extractToOtherPane:",
+            tip: NSLocalizedString("Unpack into the folder shown in the other pane", comment: "File menu item tooltip"),
+            to: extractMenu
+        )
+        _ = window(
+            NSLocalizedString("Extract to Other Pane As…", comment: "File menu item"), "extractToOtherPaneAs:",
+            tip: NSLocalizedString("Unpack into a new folder in the other pane, with a name you choose", comment: "File menu item tooltip"),
+            to: extractMenu
+        )
+        let extractItem = NSMenuItem(title: NSLocalizedString("Extract", comment: "File menu item"), action: nil, keyEquivalent: "")
+        extractItem.submenu = extractMenu
+        extractItem.identifier = Self.extractItemID
+        menu.addItem(extractItem)
+        menu.addItem(.separator())
+        _ = add(NSLocalizedString("Cut", comment: "Context menu item"), #selector(cut(_:)))
+        _ = add(NSLocalizedString("Copy", comment: "Context menu item"), #selector(copy(_:)))
         // As in Finder: with ⌥ held, Copy becomes Copy Path.
-        let copyPath = menu.addItem(withTitle: NSLocalizedString("Copy Path", comment: "Context menu item"), action: #selector(copyPathAction), keyEquivalent: "")
+        let copyPath = add(NSLocalizedString("Copy Path", comment: "Context menu item"), #selector(copyPathAction))
         copyPath.isAlternate = true
         copyPath.keyEquivalentModifierMask = [.option]
         // macOS gives Copy its symbol by itself; the item that stands in
         // for it gets the same one, so the row does not lose its symbol.
         copyPath.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
-        menu.addItem(withTitle: NSLocalizedString("Paste", comment: "Context menu item"), action: #selector(paste(_:)), keyEquivalent: "")
+        _ = add(NSLocalizedString("Paste", comment: "Context menu item"), #selector(paste(_:)))
         menu.addItem(.separator())
-        menu.addItem(withTitle: NSLocalizedString("New Folder", comment: "Context menu item"), action: #selector(newFolderAction), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("New File", comment: "Context menu item"), action: #selector(newFileAction), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("Rename…", comment: "Context menu item"), action: #selector(renameAction), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("Duplicate", comment: "Context menu item"), action: #selector(duplicateAction), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("Batch Rename…", comment: "Context menu item"), action: #selector(batchRenameAction), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("Compress", comment: "Context menu item"), action: #selector(compressAction), keyEquivalent: "")
+        _ = add(NSLocalizedString("New Folder", comment: "Context menu item"), #selector(newFolderAction))
+        _ = add(NSLocalizedString("New File", comment: "Context menu item"), #selector(newFileAction))
         menu.addItem(.separator())
-        menu.addItem(withTitle: NSLocalizedString("Share…", comment: "Context menu item"), action: #selector(shareAction), keyEquivalent: "")
+        _ = add(NSLocalizedString("Rename…", comment: "Context menu item"), #selector(renameAction))
+        _ = add(NSLocalizedString("Batch Rename…", comment: "Context menu item"), #selector(batchRenameAction))
+        _ = add(NSLocalizedString("Duplicate", comment: "Context menu item"), #selector(duplicateAction))
+        _ = window(
+            NSLocalizedString("Make Alias", comment: "File menu item"), "makeAlias:",
+            tip: NSLocalizedString("Make an alias of each selected item next to it", comment: "Context menu tooltip")
+        )
+        _ = add(NSLocalizedString("Compress", comment: "Context menu item"), #selector(compressAction))
         menu.addItem(.separator())
-        let moveToTrash = menu.addItem(withTitle: NSLocalizedString("Move to Trash", comment: "Context menu item"), action: #selector(moveToTrashAction), keyEquivalent: "")
-        let deleteNow = menu.addItem(withTitle: NSLocalizedString("Delete Immediately…", comment: "Context menu item"), action: #selector(deleteImmediatelyAction), keyEquivalent: "")
+        _ = add(NSLocalizedString("Share…", comment: "Context menu item"), #selector(shareAction))
+        let tagsItem = TagsMenu.makeItem()
+        tagsItem.identifier = Self.tagsItemID
+        menu.addItem(tagsItem)
+        menu.addItem(.separator())
+        let moveToTrash = add(NSLocalizedString("Move to Trash", comment: "Context menu item"), #selector(moveToTrashAction))
+        let deleteNow = add(NSLocalizedString("Delete Immediately…", comment: "Context menu item"), #selector(deleteImmediatelyAction))
         // As in Finder: shown in place of Move to Trash while ⌥ is held.
         deleteNow.isAlternate = true
         deleteNow.keyEquivalentModifierMask = [.option]
         optionVariants.append((moveToTrash, deleteNow, true))
         menu.addItem(.separator())
-        menu.addItem(withTitle: NSLocalizedString("Reveal in Finder", comment: "Context menu item"), action: #selector(revealInFinderAction), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("Open in Terminal", comment: "Context menu item"), action: #selector(openInTerminalAction), keyEquivalent: "")
-        // These three depend on what is selected. The menu is built once, so
-        // they are always in it and `updateContextMenuItems` shows or hides
-        // them each time the menu opens.
-        menu.addItem(withTitle: NSLocalizedString("Run in Terminal", comment: "Context menu item"), action: #selector(runInTerminalAction), keyEquivalent: "")
-        let cloudSeparator = NSMenuItem.separator()
-        cloudSeparator.tag = Self.cloudSeparatorTag
-        menu.addItem(cloudSeparator)
-        menu.addItem(withTitle: NSLocalizedString("Download Now", comment: "Context menu item for cloud files"), action: #selector(downloadCloudAction), keyEquivalent: "")
-        menu.addItem(withTitle: NSLocalizedString("Remove Download", comment: "Context menu item for cloud files"), action: #selector(removeCloudDownloadAction), keyEquivalent: "")
-        menu.items.forEach { $0.target = self }
-
-        // Window-level commands: no target, so they travel the responder chain
-        // to the window controller, which also validates them (Compare Files
-        // needs two files: two here, or one selected on each side).
-        menu.insertItem(.separator(), at: 5)
-        let compareFiles = NSMenuItem(
-            title: NSLocalizedString("Compare Files…", comment: "Context menu item"),
-            action: Selector(("compareFiles:")),
-            keyEquivalent: ""
-        )
-        compareFiles.toolTip = NSLocalizedString("Compare two selected files line by line: two files in one pane, or one file in each pane", comment: "File menu item tooltip")
-        menu.insertItem(compareFiles, at: 6)
-        let compareFolders = NSMenuItem(
-            title: NSLocalizedString("Compare Folders…", comment: "File menu item"),
-            action: Selector(("compareFolders:")),
-            keyEquivalent: ""
-        )
-        compareFolders.toolTip = NSLocalizedString("Compare two selected folders and sync them: two folders in one pane, or one folder in each pane", comment: "Context menu tooltip")
-        menu.insertItem(compareFolders, at: 7)
-        let viewAsText = NSMenuItem(
-            title: NSLocalizedString("View as Text", comment: "File menu item"),
-            action: Selector(("viewFile:")),
-            keyEquivalent: ""
-        )
-        viewAsText.toolTip = NSLocalizedString("Open the selected file in the text viewer, with line numbers and a formatted Markdown view", comment: "File menu item tooltip")
-        menu.insertItem(viewAsText, at: 8)
-        let extractHere = NSMenuItem(
-            title: NSLocalizedString("Extract Here", comment: "File menu item"),
-            action: Selector(("extractHere:")),
-            keyEquivalent: ""
-        )
-        extractHere.toolTip = NSLocalizedString("Unpack the selected archives next to them. Several top-level items get a folder named after the archive.", comment: "File menu item tooltip")
-        let extractTo = NSMenuItem(
-            title: NSLocalizedString("Extract To…", comment: "File menu item"),
-            action: Selector(("extractTo:")),
-            keyEquivalent: ""
-        )
-        extractTo.toolTip = NSLocalizedString("Unpack the selected archive into a folder you choose", comment: "File menu item tooltip")
-        let extractOther = NSMenuItem(
-            title: NSLocalizedString("Extract to Other Pane", comment: "File menu item"),
-            action: Selector(("extractToOtherPane:")),
-            keyEquivalent: ""
-        )
-        extractOther.toolTip = NSLocalizedString("Unpack into the folder shown in the other pane", comment: "File menu item tooltip")
-        let extractOtherAs = NSMenuItem(
-            title: NSLocalizedString("Extract to Other Pane As…", comment: "File menu item"),
-            action: Selector(("extractToOtherPaneAs:")),
-            keyEquivalent: ""
-        )
-        extractOtherAs.toolTip = NSLocalizedString("Unpack into a new folder in the other pane, with a name you choose", comment: "File menu item tooltip")
-        let extractMenu = NSMenu(title: NSLocalizedString("Extract", comment: "File menu item"))
-        extractMenu.autoenablesItems = true
-        [extractHere, extractTo, extractOther, extractOtherAs].forEach(extractMenu.addItem)
-        let extractItem = NSMenuItem(title: NSLocalizedString("Extract", comment: "File menu item"), action: nil, keyEquivalent: "")
-        extractItem.submenu = extractMenu
-        // Its entries are enabled only while archives are selected.
-        menu.insertItem(extractItem, at: 9)
-        menu.insertItem(TagsMenu.makeItem(), at: 10)
+        _ = add(NSLocalizedString("Download Now", comment: "Context menu item for cloud files"), #selector(downloadCloudAction))
+        _ = add(NSLocalizedString("Remove Download", comment: "Context menu item for cloud files"), #selector(removeCloudDownloadAction))
         return menu
     }
+
+    private static let extractItemID = NSUserInterfaceItemIdentifier("gubu.context.extract")
+    private static let tagsItemID = NSUserInterfaceItemIdentifier("gubu.context.tags")
 
     /// Formatted names wrap unless told otherwise; keep them on one line and
     /// shorten the middle, so the end (extension, tags, Git badge) stays visible.
