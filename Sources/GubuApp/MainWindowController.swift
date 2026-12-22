@@ -801,7 +801,7 @@ public final class MainWindowController: NSWindowController {
         return editor
     }
 
-    /// Marks the hidden menu items that carry a command's second key.
+    /// Marks the hidden menu items that carry a command's further keys.
     private static let secondKeyItemID = NSUserInterfaceItemIdentifier("gubu.secondKey")
 
     /// Pushes the layout's keys onto every menu item. A menu item takes one
@@ -824,16 +824,38 @@ public final class MainWindowController: NSWindowController {
             let keys = resolved[entry.id] ?? []
             item.keyEquivalent = keys.first?.key ?? ""
             item.keyEquivalentModifierMask = keys.first?.modifiers.eventFlags ?? []
-            guard keys.count > 1, let menu = item.menu, let action = item.action else { continue }
-            let twin = NSMenuItem(title: item.title, action: action, keyEquivalent: keys[1].key)
-            twin.keyEquivalentModifierMask = keys[1].modifiers.eventFlags
-            twin.target = item.target
-            twin.representedObject = item.representedObject
-            twin.tag = item.tag
-            twin.identifier = Self.secondKeyItemID
-            twin.isHidden = true
-            twin.allowsKeyEquivalentWhenHidden = true
-            menu.insertItem(twin, at: menu.index(of: item) + 1)
+            guard let menu = item.menu, let action = item.action else { continue }
+            for key in keys.dropFirst().reversed() {
+                let twin = NSMenuItem(title: item.title, action: action, keyEquivalent: key.key)
+                twin.keyEquivalentModifierMask = key.modifiers.eventFlags
+                twin.target = item.target
+                twin.representedObject = item.representedObject
+                if item.target == nil, !key.modifiers.contains(.command) {
+                    // Select All and Minimize go to whatever has the focus.
+                    // Without ⌘ the key passes by here first, so that ⌃A
+                    // stays the start of the line in a terminal or text.
+                    twin.action = #selector(performUntargetedKey(_:))
+                    twin.target = self
+                    twin.representedObject = NSStringFromSelector(action)
+                }
+                twin.tag = item.tag
+                twin.identifier = Self.secondKeyItemID
+                twin.isHidden = true
+                twin.allowsKeyEquivalentWhenHidden = true
+                menu.insertItem(twin, at: menu.index(of: item) + 1)
+            }
+        }
+    }
+
+    @objc private func performUntargetedKey(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        #if DEBUG
+        ScriptedDialogAnswers.log("[untargetedKey] \(name)")
+        #endif
+        let action = NSSelectorFromString(name)
+        if !NSApp.sendAction(action, to: nil, from: sender) {
+            // No window is the key one while another app is in front.
+            window?.firstResponder?.tryToPerform(action, with: sender)
         }
     }
 
@@ -2096,6 +2118,16 @@ public final class MainWindowController: NSWindowController {
         guard let preset = ShortcutPreset(rawValue: name) else { return }
         shortcuts.setPreset(preset)
         applyShortcuts()
+    }
+
+    /// Puts a key press into the app's event queue, as the keyboard does.
+    func testPostKey(_ key: String, code: UInt16, modifiers: ShortcutModifiers) {
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers.eventFlags,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window?.windowNumber ?? 0,
+            context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code
+        ) else { return }
+        NSApp.postEvent(event, atStart: false)
     }
 
     /// Offers a key to the menu bar, as a key press in the file list does.

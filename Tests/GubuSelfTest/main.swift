@@ -1599,6 +1599,24 @@ do {
     check(classic["openSelection:"]?.contains(KeyboardShortcut(key: ShortcutKey.pageDown, modifiers: [.control])) == true, "classic: Control-Page Down opens")
     check(classic["makeAlias:"]?.first == KeyboardShortcut(key: ShortcutKey.f5, modifiers: [.control, .shift]), "classic: Control-Shift-F5 makes an alias")
     check(classic["openInLeftSide:"] == [KeyboardShortcut(key: ShortcutKey.leftArrow, modifiers: [.control, .shift]), KeyboardShortcut(key: ShortcutKey.leftArrow, modifiers: [.control])], "classic: Control-Shift-Left, then Control-Left, open on the left")
+    let shiftF8 = KeyboardShortcut(key: ShortcutKey.f8, modifiers: [.shift])
+    check(classic["deleteImmediately:"]?.first == shiftF8, "classic: Shift-F8 deletes at once")
+    check(classic["extractToOtherPane:"]?.contains(KeyboardShortcut(key: ShortcutKey.f6, modifiers: [.option])) == true, "classic: Option-F6 extracts")
+    for (id, letter) in [("cut:", "x"), ("copy:", "c"), ("paste:", "v"), ("selectAll:", "a")] {
+        check(classic[id] == [KeyboardShortcut(key: letter, modifiers: [.command]), KeyboardShortcut(key: letter, modifiers: [.control])], "classic: Control-\(letter) beside Command-\(letter)")
+    }
+    let allClassic = classic.values.flatMap { $0 } + ShortcutPreset.classicCommander.extraKeys.values.flatMap { $0 }
+    check(Set(allClassic).count == allClassic.count, "classic: no key stands for two commands")
+    let extraStore = ShortcutStore(defaults: defaults, storageKey: "extra")
+    extraStore.setPreset(.classicCommander)
+    let controlN = KeyboardShortcut(key: "n", modifiers: [.control])
+    let extraItems: [(id: String, builtIn: KeyboardShortcut?)] = [("connectToServer:", nil), ("other:", nil)]
+    check(extraStore.resolvedKeys(for: extraItems)["connectToServer:"]?.count == 3, "classic: Control-N connects beside the two other keys")
+    extraStore.setKeys([controlN], forID: "other:")
+    check(extraStore.resolvedKeys(for: extraItems)["other:"] == [controlN] && extraStore.resolvedKeys(for: extraItems)["connectToServer:"]?.count == 2, "a command given that key keeps it")
+    extraStore.reset(id: "other:")
+    extraStore.setKeys([], forID: "connectToServer:")
+    check(extraStore.resolvedKeys(for: extraItems)["connectToServer:"] == [], "a command without keys has no extra one")
     check(ShortcutPreset.allCases.allSatisfy { $0.keys["goToVolumeRoot:"]?.count == 2 }, "every layout has two keys for the top of the disk")
     check(FavoritesHotlist.keys(for: ["Macintosh HD", "Medien", "Musik", "iCloud Drive"]) == ["m", "e", "u", "i"], "location menus share the hotlist's letters")
 

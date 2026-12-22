@@ -408,8 +408,9 @@ into the pane's current folder. A folder can't be dropped into itself.
   name or key). Start from **Gubu Default** (close to Finder, plus F5 copy
   and F6 move), **Classic Commander** (F3 view, F4 edit, F5 copy, F6 move,
   F7 new folder, F8 delete, ⌃Q preview, ⌃L folder size, ⌃⇞ / ⌃⇟ up and
-  open, ⌃⇧F5 alias, ⌃← / ⌃→ open in the left or right side, ⌃\ top of
-  the disk, …) or **Windows and Linux** (F2 rename, Return
+  open, ⌃⇧F5 alias, ⌃← / ⌃→ open in the left or right side, ⌃\ or ⌃⌫
+  top of the disk, ⇧F8 delete immediately, ⌥F9 or ⌥F6 extract, ⌃N or ⌃F
+  connect to a server, ⌃A ⌃C ⌃X ⌃V beside the ⌘ keys, ⇧Esc minimize, …) or **Windows and Linux** (F2 rename, Return
   open, ⌦ delete, F5 refresh) and save your own layouts under a name;
   changes go straight into the layout in use. Taking a key that is already
   used offers to move it. In Classic Commander, and layouts made from it,

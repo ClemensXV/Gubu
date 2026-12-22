@@ -328,6 +328,41 @@ func runInterfaceTests(_ driver: AppDriver) {
     for name in Set(names(in: left)).subtracting(beforeNewFile) { try? fm.removeItem(at: left.appendingPathComponent(name)) }
     _ = expect("the new file is gone again") { !$0.active.first.contains("[.txt") }
     check(numberKey(29, 4) == "[numberKey] false", "⌥0 does nothing, as F10 has no command")
+    // The keys of Total Commander added on 2026-12-22. (Not ⌃C and ⌃V:
+    // they would change the clipboard of the person using the Mac.)
+    press("a", 8)
+    _ = expect("⌃A selects everything") { !$0.active.first.isEmpty && Set($0.active.first).isSubset(of: $0.active.selected) }
+    write(left.appendingPathComponent("gone.txt"), "x")
+    invoke("refresh:")
+    _ = expect("a file to delete is listed") { $0.active.first.contains("gone.txt") }
+    select("gone.txt")
+    _ = expect("and selected") { $0.active.selected == ["gone.txt"] }
+    answers("yes")
+    press("\u{F70B}", 2)
+    check(waitUntil { !fm.fileExists(atPath: left.appendingPathComponent("gone.txt").path) }, "⇧F8 deletes at once after a yes")
+    func reachesFiles(_ key: String, _ code: Int, _ modifiers: Int) -> Bool {
+        let before = driver.mark
+        driver.send("postKey", ["key": key, "code": "\(code)", "modifiers": "\(modifiers)"])
+        Thread.sleep(forTimeInterval: 0.5)
+        driver.send("menuKey", ["key": "\u{F70E}"])
+        var seen = false
+        _ = driver.waitForLine(after: before) { line in
+            if line.hasPrefix("[untargetedKey]") { seen = true }
+            return line.hasPrefix("[menuKey]")
+        }
+        return seen
+    }
+    activate(0)
+    check(reachesFiles("a", 0, 8), "⌃A typed in the file list goes to the files")
+    invoke("addTerminal:")
+    Thread.sleep(forTimeInterval: 1)
+    check(!reachesFiles("a", 0, 8), "in a terminal ⌃A stays with the shell")
+    driver.send("closeTerminals")
+    activate(0)
+    // As the keyboard sends it: ⌫ says 7F.
+    driver.send("postKey", ["key": "\u{7F}", "code": "51", "modifiers": "8"])
+    _ = expect("⌃⌫ goes to the top of the disk") { !$0.active.loading && !$0.active.directory.hasPrefix(left.path) }
+    _ = driver.navigate(to: left)
     driver.send("shortcutPreset", ["name": "standard"])
     check(numberKey(23, 4) == "[numberKey] false", "in another layout ⌥5 is an ordinary key")
     driver.send("shortcutPreset", ["name": "standard"])

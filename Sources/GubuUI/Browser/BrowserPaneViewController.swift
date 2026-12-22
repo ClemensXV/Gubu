@@ -4291,7 +4291,9 @@ public enum MenuKeyRouting {
         let flags = event.modifierFlags.intersection([.command, .option, .control])
         let isFunctionKey = (event.charactersIgnoringModifiers?.unicodeScalars.first?.value).map { (0xF704...0xF70F).contains($0) } ?? false
         // ⌦ (key code 117) is a layout's key for Move to Trash.
-        guard !flags.isEmpty || isFunctionKey || event.keyCode == 117, !flags.contains(.command) else { return false }
+        // ⇧Esc is one too; Esc alone belongs to the list.
+        let isShiftEscape = event.charactersIgnoringModifiers == ShortcutKey.escape && event.modifierFlags.contains(.shift)
+        guard !flags.isEmpty || isFunctionKey || isShiftEscape || event.keyCode == 117, !flags.contains(.command) else { return false }
         guard let mainMenu = NSApp.mainMenu else { return false }
         if let item = exactItem(for: event, in: mainMenu) {
             item.menu?.update()
@@ -4330,6 +4332,8 @@ public enum MenuKeyRouting {
     /// The menu item whose key and modifiers are exactly the event's.
     private static func exactItem(for event: NSEvent, in menu: NSMenu) -> NSMenuItem? {
         guard var key = event.charactersIgnoringModifiers?.lowercased(), !key.isEmpty else { return nil }
+        // A press of ⌫ (key code 51) says 7F, which a menu item means as ⌦.
+        if event.keyCode == 51 { key = ShortcutKey.backspace }
         if key == "\u{F728}" { key = "\u{7F}" }
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         func find(_ menu: NSMenu) -> NSMenuItem? {

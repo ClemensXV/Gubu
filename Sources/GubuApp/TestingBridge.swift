@@ -130,6 +130,13 @@ final class TestingBridge: NSObject {
         case "shortcutPreset":
             controller.testSetShortcutPreset(payload.value("name") ?? "")
 
+        case "postKey":
+            // As `menuKey`, with the key code, through the event queue.
+            controller.testPostKey(
+                payload.value("key") ?? "", code: UInt16(payload.value("code") ?? "") ?? 0,
+                modifiers: ShortcutModifiers(rawValue: Int(payload.value("modifiers") ?? "") ?? 0)
+            )
+
         case "menuKey":
             // `key` as a menu item spells it; `modifiers` as the sum of
             // command 1, shift 2, option 4, control 8.
@@ -305,6 +312,9 @@ final class TestingBridge: NSObject {
         case "junctionHits":
             // What a press on the line between the panes lands on.
             ScriptedDialogAnswers.log("[junctionHits] \(controller.testJunctionHits())")
+
+        case "closeTerminals":
+            controller.activeTabs.testCloseTerminals()
 
         case "previewState":
             // What the active side's preview area shows (Quick Look or not)

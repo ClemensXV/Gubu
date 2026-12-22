@@ -780,7 +780,11 @@ extension ShortcutsEditorViewController: NSTableViewDataSource, NSTableViewDeleg
         let text: String
         if let slot {
             // The second column stays empty rather than showing a dash in every row.
-            text = slot < entryKeys.count ? ShortcutFormatting.displayString(for: entryKeys[slot]) : (slot == 0 ? "—" : "")
+            // A layout's extra keys stand behind the second one.
+            let shownKeys = slot == 0 ? entryKeys.prefix(1) : entryKeys.dropFirst()
+            text = shownKeys.isEmpty && slot == 0
+                ? "—"
+                : shownKeys.map { ShortcutFormatting.displayString(for: $0) }.joined(separator: ", ")
         } else {
             text = entry.title
         }

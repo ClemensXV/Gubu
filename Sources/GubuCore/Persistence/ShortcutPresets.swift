@@ -47,6 +47,18 @@ public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// Keys that work on top of the two a command can have, for the few
+    /// commands Total Commander gives another one. They cannot be changed
+    /// one by one: they go when another command takes the key or the
+    /// command's own keys are removed.
+    public var extraKeys: [String: [KeyboardShortcut]] {
+        guard self == .classicCommander else { return [:] }
+        return [
+            "connectToServer:": [Self.key("n", [.control])],
+            "goToVolumeRoot:": [Self.key(ShortcutKey.backspace, [.control])]
+        ]
+    }
+
     private static func key(_ key: String, _ modifiers: ShortcutModifiers = []) -> KeyboardShortcut {
         KeyboardShortcut(key: key, modifiers: modifiers)
     }
@@ -85,7 +97,13 @@ public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
         "newFolder:": [key(ShortcutKey.f7), key("n", [.command, .shift])],
         "showAdvancedSearch:": [key(ShortcutKey.f7, [.option]), key("f", [.command, .shift])],
         "moveToTrash:": [key(ShortcutKey.f8), key(ShortcutKey.backspace, [.command])],
-        "extractToOtherPane:": [key(ShortcutKey.f9, [.option])],
+        "deleteImmediately:": [key(ShortcutKey.f8, [.shift]), key(ShortcutKey.backspace, [.command, .option])],
+        "extractToOtherPane:": [key(ShortcutKey.f9, [.option]), key(ShortcutKey.f6, [.option])],
+        "cut:": [key("x", [.command]), key("x", [.control])],
+        "copy:": [key("c", [.command]), key("c", [.control])],
+        "paste:": [key("v", [.command]), key("v", [.control])],
+        "selectAll:": [key("a", [.command]), key("a", [.control])],
+        "performMiniaturize:": [key("m", [.command]), key(ShortcutKey.escape, [.shift])],
         "showInfo:": [key(ShortcutKey.returnKey, [.option]), key("i", [.command])],
         "calculateFolderSizes:": [key("l", [.control]), key(ShortcutKey.returnKey, [.option, .shift])],
         "find:": [key("f", [.command]), key("s", [.control])],

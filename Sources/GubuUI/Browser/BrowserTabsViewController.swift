@@ -960,6 +960,11 @@ public final class BrowserTabsViewController: NSViewController {
         return hit === button ? "button" : String(describing: hit.map { type(of: $0) })
     }
 
+    /// Test runs: closes the terminals of this side, as their × does.
+    public func testCloseTerminals() {
+        for session in terminals { removeTerminal(session, terminate: true) }
+    }
+
     /// Test runs: what the preview area shows, and whether the keyboard
     /// stayed in the file list.
     public func testPreviewState() -> String {

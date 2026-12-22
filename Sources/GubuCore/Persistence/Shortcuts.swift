@@ -32,6 +32,7 @@ public struct KeyboardShortcut: Codable, Hashable, Sendable {
 public enum ShortcutKey {
     public static let returnKey = "\r"
     public static let backspace = "\u{8}"
+    public static let escape = "\u{1B}"
     public static let forwardDelete = "\u{7F}"
     public static let home = "\u{F729}"
     public static let upArrow = "\u{F700}"
@@ -293,7 +294,8 @@ public final class ShortcutStore: @unchecked Sendable {
     /// The keys of every menu item, with each key going to one item only.
     /// A key the user chose wins over the preset's, and the preset's over
     /// the one another item was built with: a preset can so give ⌥← to one
-    /// command without naming the command that had it before.
+    /// command without naming the command that had it before. A command can
+    /// have more than two here, with the preset's `extraKeys`.
     public func resolvedKeys(for items: [(id: String, builtIn: KeyboardShortcut?)]) -> [String: [KeyboardShortcut]] {
         queue.sync {
             let map = effectiveMap()
@@ -311,6 +313,12 @@ public final class ShortcutStore: @unchecked Sendable {
             }
             for item in items where result[item.id] == nil {
                 assign(item.builtIn.map { [$0] } ?? [], to: item.id)
+            }
+            // Last, so they never take a key away from another command.
+            let extra = loadPreset().extraKeys
+            for item in items {
+                guard let keys = extra[item.id], result[item.id]?.isEmpty == false else { continue }
+                result[item.id, default: []] += keys.filter { taken.insert($0).inserted }
             }
             return result
         }
