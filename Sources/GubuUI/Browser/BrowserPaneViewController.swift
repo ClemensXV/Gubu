@@ -2726,6 +2726,15 @@ public final class BrowserPaneViewController: NSViewController {
         )
     }
 
+    /// Shows a folder or file just made at once and opens its name for
+    /// editing; the full listing follows (it waits while the name is edited).
+    private func showCreated(_ url: URL) {
+        if let item = LocalFileProvider().item(at: url) {
+            model.insertCreated(item)
+        }
+        model.reload()
+    }
+
     @objc func newFolderAction() {
         guard !model.isSearchResults, !model.isArchive else {
             NSSound.beep()
@@ -2738,7 +2747,7 @@ public final class BrowserPaneViewController: NSViewController {
                 onOperation?(FileOperationRecord(kind: .createDirectory, pairs: [.init(source: url, target: url)]))
                 selectedURLCache = [url]
                 pendingInlineRename = url
-                model.reload()
+                showCreated(url)
             } catch {
                 present(error: error, title: NSLocalizedString("Could not create the folder", comment: "Alert title"))
             }
@@ -2769,7 +2778,7 @@ public final class BrowserPaneViewController: NSViewController {
             onOperation?(FileOperationRecord(kind: .createFile, pairs: [.init(source: url, target: url)]))
             selectedURLCache = [url]
             pendingInlineRename = url
-            model.reload()
+            showCreated(url)
         } catch {
             present(error: error, title: NSLocalizedString("Could not create the file", comment: "Alert title"))
         }
@@ -2890,6 +2899,8 @@ public final class BrowserPaneViewController: NSViewController {
         operation.begin()
         Task {
             await operation.run()
+            // Gone from the list at once; the new listing follows.
+            model.removeGone(items.map(\.url))
             model.reload()
         }
     }

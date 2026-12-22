@@ -233,6 +233,57 @@ public final class BrowserModel {
         load()
     }
 
+    /// A change on disk seen by the folder watcher. In a busy folder (the
+    /// system's temporary folder, say) changes come faster than a large
+    /// listing takes; restarting the listing on each one would never let it
+    /// finish. A listing under way is let finish, then one more follows.
+    private var changeWhileLoading = false
+
+    /// A tab that is not shown: changes on disk only mark it stale, and it
+    /// lists its folder again when it is shown. Twenty tabs on a busy folder
+    /// would otherwise each read it again on every change.
+    public var isInBackground = false {
+        didSet {
+            guard !isInBackground, staleInBackground else { return }
+            staleInBackground = false
+            load()
+        }
+    }
+    private var staleInBackground = false
+
+    private func reloadForChange() {
+        if isInBackground {
+            staleInBackground = true
+            return
+        }
+        if isLoading, loadTask != nil {
+            changeWhileLoading = true
+            return
+        }
+        load()
+    }
+
+    /// Takes items that no longer exist (moved to the Trash) out of the
+    /// listing at once, without waiting for a whole new listing.
+    public func removeGone(_ urls: [URL]) {
+        let fm = FileManager.default
+        let gone = Set(urls.filter { !fm.fileExists(atPath: $0.path) }.map(\.standardizedFileURL))
+        guard !gone.isEmpty else { return }
+        let before = items.count
+        items.removeAll { gone.contains($0.url.standardizedFileURL) }
+        if items.count != before { notify() }
+    }
+
+    /// Puts an item Gubu just made (New Folder, New File) into the listing
+    /// at once, so it can be named without waiting for a whole new listing:
+    /// in a large or busy folder that can take seconds.
+    public func insertCreated(_ item: FileItem) {
+        guard item.url.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL,
+              !items.contains(where: { $0.url.standardizedFileURL == item.url.standardizedFileURL }) else { return }
+        items.append(item)
+        notify()
+    }
+
     // MARK: - Mutation helpers
 
     public func applySort(_ key: SortKey, ascending: Bool? = nil) {
@@ -249,6 +300,7 @@ public final class BrowserModel {
     // MARK: - Loading
 
     private func load() {
+        changeWhileLoading = false
         loadTask?.cancel()
         generation += 1
         let currentGeneration = generation
@@ -298,6 +350,7 @@ public final class BrowserModel {
                 self.onError?(error)
             }
             self.notify()
+            if self.changeWhileLoading { self.load() }
         }
     }
 
@@ -338,7 +391,7 @@ public final class BrowserModel {
         if watcher == nil {
             watcher = DirectoryWatcher { [weak self] in
                 Task { @MainActor [weak self] in
-                    self?.reload()
+                    self?.reloadForChange()
                 }
             }
         }

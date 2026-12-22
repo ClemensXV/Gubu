@@ -63,7 +63,17 @@ public final class BrowserTabsViewController: NSViewController {
         didSet { restorePreviewState() }
     }
     public private(set) var panes: [BrowserPaneViewController] = []
-    public private(set) var activeIndex = 0
+    public private(set) var activeIndex = 0 {
+        didSet { updateBackgroundTabs() }
+    }
+
+    /// Only the tab shown follows changes on disk as they happen; the others
+    /// catch up when they are shown.
+    private func updateBackgroundTabs() {
+        for (index, pane) in panes.enumerated() {
+            pane.model.isInBackground = index != activeIndex
+        }
+    }
     /// Last real folder shown in this container; new tabs use it while a
     /// search-results tab is active.
     private var lastBrowserDirectory = URL(fileURLWithPath: NSHomeDirectory())
