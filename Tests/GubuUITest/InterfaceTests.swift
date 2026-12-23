@@ -414,9 +414,9 @@ func runInterfaceTests(_ driver: AppDriver) {
 
     // Recorded in the editor's own window, then pressed: the key pressed is
     // the key that works, on whatever keyboard layout this Mac has.
-    func record(_ id: String, _ key: String, _ code: Int, _ modifiers: Int, slot: Int = 0, conflict: Int = 0, showing: String = "", copyName: String = "") -> String {
+    func record(_ id: String, _ key: String, _ code: Int, _ modifiers: Int, slot: Int = 0, conflict: Int = 0, showing: String = "", copyName: String = "", confirm: Bool = false) -> String {
         let before = driver.mark
-        driver.send("recordKey", ["id": id, "key": key, "code": "\(code)", "modifiers": "\(modifiers)", "slot": "\(slot)", "conflict": "\(conflict)", "showing": showing, "copyName": copyName])
+        driver.send("recordKey", ["id": id, "key": key, "code": "\(code)", "modifiers": "\(modifiers)", "slot": "\(slot)", "conflict": "\(conflict)", "showing": showing, "copyName": copyName, "confirm": confirm ? "1" : ""])
         return driver.waitForLine(after: before, timeout: 5) { $0.hasPrefix("[recordKey]") } ?? "no answer"
     }
     func opensTab(_ key: String, _ code: Int, _ modifiers: Int) -> Bool {
@@ -460,7 +460,13 @@ func runInterfaceTests(_ driver: AppDriver) {
     driver.send("shortcutPreset", ["name": "standard"])
     let unchangedKey = record("newTab:", "t", 17, 1)
     check(!unchangedKey.contains("copy:") && layouts().contains("Gubu Default of"), "the key a command has already is no change (\(unchangedKey))")
-    let firstChange = record("newTab:", "j", 38, 9, copyName: "My Keys")
+    driver.send("shortcutPreset", ["name": "classicCommander"])
+    let cancelled = record("newTab:", "j", 38, 9, copyName: "(cancel)")
+    check(cancelled.hasSuffix("| copy: Copy of Classic Commander Windows Style"), "the longest name fits the field (\(cancelled))")
+    check(layouts().contains("Classic Commander Windows Style of []") && !opensTab("j", 38, 9), "Cancel takes the change back and makes no copy (\(layouts()))")
+    driver.send("shortcutPreset", ["name": "standard"])
+    let firstChange = record("newTab:", "j", 38, 9, copyName: "My Keys", confirm: true)
+    check(firstChange.hasPrefix("[recordKey] ⌃⌘J"), "Return saves the key pressed before it and does not become the key (\(firstChange))")
     check(firstChange.contains("| copy: Copy of Gubu Default"), "the first change asks for the name of the copy (\(firstChange))")
     let inUse = layouts()
     check(inUse.contains("My Keys of") && inUse.hasSuffix("shown=My Keys") && opensTab("j", 38, 9), "the copy is in use under that name (\(inUse))")

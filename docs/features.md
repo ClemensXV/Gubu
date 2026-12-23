@@ -426,7 +426,7 @@ into the pane's current folder. A folder can't be dropped into itself.
   **Classic Commander Mac Style** (the same with ⌘ for Ctrl: ⌘L, ⌘U, ⌘D, ⌘O;
   ⌃ stays where the Mac needs ⌘, as in ⌃Q) or **Windows and Linux** (F2 rename, Return
   open, ⌦ delete, F5 refresh). These never change: the first key you change
-  makes a copy (“Copy of Gubu Default”), asks for its name and uses it, and
+  makes a copy (“Copy of Gubu Default”), asks for its name and uses it (Cancel takes the change back), and
   further changes go straight into it. The original stays in the menu to go
   back to; Save As… makes more layouts. Taking a key that is already
   used offers to move it. In the Classic Commander layouts, and those made from them,

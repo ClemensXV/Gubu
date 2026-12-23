@@ -513,25 +513,30 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
 
     /// Asks for a layout's name until it is one that can be used. The names
     /// of the ready-made layouts cannot, nor those in `taken`.
-    private func askForName(title: String, text: String = "", initial: String, taken: [String] = [], canCancel: Bool = true) -> String? {
+    private func askForName(title: String, text: String = "", initial: String, taken: [String] = []) -> String? {
         var text = text
         var initial = initial
         while true {
             let alert = NSAlert()
             alert.messageText = title
             alert.informativeText = text
-            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+            // Wide enough for “Copy of” and the longest ready-made name; a
+            // longer one scrolls instead of going on in a second line.
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
+            field.usesSingleLineMode = true
+            field.cell?.wraps = false
+            field.cell?.isScrollable = true
             field.stringValue = initial
             alert.accessoryView = field
             alert.window.initialFirstResponder = field
             alert.addButton(withTitle: NSLocalizedString("Save", comment: "Alert button"))
-            if canCancel { alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button")) }
+            alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
             #if DEBUG
             testNameAsked?(alert, field)
             #endif
             guard alert.runModal() == .alertFirstButtonReturn else { return nil }
             let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { return nil }
+            guard !name.isEmpty else { continue }
             guard taken.contains(name) || ShortcutPreset.allCases.contains(where: { $0.title == name }) else { return name }
             text = String(format: NSLocalizedString("There is already a layout named “%@”. Choose another name.", comment: "Alert text; layout name"), name)
             initial = name
@@ -539,21 +544,23 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
     }
 
     /// Changes keys. The first change to a ready-made layout goes into a
-    /// copy of it, which gets its name here.
+    /// copy of it, which gets its name here; Cancel takes the change back.
     private func edit(_ change: () -> Void) {
         let before = store.activeLayoutName
         let original = store.preset.title
         change()
-        changed()
-        guard before == nil, let copy = store.activeLayoutName else { return }
-        if let name = askForName(
-            title: NSLocalizedString("Your keys are in a layout of your own", comment: "Alert title, after the first change to a ready-made shortcut layout"),
-            text: String(format: NSLocalizedString("“%@” stays as it is, and you can go back to it at any time. What should your copy be called?", comment: "Alert text; name of a ready-made shortcut layout"), original),
-            initial: copy, taken: store.layoutNames.filter { $0 != copy }, canCancel: false
-        ), name != copy {
-            store.renameLayout(copy, to: name)
-            changed()
+        if before == nil, let copy = store.activeLayoutName {
+            if let name = askForName(
+                title: NSLocalizedString("Save your keys as a copy", comment: "Alert title, after the first change to a ready-made shortcut layout"),
+                text: String(format: NSLocalizedString("“%@” stays as it is, and you can go back to it at any time. What should your copy be called?", comment: "Alert text; name of a ready-made shortcut layout"), original),
+                initial: copy, taken: store.layoutNames.filter { $0 != copy }
+            ) {
+                store.renameLayout(copy, to: name)
+            } else {
+                store.deleteLayout(named: copy)
+            }
         }
+        changed()
     }
 
     @objc private func saveLayoutAs(_ sender: Any?) {
@@ -736,6 +743,13 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
         // NSAlert modal loop, so capture keys before they reach the alert.
         let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == 53 { return event } // Escape cancels the alert
+            // Return saves the key just pressed. To have Return itself as
+            // the key, press it first.
+            if recorder.captured != nil, event.keyCode == 36 || event.keyCode == 76,
+               event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+                alert.buttons[0].performClick(nil)
+                return nil
+            }
             recorder.handle(event)
             return nil
         }
@@ -797,10 +811,11 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
     /// Test runs: records a key for a command in the real recorder. The key
     /// goes through the event queue as a press does; then the first button
     /// is clicked, and in the question about a key in use `conflictButton`.
-    /// A copy made by this is called `copyName`, or as proposed if empty.
+    /// A copy made by this is called `copyName`, or as proposed if empty;
+    /// "(cancel)" cancels it. With `confirm` Return saves the key.
     /// Answers with the command's keys, with who had the key before, and
     /// with the name proposed for the copy.
-    public func testRecord(id: String, slot: Int, key: String, code: UInt16, flags: NSEvent.ModifierFlags, conflictButton: Int, showing: String, copyName: String) -> String {
+    public func testRecord(id: String, slot: Int, key: String, code: UInt16, flags: NSEvent.ModifierFlags, conflictButton: Int, showing: String, copyName: String, confirm: Bool = false) -> String {
         reload()
         guard let row = shown.firstIndex(where: { $0.id == id }) else { return "no command" }
         tableView.selectRowIndexes([row], byExtendingSelection: false)
@@ -827,6 +842,11 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
                 ) { NSApp.postEvent(press, atStart: false) }
             }
             later(0.3) {
+                if confirm, let press = NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: alert.window.windowNumber, context: nil, characters: "\r",
+                    charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36
+                ) { return NSApp.postEvent(press, atStart: false) }
                 // Save stays off when the key was refused.
                 alert.buttons[alert.buttons[0].isEnabled ? 0 : 2].performClick(nil)
             }
@@ -835,8 +855,10 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
         testNameAsked = { alert, field in
             alert.window.alphaValue = 0
             copy = field.stringValue
-            if !copyName.isEmpty { field.stringValue = copyName }
-            later(0.1) { alert.buttons[0].performClick(nil) }
+            if field.cell.map({ $0.cellSize.width > field.frame.width }) ?? true { copy += " (cut off)" }
+            let cancels = copyName == "(cancel)"
+            if !copyName.isEmpty, !cancels { field.stringValue = copyName }
+            later(0.1) { alert.buttons[cancels ? 1 : 0].performClick(nil) }
         }
         record(slot: slot)
         testAlertShown = nil

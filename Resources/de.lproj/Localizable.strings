@@ -711,7 +711,7 @@
 "Rename Layout" = "Belegung umbenennen";
 "Copy of %@" = "Kopie von %@";
 "Change a key, and Gubu makes a copy of your own; this layout stays as it is." = "Änderst du eine Taste, legt Gubu dafür eine eigene Kopie an; diese Belegung bleibt, wie sie ist.";
-"Your keys are in a layout of your own" = "Deine Tasten sind jetzt in einer eigenen Belegung";
+"Save your keys as a copy" = "Deine Tasten als Kopie sichern";
 "“%@” stays as it is, and you can go back to it at any time. What should your copy be called?" = "„%@“ bleibt unverändert, du kannst jederzeit dorthin zurück. Wie soll deine Kopie heißen?";
 "There is already a layout named “%@”. Choose another name." = "Eine Belegung namens „%@“ gibt es schon. Wähle einen anderen Namen.";
 "The keys go back to those of “%@”." = "Danach gelten wieder die Tasten von „%@“.";

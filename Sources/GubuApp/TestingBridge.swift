@@ -163,7 +163,8 @@ final class TestingBridge: NSObject {
                     let answer = controller.testShortcutsEditor.testRecord(
                         id: values["id"] ?? "", slot: Int(values["slot"] ?? "") ?? 0, key: values["key"] ?? "",
                         code: UInt16(values["code"] ?? "") ?? 0, flags: flags, conflictButton: Int(values["conflict"] ?? "") ?? 0,
-                        showing: values["showing"] ?? "", copyName: values["copyName"] ?? ""
+                        showing: values["showing"] ?? "", copyName: values["copyName"] ?? "",
+                        confirm: values["confirm"] == "1"
                     )
                     ScriptedDialogAnswers.log("[recordKey] \(answer)")
                 }
