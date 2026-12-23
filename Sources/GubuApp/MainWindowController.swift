@@ -2185,6 +2185,7 @@ public final class MainWindowController: NSWindowController {
         NSApp.postEvent(event, atStart: false)
     }
 
+    #if DEBUG
     /// Gives the keyboard to a part of the window, as a click there does.
     func testFocus(_ part: String) -> String {
         func first(_ view: NSView?, _ matches: (NSView) -> Bool) -> NSView? {
@@ -2202,6 +2203,7 @@ public final class MainWindowController: NSWindowController {
         }
         return (window?.firstResponder).map { String(describing: type(of: $0)) } ?? "none"
     }
+    #endif
 
     /// Offers a key to the menu bar, as a key press in the file list does.
     @discardableResult
