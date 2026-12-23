@@ -104,8 +104,9 @@ do {
         Favorite(kind: .smart, name: "Locations", children: [Favorite(name: "Disk", path: "/")])
     ]
     let entries = FavoritesHotlist.entries(from: tree)
-    check(entries.map(\.path) == ["/p", "/q", "/o", "/r", "/s"], "the hotlist lists the stored folders in order, groups flattened, no locations")
-    check(entries.map(\.key) == ["p", "i", "o", "1", "2"], "the hotlist gives the first free letter of the name, then digits")
+    check(entries.map(\.path) == ["/p", "/q", "", "/r", "/s"] && entries[2].name == "Inner", "the hotlist lists the stored folders in order, no locations")
+    check(entries[2].submenu?.map(\.path) == ["/o"], "a group among them is a submenu")
+    check(entries.map(\.key) == ["p", "i", nil, "1", "2"] && entries[2].submenu?.first?.key == "o", "the hotlist gives the first free letter of the name, then digits, once in the whole menu")
     let defaultKeys = FavoritesHotlist.entries(from: Favorite.defaults).compactMap(\.key)
     check(Set(defaultKeys).count == defaultKeys.count && defaultKeys.count == 5, "the default favorites each get their own key")
 
@@ -2324,6 +2325,49 @@ do {
     check(false, "drop rules test threw \(error)")
 }
 
+
+// MARK: - Configuring the favorites
+do {
+    func named(_ name: String) -> Favorite { Favorite(name: name, path: "/" + name) }
+    let a = named("a"), b = named("b"), c = named("c")
+    let sub = Favorite(kind: .group, name: "Sub", children: [])
+    let other = Favorite(kind: .group, name: "Other", children: [])
+    var list = FavoritesList([a, b, sub, c])
+    func names(_ list: FavoritesList) -> String {
+        list.items.map { $0.kind == .group ? "\($0.name)(\(($0.children ?? []).map(\.name).joined(separator: " ")))" : $0.name }.joined(separator: " ")
+    }
+    list.move(a.id, to: sub.id, at: 0)
+    check(names(list) == "b Sub(a) c", "a favorite moves into a submenu (\(names(list)))")
+    list.move(c.id, to: sub.id, at: 0)
+    list.move(c.id, to: sub.id, at: 2)
+    check(names(list) == "b Sub(a c)", "and down inside it (\(names(list)))")
+    list.move(b.id, to: nil, at: 2)
+    check(names(list) == "Sub(a c) b", "and down at the top (\(names(list)))")
+    list.insert(other, in: nil, at: 0)
+    check(!list.canMove(other.id, to: sub.id) && list.canMove(other.id, to: nil), "a submenu goes into no other submenu")
+    list.move(other.id, to: sub.id, at: 0)
+    check(names(list) == "Other() Sub(a c) b", "not even when asked to (\(names(list)))")
+    list.move(a.id, to: nil, at: 0)
+    check(names(list) == "a Other() Sub(c) b", "a favorite comes out of a submenu (\(names(list)))")
+    check(list.placeForNew(submenu: false, selected: sub.id) == (sub.id, 1), "a folder goes into the submenu selected")
+    check(list.placeForNew(submenu: false, selected: c.id) == (sub.id, 1), "or after the item selected in it")
+    check(list.placeForNew(submenu: true, selected: c.id) == (nil, 3), "a submenu goes after the one the selection is in")
+    check(list.placeForNew(submenu: false, selected: nil) == (nil, 4), "with nothing selected it goes to the end")
+    check(list.setTitle(" Work ", of: c.id) && list.item(c.id)?.name == "Work" && list.item(c.id)?.path == "/c", "a title changes, the folder stays")
+    check(!list.setTitle("  ", of: c.id) && list.item(c.id)?.name == "Work", "an empty title is not taken")
+    check(list.setPath("/usr/share/", of: c.id) && list.item(c.id)?.path == "/usr/share", "the folder of a favorite changes")
+    check(!list.setPath("share", of: c.id) && !list.setPath("/usr", of: sub.id), "not to half a path, and a submenu has none")
+    check(list.item(for: URL(fileURLWithPath: "/usr/share"))?.id == c.id, "a folder is found in a submenu")
+    let roots = list.stored(in: Favorite.defaults)
+    check(FavoritesList(roots: roots) == list && roots.count == Favorite.defaults.count, "the list goes into the stored tree and out again")
+    check(FavoritesEditing.contains(URL(fileURLWithPath: "/usr/share"), in: roots), "a favorite in a submenu counts as one")
+    let out = FavoritesEditing.add([URL(fileURLWithPath: "/usr/share")], at: nil, in: roots)
+    check(names(FavoritesList(roots: out)) == "a Other() Sub() b Work", "dropped on the sidebar again it comes out of the submenu (\(names(FavoritesList(roots: out))))")
+    let gone = FavoritesEditing.remove(c.id, in: roots)
+    check(names(FavoritesList(roots: gone)) == "a Other() Sub() b", "and it can be removed there")
+    list.remove(sub.id)
+    check(names(list) == "a Other() b", "a submenu goes with what is in it")
+}
 
 // MARK: - Favorites editing
 do {

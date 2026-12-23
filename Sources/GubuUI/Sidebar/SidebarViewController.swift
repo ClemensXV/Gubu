@@ -73,6 +73,8 @@ public final class SidebarViewController: NSViewController {
     public var onSelectBookmark: ((RemoteBookmark) -> Void)?
     /// Asked to disconnect a saved server.
     public var onDisconnectBookmark: ((RemoteBookmark) -> Void)?
+    /// Configure Favorites… in the menu of a favorite.
+    public var onConfigureFavorites: (() -> Void)?
     /// Remove from Sidebar on a saved server: forget it.
     public var onForgetBookmark: ((RemoteBookmark) -> Void)?
     /// The local folder a dragged tab shows ("bar|index" as the tab bar
@@ -131,6 +133,13 @@ public final class SidebarViewController: NSViewController {
         )
         remove.target = self
         menu.addItem(remove)
+        let configure = NSMenuItem(
+            title: NSLocalizedString("Configure Favorites…", comment: "Sidebar context menu item"),
+            action: #selector(configureFavorites(_:)),
+            keyEquivalent: ""
+        )
+        configure.target = self
+        menu.addItem(configure)
         let eject = NSMenuItem(
             title: NSLocalizedString("Eject", comment: "Sidebar context menu item"),
             action: #selector(ejectClickedVolume(_:)),
@@ -278,7 +287,7 @@ public final class SidebarViewController: NSViewController {
     @objc private func sidebarClicked(_ sender: Any?) {
         let row = outlineView.clickedRow
         guard row >= 0, let node = outlineView.item(atRow: row) as? FavoriteNode else { return }
-        if node.isSection {
+        if node.isSection || node.isGroup {
             toggle(node)
             return
         }
@@ -594,8 +603,8 @@ extension SidebarViewController: NSMenuDelegate {
     }
 
     private func isFavorite(_ node: FavoriteNode?) -> Bool {
-        guard let node, let group = favoritesGroup else { return false }
-        return group.children.contains { $0 === node }
+        guard let node, let group = favoritesGroup, node !== group else { return false }
+        return section(of: node) === group
     }
 
     private func clickedFavorite() -> FavoriteNode? {
@@ -627,6 +636,11 @@ extension SidebarViewController: NSMenuDelegate {
                 item.isHidden = !ejectable
             } else if let action = item.action, workspaceActions.contains(action) {
                 item.isHidden = !workspace
+            } else if item.action == #selector(configureFavorites(_:)) {
+                item.isHidden = clickedFavorite() == nil
+            } else if let favorite = clickedFavorite(), favorite.isGroup, !favorite.children.isEmpty {
+                // Its folders would go with it: that takes the window.
+                item.isHidden = true
             } else {
                 item.isHidden = !editable
             }
@@ -689,6 +703,12 @@ extension SidebarViewController: NSMenuDelegate {
     }
 
     #if DEBUG
+    /// Whether the row of that title gets the menu of a favorite.
+    public func testIsFavorite(_ title: String) -> Bool {
+        (0..<outlineView.numberOfRows).compactMap { outlineView.item(atRow: $0) as? FavoriteNode }
+            .contains { $0.favorite.localizedName == title && isFavorite($0) }
+    }
+
     /// Clicks the Recents row; false while it is hidden.
     public func testSelectRecents() -> Bool {
         let row = (0..<outlineView.numberOfRows).first { isRecents(outlineView.item(atRow: $0) as? FavoriteNode) }
@@ -791,6 +811,8 @@ extension SidebarViewController: NSMenuDelegate {
         guard row >= 0, let node = outlineView.item(atRow: row) as? FavoriteNode else { return nil }
         return bookmarkRows[node.favorite.id] ?? serverBookmarks[node.favorite.id]
     }
+
+    @objc private func configureFavorites(_ sender: Any?) { onConfigureFavorites?() }
 
     @objc private func removeClickedFavorite(_ sender: Any?) {
         if let bookmark = clickedSavedServer() {
@@ -1094,7 +1116,7 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
     private func rememberExpansion(_ notification: Notification, collapsed: Bool) {
         guard !isRestoringExpansion,
               let node = notification.userInfo?["NSObject"] as? FavoriteNode,
-              node.isSection || networkServers[node.favorite.id] != nil else { return }
+              node.isSection || node.isGroup || networkServers[node.favorite.id] != nil else { return }
         sectionState.setCollapsed(collapsed, node.key)
     }
 

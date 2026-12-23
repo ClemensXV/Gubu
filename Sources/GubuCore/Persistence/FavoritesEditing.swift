@@ -21,8 +21,13 @@ public enum FavoritesEditing {
                 if existing < position { position -= 1 }
                 children.insert(item, at: position)
             } else {
+                // One in a submenu comes out of it, with its title.
+                let known = FavoritesList(children).item(for: url)
+                if let known {
+                    for submenu in children.indices { children[submenu].children?.removeAll { $0.id == known.id } }
+                }
                 let name = FileManager.default.displayName(atPath: path)
-                children.insert(Favorite(name: name, path: path, symbol: "folder"), at: position)
+                children.insert(known ?? Favorite(name: name, path: path, symbol: "folder"), at: position)
             }
             position += 1
         }
@@ -32,8 +37,7 @@ public enum FavoritesEditing {
 
     /// Whether the folder is among the favorites, in a group of its own too.
     public static func contains(_ url: URL, in roots: [Favorite]) -> Bool {
-        let path = url.standardizedFileURL.path
-        return FavoritesHotlist.entries(from: roots).contains { URL(fileURLWithPath: $0.path).standardizedFileURL.path == path }
+        FavoritesList(roots: roots).item(for: url) != nil
     }
 
     /// For the welcome window: true while the Favorites are empty, false
@@ -71,7 +75,9 @@ public enum FavoritesEditing {
     public static func remove(_ id: UUID, in roots: [Favorite]) -> [Favorite] {
         guard let group = groupIndex(in: roots) else { return roots }
         var result = roots
-        result[group].children?.removeAll { $0.id == id }
+        var list = FavoritesList(roots: roots)
+        list.remove(id)
+        result[group].children = list.items
         return result
     }
 }

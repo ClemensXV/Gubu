@@ -2,7 +2,7 @@ import Foundation
 
 /// The list Go ▸ Favorites… shows, as Total Commander's directory hotlist:
 /// every folder among the user's favorites, each with a letter that opens
-/// it straight away.
+/// it straight away, and their submenus.
 public enum FavoritesHotlist {
     public struct Entry: Equatable, Sendable {
         public let name: String
@@ -11,25 +11,34 @@ public enum FavoritesHotlist {
         /// A lowercase letter or digit, unique in the list; `nil` once all
         /// of them are taken.
         public let key: String?
+        /// The folders of a submenu; nil for a folder.
+        public var submenu: [Entry]?
     }
 
-    /// The folders of the stored favorites (the `.smart` sections are built
-    /// from the system and left out), groups flattened, in sidebar order.
+    /// The stored favorites (the `.smart` sections are built from the system
+    /// and left out) in sidebar order; a group among them is a submenu. Each
+    /// letter is there once in the whole menu, submenus included.
     public static func entries(from favorites: [Favorite]) -> [Entry] {
-        var folders: [Favorite] = []
-        func collect(_ list: [Favorite]) {
-            for favorite in list where favorite.kind != .smart {
-                if favorite.kind == .path, favorite.path != nil {
-                    folders.append(favorite)
-                }
-                collect(favorite.children ?? [])
+        var top: [Favorite] = []
+        for favorite in favorites where favorite.kind != .smart {
+            top += favorite.kind == .group ? favorite.children ?? [] : [favorite]
+        }
+        func folders(_ list: [Favorite]) -> [Favorite] {
+            list.flatMap { favorite -> [Favorite] in
+                if favorite.kind == .path, favorite.path != nil { return [favorite] }
+                return favorite.kind == .group ? folders(favorite.children ?? []) : []
             }
         }
-        collect(favorites)
-
-        let names = folders.map(\.localizedName)
-        return zip(folders, keys(for: names)).map { favorite, key in
-            Entry(name: favorite.localizedName, path: favorite.path!, symbol: favorite.symbol, key: key)
+        // What is in sight first gets the first letter of its name.
+        let ordered = top.filter { $0.kind == .path && $0.path != nil } + top.filter { $0.kind == .group }.flatMap { folders([$0]) }
+        let keys = Dictionary(zip(ordered.map(\.id), keys(for: ordered.map(\.localizedName))), uniquingKeysWith: { first, _ in first })
+        func entry(_ favorite: Favorite) -> Entry {
+            Entry(name: favorite.localizedName, path: favorite.path ?? "", symbol: favorite.symbol, key: keys[favorite.id] ?? nil)
+        }
+        return top.compactMap { favorite in
+            if favorite.kind == .path, favorite.path != nil { return entry(favorite) }
+            guard favorite.kind == .group else { return nil }
+            return Entry(name: favorite.localizedName, path: "", symbol: favorite.symbol, key: nil, submenu: folders([favorite]).map(entry))
         }
     }
 

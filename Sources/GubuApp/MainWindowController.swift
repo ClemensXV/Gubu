@@ -23,6 +23,7 @@ public final class MainWindowController: NSWindowController {
     private var searchWindowController: AdvancedSearchWindowController?
     private var remoteConnectionController: RemoteConnectionWindowController?
     private var folderCompareController: FolderCompareWindowController?
+    private var favoritesEditor: FavoritesEditorWindowController?
     private var fileCompareController: FileCompareWindowController?
     private var textViewers: [TextViewerWindowController] = []
     private let bookmarkStore = RemoteBookmarkStore()
@@ -292,6 +293,7 @@ public final class MainWindowController: NSWindowController {
         for tabs in [leftTabs, rightTabs] {
             tabs.onTabsChanged = { [weak self] in self?.sidebarViewController.reloadFavorites() }
         }
+        sidebarViewController.onConfigureFavorites = { [weak self] in self?.configureFavorites(nil) }
         sidebarViewController.onEject = { [weak self] url in
             self?.eject(url)
         }
@@ -2695,25 +2697,94 @@ public final class MainWindowController: NSWindowController {
             let empty = menu.addItem(withTitle: NSLocalizedString("No Favorites", comment: "Favorites hotlist placeholder"), action: nil, keyEquivalent: "")
             empty.isEnabled = false
         }
-        for entry in entries {
-            let item = NSMenuItem(title: entry.name, action: #selector(openHotlistFavorite(_:)), keyEquivalent: entry.key ?? "")
-            item.keyEquivalentModifierMask = []
-            item.representedObject = entry.path
+        func add(_ entries: [FavoritesHotlist.Entry], to menu: NSMenu) {
+            for entry in entries {
+                let item = NSMenuItem(title: entry.name, action: nil, keyEquivalent: "")
+                menu.addItem(item)
+                if let folders = entry.submenu {
+                    let submenu = NSMenu(title: entry.name)
+                    submenu.autoenablesItems = false
+                    add(folders, to: submenu)
+                    item.submenu = submenu
+                    item.isEnabled = !folders.isEmpty
+                    item.image = NSImage(systemSymbolName: entry.symbol ?? "list.bullet.indent", accessibilityDescription: nil)
+                    continue
+                }
+                Self.setPlainKey(entry.key ?? "", of: item)
+                item.action = #selector(openHotlistFavorite(_:))
+                item.representedObject = entry.path
+                item.target = self
+                item.image = Self.historyIcon(for: URL(fileURLWithPath: entry.path, isDirectory: true))
+                item.toolTip = (entry.path as NSString).abbreviatingWithTildeInPath
+            }
+        }
+        add(entries, to: menu)
+        // As in Total Commander, the same menu takes the folder shown in,
+        // and here out again.
+        menu.addItem(.separator())
+        func addCommand(_ title: String, _ key: String, _ symbol: String, _ action: Selector, enabled: Bool = true) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            Self.setPlainKey(key, of: item)
             item.target = self
-            item.image = Self.historyIcon(for: URL(fileURLWithPath: entry.path, isDirectory: true))
-            item.toolTip = (entry.path as NSString).abbreviatingWithTildeInPath
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            item.isEnabled = enabled
             menu.addItem(item)
         }
-        // As in Total Commander, the same menu takes the folder shown in.
-        menu.addItem(.separator())
-        let add = NSMenuItem(title: NSLocalizedString("Add Current Folder", comment: "Favorites menu item: adds the folder the pane shows"), action: #selector(addFolderToFavorites(_:)), keyEquivalent: "+")
-        add.keyEquivalentModifierMask = []
-        add.target = self
-        add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
-        add.isEnabled = folderForFavorites != nil
-        menu.addItem(add)
+        if favoriteOfFolder != nil {
+            addCommand(NSLocalizedString("Remove Current Folder", comment: "Favorites menu item: takes the folder the pane shows out of the favorites"), "-", "minus", #selector(removeFolderFromFavorites(_:)))
+        } else {
+            addCommand(NSLocalizedString("Add Current Folder", comment: "Favorites menu item: adds the folder the pane shows"), "+", "plus", #selector(addFolderToFavorites(_:)), enabled: folderForFavorites != nil)
+        }
+        addCommand(NSLocalizedString("Configure…", comment: "Favorites menu item: opens the window to change the favorites"), "*", "slider.horizontal.3", #selector(configureFavorites(_:)))
         popUp(menu, over: activePane)
     }
+
+    /// A key without ⌘ in an open menu, as typed on any keyboard: macOS
+    /// would look for * where it is on a US one.
+    private static func setPlainKey(_ key: String, of item: NSMenuItem) {
+        item.allowsAutomaticKeyEquivalentLocalization = false
+        item.keyEquivalent = key
+        item.keyEquivalentModifierMask = []
+    }
+
+    /// The favorite the active pane shows, if it is one.
+    private var favoriteOfFolder: Favorite? {
+        let model = activePane.model
+        guard !model.isRemote, !model.isArchive, !model.isSearchResults, model.directory.isFileURL else { return nil }
+        return FavoritesList(roots: FavoritesStore().load()).item(for: model.directory)
+    }
+
+    @objc func removeFolderFromFavorites(_ sender: Any?) {
+        guard let favorite = favoriteOfFolder else { return NSSound.beep() }
+        let store = FavoritesStore()
+        store.save(FavoritesEditing.remove(favorite.id, in: store.load()))
+        sidebarViewController.reloadFavorites()
+        if let window {
+            HUDMessage.show(favorite.localizedName, detail: NSLocalizedString("Removed from Favorites", comment: "Small print under a folder's name"), over: window)
+        }
+    }
+
+    /// The window to add, sort, rename and group the favorites.
+    @objc func configureFavorites(_ sender: Any?) {
+        guard let window, window.attachedSheet == nil else { return NSSound.beep() }
+        let store = FavoritesStore()
+        let model = activePane.model
+        let editor = FavoritesEditorWindowController(
+            list: FavoritesList(roots: store.load()),
+            folder: model.isRemote || model.isArchive || model.isSearchResults ? nil : model.directory
+        )
+        editor.onSave = { [weak self] list in
+            store.save(list.stored(in: store.load()))
+            self?.sidebarViewController.reloadFavorites()
+        }
+        editor.onDismiss = { [weak self] in self?.favoritesEditor = nil }
+        favoritesEditor = editor
+        editor.present(on: window)
+    }
+
+    #if DEBUG
+    var testFavoritesEditor: FavoritesEditorWindowController? { favoritesEditor }
+    #endif
 
     /// The active pane's folder, unless it is a favorite already or no folder
     /// of this Mac (on a server, in an archive, search results).
@@ -2742,7 +2813,10 @@ public final class MainWindowController: NSWindowController {
         #if DEBUG
         // An open menu would hold up a test run.
         if ProcessInfo.processInfo.environment["GUBU_TESTING"] == "1" {
-            ScriptedDialogAnswers.log("[popUp] \(menu.title): " + menu.items.map { $0.isEnabled ? $0.title : "(\($0.title))" }.joined(separator: ", "))
+            ScriptedDialogAnswers.log("[popUp] \(menu.title): " + menu.items.filter { !$0.isSeparatorItem }.map { item in
+                let title = item.title + (item.submenu.map { " [" + $0.items.map(\.title).joined(separator: ", ") + "]" } ?? "")
+                return item.isEnabled ? title : "(\(title))"
+            }.joined(separator: ", "))
             return
         }
         #endif

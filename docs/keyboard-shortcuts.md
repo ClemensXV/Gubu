@@ -27,7 +27,7 @@ where the two Classic Commander layouts and Windows and Linux are too.
 | Invert Selection / files only | ⌃⌘I, or * in the file list / ⇧ and * on the numeric keypad |
 | Mark a file / and move on (Settings: select as in Total Commander) | Space / Insert, ⇧↓ or ⇧↑ |
 | Home / Go to Folder | ⇧⌘H / ⇧⌘G |
-| Favorites (the hotlist: then a favorite's letter) | ⌃D |
+| Favorites (the hotlist: then a favorite's letter, + or - to add or remove the folder shown, * to configure) | ⌃D |
 | Locations for the left / right side (then a letter) | ⌥F1 / ⌥F2 |
 | Folder History (the folders before this one) | ⌥↓ |
 | Top of Disk (the top folder of the disk, share or server) | ⌃\ or ⌃⌘↑ |

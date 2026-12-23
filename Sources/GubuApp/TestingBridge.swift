@@ -73,7 +73,9 @@ final class TestingBridge: NSObject {
         "useNextShortcutLayout:",
         "closeTab:",
         "showFavoritesHotlist:",
-        "addFolderToFavorites:"
+        "addFolderToFavorites:",
+        "removeFolderFromFavorites:",
+        "configureFavorites:"
     ]
 
     init(controller: MainWindowController) {
@@ -188,6 +190,7 @@ final class TestingBridge: NSObject {
             switch payload.value("window") {
             case "palette": content = controller.testCommandPalette.testContentView
             case "sidebar": content = controller.testSidebar.view
+            case "favorites": content = controller.testFavoritesEditor?.window?.contentView
             case "welcome": content = controller.testWelcome.window?.contentView?.superview
             default: content = controller.window?.contentView
             }
@@ -264,10 +267,20 @@ final class TestingBridge: NSObject {
             // title does. Answers with every section's state.
             // With `hide` or `show`, hides or shows that section as its
             // item in the right-click menu does.
+            // With `favorite`, whether the row of that title is one.
+            if let title = payload.value("favorite") {
+                return ScriptedDialogAnswers.log("[sidebar] favorite=\(controller.testSidebar.testIsFavorite(title))")
+            }
             if let key = payload.value("toggle") { controller.testSidebar.testToggleSection(key) }
             if let key = payload.value("hide") { controller.testSidebar.testSetSection(key, shown: false) }
             if let key = payload.value("show") { controller.testSidebar.testSetSection(key, shown: true) }
             ScriptedDialogAnswers.log("[sidebar] " + controller.testSidebar.testSectionStates)
+
+        case "favoritesEditor":
+            // Does in the open Configure Favorites sheet what `do` names,
+            // with `value`; answers with its list.
+            guard let editor = controller.testFavoritesEditor else { return ScriptedDialogAnswers.log("[favoritesEditor] none") }
+            ScriptedDialogAnswers.log("[favoritesEditor] " + editor.testRun(payload.value("do") ?? "", payload.value("value") ?? ""))
 
         case "recents":
             // Clicks Recents in the sidebar; "[recents] n" follows once the
