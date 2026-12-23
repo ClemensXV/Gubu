@@ -21,14 +21,19 @@ public enum WorkStyle: String, CaseIterable, Sendable {
         self == .commander ? .commander : .finder
     }
 
+    /// Whether a layout belongs to the style: Commander has two of them.
+    public func includes(_ layout: ShortcutPreset) -> Bool {
+        self == .commander ? layout.isCommander : layout == preset
+    }
+
     /// The style the settings add up to, or nil for a mix of them.
     public static func current(shortcuts: ShortcutStore, defaults: UserDefaults = .standard) -> WorkStyle? {
         let selection = SelectionStyle.current(defaults)
-        return allCases.first { $0.preset == shortcuts.preset && $0.selection.isCommander == selection.isCommander }
+        return allCases.first { $0.includes(shortcuts.preset) && $0.selection.isCommander == selection.isCommander }
     }
 
     public func apply(shortcuts: ShortcutStore, defaults: UserDefaults = .standard) {
-        if shortcuts.preset != preset { shortcuts.setPreset(preset) }
+        if !includes(shortcuts.preset) { shortcuts.setPreset(preset) }
         // Whichever button marks files stays the user's choice.
         if SelectionStyle.current(defaults).isCommander != selection.isCommander { SelectionStyle.setCurrent(selection, defaults) }
     }

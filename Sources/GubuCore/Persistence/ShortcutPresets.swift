@@ -3,14 +3,37 @@ import Foundation
 /// Ready-made shortcut layouts.
 public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
     case standard
+    /// Classic Commander Windows Style; the only commander layout up to
+    /// Gubu 0.5.0, so the stored name stays.
     case classicCommander
+    case classicCommanderMac
     case windowsLinux
+
+    /// Layouts with Total Commander's function keys.
+    public var isCommander: Bool {
+        switch self {
+        case .classicCommander, .classicCommanderMac: return true
+        case .standard, .windowsLinux: return false
+        }
+    }
 
     public var title: String {
         switch self {
         case .standard: return NSLocalizedString("Gubu Default", comment: "Shortcut preset name")
-        case .classicCommander: return NSLocalizedString("Classic Commander", comment: "Shortcut preset name")
+        case .classicCommander: return NSLocalizedString("Classic Commander Windows Style", comment: "Shortcut preset name")
+        case .classicCommanderMac: return NSLocalizedString("Classic Commander Mac Style", comment: "Shortcut preset name")
         case .windowsLinux: return NSLocalizedString("Windows and Linux", comment: "Shortcut preset name")
+        }
+    }
+
+    /// What sets the layout apart, in a few words: shown under its name
+    /// where a layout is chosen.
+    public var summary: String {
+        switch self {
+        case .standard: return NSLocalizedString("As close to Finder as possible", comment: "Shortcut preset, short")
+        case .classicCommander: return NSLocalizedString("Ctrl stays ⌃: ⌃C, ⌃L, ⌃U, ⌃D. Mac keys such as ⌘C work too", comment: "Shortcut preset, short")
+        case .classicCommanderMac: return NSLocalizedString("Ctrl becomes ⌘: ⌘C, ⌘L, ⌘U, ⌘D", comment: "Shortcut preset, short")
+        case .windowsLinux: return NSLocalizedString("As in Windows Explorer, with ⌘ for Ctrl", comment: "Shortcut preset, short")
         }
     }
 
@@ -23,7 +46,12 @@ public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
             )
         case .classicCommander:
             return NSLocalizedString(
-                "The function keys of Total Commander and its relatives: F3 view, F4 edit, F5 copy, F6 move, F7 new folder, F8 delete. The usual Mac keys stay where they do not collide.",
+                "Total Commander's keys as on Windows, with Ctrl as ⌃ throughout: ⌃C copy, ⌃V paste, ⌃Z undo, ⌃T new tab. The ⌘ keys of the Mac work as well. F3 view, F4 edit, F5 copy, F6 move, F7 new folder, F8 delete.",
+                comment: "Shortcut preset description"
+            )
+        case .classicCommanderMac:
+            return NSLocalizedString(
+                "Total Commander's keys with ⌘ in place of Ctrl: ⌘L folder size, ⌘U swap sides, ⌘D favorites, ⌘O terminal. Where ⌘ has another meaning on the Mac, ⌃ stays: ⌃Q preview, ⌃M rename several, ⌃⇥ next tab. F3 view, F4 edit, F5 copy, F6 move, F7 new folder, F8 delete.",
                 comment: "Shortcut preset description"
             )
         case .windowsLinux:
@@ -42,21 +70,30 @@ public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
     public var keys: [String: [KeyboardShortcut]] {
         switch self {
         case .standard: return Self.standardKeys
-        case .classicCommander: return Self.commanderKeys
+        case .classicCommander: return Self.commanderKeys.merging(Self.commanderWindowsKeys) { _, windows in windows }
+        case .classicCommanderMac: return Self.commanderKeys.merging(Self.commanderMacKeys) { _, mac in mac }
         case .windowsLinux: return Self.windowsLinuxKeys
         }
     }
 
     /// Keys that work on top of the two a command can have, for the few
-    /// commands Total Commander gives another one. They cannot be changed
+    /// commands Total Commander or its relatives give another one. They cannot be changed
     /// one by one: they go when another command takes the key or the
     /// command's own keys are removed.
     public var extraKeys: [String: [KeyboardShortcut]] {
-        guard self == .classicCommander else { return [:] }
-        return [
-            "connectToServer:": [Self.key("n", [.control])],
-            "goToVolumeRoot:": [Self.key(ShortcutKey.backspace, [.control])]
+        guard isCommander else { return [:] }
+        var extra = [
+            "goToVolumeRoot:": [Self.key(ShortcutKey.backspace, [.control])],
+            // As in Double Commander.
+            "addTerminal:": [Self.key(ShortcutKey.f9)]
         ]
+        if self == .classicCommander {
+            extra["connectToServer:"] = [Self.key("n", [.control])]
+            // Finder's keys, where Total Commander's two are taken already.
+            extra["openSelection:"] = [Self.key("o", [.command])]
+            extra["goUp:"] = [Self.key(ShortcutKey.upArrow, [.command])]
+        }
+        return extra
     }
 
     private static func key(_ key: String, _ modifiers: ShortcutModifiers = []) -> KeyboardShortcut {
@@ -115,7 +152,49 @@ public enum ShortcutPreset: String, CaseIterable, Codable, Sendable {
         "closeTab:": [key("w", [.command]), key("w", [.control])],
         "connectToServer:": [key("k", [.command]), key("f", [.control])],
         "toggleHiddenFiles:": [key(".", [.command, .shift]), key(".", [.control])],
-        "addTerminal:": [key("o", [.control]), key("t", [.command, .shift])]
+        "addTerminal:": [key("o", [.control]), key("t", [.command, .shift])],
+        "showFolderHistory:": [key(ShortcutKey.downArrow, [.option]), key("h", [.control])]
+    ]
+
+    /// Mac Style: what differs from `commanderKeys` with ⌘ for Ctrl. ⌃ stays
+    /// where ⌘ would quit (Q), minimize (M), hide (H), trash (⌫), switch
+    /// apps (⇥) or move in the text being typed (← →).
+    private static let commanderMacKeys: [String: [KeyboardShortcut]] = [
+        "openSelection:": [key(ShortcutKey.returnKey), key(ShortcutKey.pageDown, [.command])],
+        "goUp:": [key(ShortcutKey.backspace), key(ShortcutKey.pageUp, [.command])],
+        "makeAlias:": [key(ShortcutKey.f5, [.command, .shift]), key("a", [.command, .control])],
+        "showFavoritesHotlist:": [key("d", [.command]), key("d", [.control])],
+        "duplicateSelection:": [key(ShortcutKey.f5, [.shift])],
+        "cut:": [key("x", [.command])],
+        "copy:": [key("c", [.command])],
+        "paste:": [key("v", [.command])],
+        "selectAll:": [key("a", [.command])],
+        "calculateFolderSizes:": [key("l", [.command]), key(ShortcutKey.returnKey, [.option, .shift])],
+        "find:": [key("f", [.command])],
+        "refresh:": [key("r", [.command])],
+        "swapPanes:": [key("u", [.command]), key("x", [.command, .shift])],
+        "newTab:": [key("t", [.command])],
+        "closeTab:": [key("w", [.command])],
+        "connectToServer:": [key("n", [.command]), key("k", [.command])],
+        "toggleHiddenFiles:": [key(".", [.command]), key(".", [.command, .shift])],
+        "addTerminal:": [key("o", [.command]), key("t", [.command, .shift])],
+        "showFolderHistory:": [key(ShortcutKey.downArrow, [.option])]
+    ]
+
+    /// Windows Style: ⌃ first where `commanderKeys` puts the Mac's ⌘ key.
+    /// ⌘ stays as the second key, as text fields everywhere need ⌘C.
+    private static let commanderWindowsKeys: [String: [KeyboardShortcut]] = [
+        "cut:": [key("x", [.control]), key("x", [.command])],
+        "copy:": [key("c", [.control]), key("c", [.command])],
+        "paste:": [key("v", [.control]), key("v", [.command])],
+        "selectAll:": [key("a", [.control]), key("a", [.command])],
+        "undo:": [key("z", [.control]), key("z", [.command])],
+        "redo:": [key("y", [.control]), key("z", [.command, .shift])],
+        "find:": [key("s", [.control]), key("f", [.command])],
+        "newTab:": [key("t", [.control]), key("t", [.command])],
+        "closeTab:": [key("w", [.control]), key("w", [.command])],
+        "connectToServer:": [key("f", [.control]), key("k", [.command])],
+        "toggleHiddenFiles:": [key(".", [.control]), key(".", [.command, .shift])]
     ]
 
     /// Explorer, GNOME Files and Dolphin agree on most of these. Ctrl

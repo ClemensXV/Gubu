@@ -446,6 +446,7 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
             layoutPopup.addItem(withTitle: preset.title)
             layoutPopup.lastItem?.representedObject = "preset:" + preset.rawValue
             layoutPopup.lastItem?.toolTip = preset.detail
+            if #available(macOS 14.4, *) { layoutPopup.lastItem?.subtitle = preset.summary }
         }
         let names = store.layoutNames
         if !names.isEmpty {
@@ -461,7 +462,7 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
         } else {
             layoutPopup.selectItem(at: ShortcutPreset.allCases.firstIndex(of: store.preset) ?? 0)
         }
-        numberKeysRow.isHidden = store.preset != .classicCommander
+        numberKeysRow.isHidden = !store.preset.isCommander
         let use = NumberKeys.use().rawValue
         numberKeysPopup.select(numberKeysPopup.itemArray.first { $0.representedObject as? String == use })
         renameButton.isEnabled = active != nil

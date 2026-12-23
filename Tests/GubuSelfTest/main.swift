@@ -108,6 +108,16 @@ do {
     check(entries.map(\.key) == ["p", "i", "o", "1", "2"], "the hotlist gives the first free letter of the name, then digits")
     let defaultKeys = FavoritesHotlist.entries(from: Favorite.defaults).compactMap(\.key)
     check(Set(defaultKeys).count == defaultKeys.count && defaultKeys.count == 5, "the default favorites each get their own key")
+
+    // The welcome window's empty start: only for favorites nobody changed.
+    let start = Favorite.defaults
+    check(FavoritesEditing.startsEmpty(start) == false, "the favorites Gubu starts with are not empty")
+    let emptied = FavoritesEditing.setStartsEmpty(true, in: start)
+    check(FavoritesEditing.startsEmpty(emptied) == true && FavoritesHotlist.entries(from: emptied).isEmpty, "they can be emptied")
+    check(FavoritesEditing.setStartsEmpty(false, in: emptied) == start, "and brought back")
+    let own = FavoritesEditing.add([URL(fileURLWithPath: "/usr/share")], at: nil, in: emptied)
+    check(FavoritesEditing.startsEmpty(own) == nil && FavoritesEditing.setStartsEmpty(true, in: own) == own, "favorites of the user's own stay")
+    check(FavoritesEditing.contains(URL(fileURLWithPath: "/usr/share/"), in: own) && !FavoritesEditing.contains(URL(fileURLWithPath: "/usr"), in: own), "a folder is found among them")
 }
 
 // Network section: each server once, its shares under it.
@@ -1634,10 +1644,29 @@ do {
     check(classic["deleteImmediately:"]?.first == shiftF8, "classic: Shift-F8 deletes at once")
     check(classic["extractToOtherPane:"]?.contains(KeyboardShortcut(key: ShortcutKey.f6, modifiers: [.option])) == true, "classic: Option-F6 extracts")
     for (id, letter) in [("cut:", "x"), ("copy:", "c"), ("paste:", "v"), ("selectAll:", "a")] {
-        check(classic[id] == [KeyboardShortcut(key: letter, modifiers: [.command]), KeyboardShortcut(key: letter, modifiers: [.control])], "classic: Control-\(letter) beside Command-\(letter)")
+        check(classic[id] == [KeyboardShortcut(key: letter, modifiers: [.control]), KeyboardShortcut(key: letter, modifiers: [.command])], "classic: Control-\(letter) beside Command-\(letter)")
     }
     let allClassic = classic.values.flatMap { $0 } + ShortcutPreset.classicCommander.extraKeys.values.flatMap { $0 }
     check(Set(allClassic).count == allClassic.count, "classic: no key stands for two commands")
+    for preset in ShortcutPreset.allCases where preset.isCommander {
+        let all = preset.keys.values.flatMap { $0 } + preset.extraKeys.values.flatMap { $0 }
+        check(Set(all).count == all.count, "\(preset.rawValue): no key stands for two commands, extra keys included")
+        check(preset.keys["copyToOtherPane:"] == [KeyboardShortcut(key: ShortcutKey.f5, modifiers: [])], "\(preset.rawValue): F5 copies")
+        styleKeys.setPreset(preset)
+        SelectionStyle.setCurrent(.commander, defaults)
+        WorkStyle.commander.apply(shortcuts: styleKeys, defaults: defaults)
+        check(styleKeys.preset == preset && WorkStyle.current(shortcuts: styleKeys, defaults: defaults) == .commander, "\(preset.rawValue) is Commander style, and choosing the style keeps it")
+    }
+    let macStyle = ShortcutPreset.classicCommanderMac.keys
+    for (id, letter) in [("swapPanes:", "u"), ("calculateFolderSizes:", "l"), ("showFavoritesHotlist:", "d"), ("addTerminal:", "o"), ("copy:", "c")] {
+        check(macStyle[id]?.first == KeyboardShortcut(key: letter, modifiers: [.command]), "Mac Style: Command-\(letter) for Ctrl-\(letter)")
+    }
+    let reserved = ["q", "m", "h", "\t", ShortcutKey.backspace].map { KeyboardShortcut(key: $0, modifiers: [.command]) }
+    check(macStyle.filter { $0.key != "performMiniaturize:" && $0.key != "moveToTrash:" }.values.allSatisfy { Set($0).isDisjoint(with: reserved) }, "Mac Style leaves the Mac's own keys alone")
+    let windowsStyle = ShortcutPreset.classicCommander.keys
+    for (id, letter) in [("copy:", "c"), ("paste:", "v"), ("cut:", "x"), ("undo:", "z"), ("newTab:", "t"), ("swapPanes:", "u")] {
+        check(windowsStyle[id]?.first == KeyboardShortcut(key: letter, modifiers: [.control]), "Windows Style: Control-\(letter)")
+    }
     let extraStore = ShortcutStore(defaults: defaults, storageKey: "extra")
     extraStore.setPreset(.classicCommander)
     let controlN = KeyboardShortcut(key: "n", modifiers: [.control])
@@ -2639,7 +2668,8 @@ do {
     let store = ShortcutStore(defaults: defaults, storageKey: "s")
     check(store.currentLayout == .preset(.standard), "the layout in use starts as Gubu Default")
     check(store.useNextLayout() == .preset(.classicCommander) && store.preset == .classicCommander, "the next layout is the next ready-made one")
-    check(store.useNextLayout() == .preset(.windowsLinux), "and then the one after")
+    check(store.useNextLayout() == .preset(.classicCommanderMac), "and then the one after")
+    check(store.useNextLayout() == .preset(.windowsLinux), "and the last one")
     check(store.useNextLayout() == .preset(.standard), "after the last layout comes the first")
 
     let own = KeyboardShortcut(key: "j", modifiers: [.option])
@@ -2648,7 +2678,7 @@ do {
     store.saveLayout(named: "Desk")
     check(store.layoutChoices.last == .saved("Desk") && store.currentLayout == .saved("Desk"), "a saved layout is one of the choices")
     check(store.useNextLayout() == .preset(.standard), "from a saved layout the round starts again")
-    for _ in 0..<3 { store.useNextLayout() }
+    for _ in 0..<ShortcutPreset.allCases.count { store.useNextLayout() }
     check(store.currentLayout == .saved("Desk") && store.shortcut(forID: "refresh:", builtIn: nil) == own, "the round reaches the saved layout with its keys")
 
     // The key that switches is the same in every layout.

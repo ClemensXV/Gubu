@@ -130,7 +130,9 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
 - Go ▸ Favorites… (⌃D) opens the favorites as a menu over the active
   pane, as the directory hotlist of Total Commander: each folder shows a
   letter (the first free one of its name) that opens it at once; the arrow
-  keys and Return work too.
+  keys and Return work too. Add Current Folder (+) at its end makes the
+  folder shown a favorite. With Commander Style the welcome window offers to
+  start with an empty list.
 - Go ▸ Locations for Left Side… / Right Side… (⌥F1 / ⌥F2) list the disks,
   shares, iCloud Drive and the saved servers not connected, each with a
   letter, as Total Commander's drive list; the side picked becomes active.
@@ -407,14 +409,17 @@ into the pane's current folder. A folder can't be dropped into itself.
 - Keyboard shortcuts: every command in the menu bar can get any key, and
   a second one beside it (Settings ▸ Keyboard, with search by
   name or key). Start from **Gubu Default** (close to Finder, plus F5 copy
-  and F6 move), **Classic Commander** (F3 view, F4 edit, F5 copy, F6 move,
+  and F6 move), **Classic Commander Windows Style** (F3 view, F4 edit, F5 copy, F6 move,
   F7 new folder, F8 delete, ⌃Q preview, ⌃L folder size, ⌃⇞ / ⌃⇟ up and
-  open, ⌃⇧F5 alias, ⌃← / ⌃→ open in the left or right side, ⌃\ or ⌃⌫
+  open, ⌃⇧F5 alias, ⌃← / ⌃→ open in the left or right side, F9 terminal,
+  ⌃H folder history, ⌃\ or ⌃⌫
   top of the disk, ⇧F8 delete immediately, ⌥F9 or ⌥F6 extract, ⌃N or ⌃F
-  connect to a server, ⌃A ⌃C ⌃X ⌃V beside the ⌘ keys, ⇧Esc minimize, …) or **Windows and Linux** (F2 rename, Return
+  connect to a server, ⌃A ⌃C ⌃X ⌃V ⌃Z, all beside the ⌘ keys of the Mac, ⇧Esc minimize, …),
+  **Classic Commander Mac Style** (the same with ⌘ for Ctrl: ⌘L, ⌘U, ⌘D, ⌘O;
+  ⌃ stays where the Mac needs ⌘, as in ⌃Q) or **Windows and Linux** (F2 rename, Return
   open, ⌦ delete, F5 refresh) and save your own layouts under a name;
   changes go straight into the layout in use. Taking a key that is already
-  used offers to move it. In Classic Commander, and layouts made from it,
+  used offers to move it. In the Classic Commander layouts, and those made from them,
   ⌥ with a digit is the function key of that number, so no fn is needed:
   ⌥5 is F5, ⌥0 is F10, ⌥⇧6 is ⇧F6, and with ⌘ it is the key with ⌥ (⌥⌘7 is
   ⌥F7). Not while text is typed, and not in a terminal. The function keys go

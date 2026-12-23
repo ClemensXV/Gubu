@@ -71,7 +71,9 @@ final class TestingBridge: NSObject {
         "find:",
         "deleteImmediately:",
         "useNextShortcutLayout:",
-        "closeTab:"
+        "closeTab:",
+        "showFavoritesHotlist:",
+        "addFolderToFavorites:"
     ]
 
     init(controller: MainWindowController) {
@@ -137,6 +139,10 @@ final class TestingBridge: NSObject {
                 payload.value("key") ?? "", code: UInt16(payload.value("code") ?? "") ?? 0,
                 modifiers: ShortcutModifiers(rawValue: Int(payload.value("modifiers") ?? "") ?? 0)
             )
+
+        case "focus":
+            // `part`: list, sidebar, preview, nothing; empty only answers.
+            ScriptedDialogAnswers.log("[focus] " + controller.testFocus(payload.value("part") ?? ""))
 
         case "recordKey":
             // Records a key for the command `id` in the shortcut editor's

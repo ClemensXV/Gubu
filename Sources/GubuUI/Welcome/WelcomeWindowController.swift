@@ -14,6 +14,9 @@ public struct WelcomeHost {
     public var setShowsHidden: (Bool) -> Void
     public var sizesInNetworkFolders: () -> Bool
     public var setSizesInNetworkFolders: (Bool) -> Void
+    /// Whether the favorites are empty; nil once the user made them their own.
+    public var favoritesStartEmpty: () -> Bool?
+    public var setFavoritesStartEmpty: (Bool) -> Void
     /// A menu command's keys and its place in the menus ("View › Terminal").
     public var command: (String) -> (keys: [KeyboardShortcut], path: String)?
     /// Restarts Gubu for a new language and goes on with this page.
@@ -24,6 +27,7 @@ public struct WelcomeHost {
         theme: @escaping () -> Theme, setTheme: @escaping (Theme) -> Void,
         showsHidden: @escaping () -> Bool, setShowsHidden: @escaping (Bool) -> Void,
         sizesInNetworkFolders: @escaping () -> Bool, setSizesInNetworkFolders: @escaping (Bool) -> Void,
+        favoritesStartEmpty: @escaping () -> Bool?, setFavoritesStartEmpty: @escaping (Bool) -> Void,
         command: @escaping (String) -> (keys: [KeyboardShortcut], path: String)?,
         restart: @escaping (Int) -> Void
     ) {
@@ -35,6 +39,8 @@ public struct WelcomeHost {
         self.setShowsHidden = setShowsHidden
         self.sizesInNetworkFolders = sizesInNetworkFolders
         self.setSizesInNetworkFolders = setSizesInNetworkFolders
+        self.favoritesStartEmpty = favoritesStartEmpty
+        self.setFavoritesStartEmpty = setFavoritesStartEmpty
         self.command = command
         self.restart = restart
     }
@@ -296,6 +302,20 @@ public final class WelcomeWindowController: NSWindowController {
         leftButton.state = marksLeft ? .on : .off
         leftButton.toolTip = text("A frame drawn with the left button marks files, and a plain click takes the marks away. Off: a right-click marks, and marks stay.")
 
+        var options: [NSView] = [style == .commander ? leftButton : windows]
+        // Total Commander's hotlist starts empty. Favorites the user made
+        // their own are not offered for it.
+        if style == .commander, let empty = host.favoritesStartEmpty() {
+            let button = NSButton(checkboxWithTitle: text("Start with an empty favorites list"), target: self, action: #selector(emptyFavoritesChanged(_:)))
+            button.state = empty ? .on : .off
+            button.toolTip = text("Takes Home, Desktop, Documents, Downloads and Applications out of the favorites, in the sidebar too. ⌃D or ⌘D shows the favorites and adds the current folder.")
+            options.append(button)
+        }
+        let choices = NSStackView(views: options)
+        choices.orientation = .vertical
+        choices.alignment = .leading
+        choices.spacing = 8
+
         let lines: [(String, [String])]
         if style == .commander {
             lines = [
@@ -329,7 +349,7 @@ public final class WelcomeWindowController: NSWindowController {
                 ? text("A cursor moves over the list, and files are marked with a frame drawn around them, ⌘-click, Space, Insert or ⇧↓; a plain click takes all marks away. Commands act on the marked files, or on the one under the cursor.\n\nF3 views, F4 edits, F5 copies, F6 moves, F7 makes a folder, F8 deletes. ⌥ with a digit does the same without fn: ⌥5 is F5, ⌥⌘7 is ⌥F7.\n\nKeys, selection and the digits can each be changed in Settings.")
                 : text("A cursor moves over the list, and files stay marked: with a right-click, Space, Insert or ⇧↓. Commands act on the marked files, or on the one under the cursor. Hold the right button for the context menu.\n\nF3 views, F4 edits, F5 copies, F6 moves, F7 makes a folder, F8 deletes. ⌥ with a digit does the same without fn: ⌥5 is F5, ⌥⌘7 is ⌥F7.\n\nKeys, selection and the digits can each be changed in Settings."))
             : text("Every command can get another key, and a second one, in Settings ▸ Keyboard. ⌃⌥⌘L switches between the layouts at any time.")
-        return [headline(text("How do you like to work?"), info), row([finder, commander], spacing: 14), style == .commander ? leftButton : windows, grid]
+        return [headline(text("How do you like to work?"), info), row([finder, commander], spacing: 14), choices, grid]
     }
 
     private func choose(_ style: WorkStyle) {
@@ -339,6 +359,11 @@ public final class WelcomeWindowController: NSWindowController {
 
     @objc private func leftButtonChanged(_ sender: NSButton) {
         SelectionStyle.setCurrent(sender.state == .on ? .commanderLeft : .commander)
+        showPage()
+    }
+
+    @objc private func emptyFavoritesChanged(_ sender: NSButton) {
+        host.setFavoritesStartEmpty(sender.state == .on)
         showPage()
     }
 

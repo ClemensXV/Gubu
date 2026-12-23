@@ -385,15 +385,15 @@ func runInterfaceTests(_ driver: AppDriver) {
     driver.send("numberKeysUse", ["name": "tabs"])
     _ = driver.navigate(to: left)
     // Only the first tab and the last one count: there may be others.
-    let tabsBefore = driver.report()?.tabs ?? 0
+    let tabsAtFirst = driver.report()?.tabs ?? 0
     _ = numberKey(18, 4)
     _ = driver.navigate(to: left)
     driver.send("newTab", ["path": third.path])
-    _ = expect("another tab opens") { $0.tabs == tabsBefore + 1 && $0.active.directory == third.path && !$0.active.loading }
+    _ = expect("another tab opens") { $0.tabs == tabsAtFirst + 1 && $0.active.directory == third.path && !$0.active.loading }
     check(numberKey(18, 4) == "[numberKey] true", "⌥1 is taken")
     _ = expect("and shows the first tab") { $0.active.directory == left.path }
-    let lastDigit = [18, 19, 20, 21][min(tabsBefore, 3)]
-    check(numberKey(lastDigit, 4) == "[numberKey] true", "⌥\(tabsBefore + 1) is taken")
+    let lastDigit = [18, 19, 20, 21][min(tabsAtFirst, 3)]
+    check(numberKey(lastDigit, 4) == "[numberKey] true", "⌥\(tabsAtFirst + 1) is taken")
     _ = expect("and shows the new tab") { $0.active.directory == third.path }
     _ = numberKey(18, 4)
     _ = expect("back on the first tab") { $0.active.directory == left.path }
@@ -407,7 +407,7 @@ func runInterfaceTests(_ driver: AppDriver) {
     invoke("find:")
     driver.send("filter", ["query": ""])
     invoke("closeTab:")
-    _ = expect("the new tab is closed") { $0.tabs == tabsBefore }
+    _ = expect("the new tab is closed") { $0.tabs == tabsAtFirst }
     driver.send("numberKeysUse", ["name": "functionKeys"])
 
     // MARK: Changing keys
@@ -448,6 +448,84 @@ func runInterfaceTests(_ driver: AppDriver) {
         let back = record("newTab:", "\u{F70D}", 109, 0, showing: "goBack:")
         check(back.contains("⌘" + Keyboard.backKey), "\(preset): Back is shown with the key it has on this keyboard (\(back))")
     }
+    // The old key works, is changed, and from then on only the new one does,
+    // without a restart. ⌃D (the favorites) also wherever the keyboard is.
+    func showsFavorites(_ code: Int, _ modifiers: Int) -> Bool {
+        let before = driver.mark
+        driver.send("postKey", ["key": "", "code": "\(code)", "modifiers": "\(modifiers)"])
+        return driver.waitForLine(after: before, timeout: 1) { $0.hasPrefix("[popUp]") } != nil
+    }
+    func focus(_ part: String) -> String {
+        let before = driver.mark
+        driver.send("focus", ["part": part])
+        return driver.waitForLine(after: before) { $0.hasPrefix("[focus]") } ?? "no answer"
+    }
+    for preset in ["windowsLinux", "standard", "classicCommanderMac", "classicCommander"] {
+        driver.send("shortcutPreset", ["name": preset])
+        for part in ["list", "sidebar", "nothing"] {
+            let has = focus(part)
+            check(showsFavorites(2, 8), "\(preset): ⌃D shows the favorites right after the switch, with the keyboard in: \(part) (\(has))")
+        }
+        _ = focus("list")
+        _ = record("showFavoritesHotlist:", "d", 2, 8)
+        let changed = record("showFavoritesHotlist:", "j", 38, 8)
+        check(showsFavorites(38, 8), "\(preset): changed to ⌃J, ⌃J shows them (\(changed))")
+        check(!showsFavorites(2, 8), "\(preset): and ⌃D no longer does")
+        _ = record("showFavoritesHotlist:", "d", 2, 8)
+        check(showsFavorites(2, 8) && !showsFavorites(38, 8), "\(preset): and changed back, ⌃D does again and ⌃J does not")
+    }
+    invoke("addTerminal:")
+    Thread.sleep(forTimeInterval: 1)
+    driver.send("closeTerminals")
+    Thread.sleep(forTimeInterval: 0.5)
+    let afterwards = focus("")
+    check(showsFavorites(2, 8), "⌃D works after a terminal was closed (\(afterwards))")
+    // The same menu adds the folder shown.
+    func favorites() -> String {
+        let before = driver.mark
+        invoke("showFavoritesHotlist:")
+        return driver.waitForLine(after: before) { $0.hasPrefix("[popUp]") } ?? "no answer"
+    }
+    // Commander Style in the welcome window offers an empty list to start with.
+    func onWelcome(_ button: String?) -> String {
+        let before = driver.mark
+        driver.send("welcome", button.map { ["press": $0] } ?? ["open": "1"])
+        return driver.waitForLine(after: before) { $0.hasPrefix("[welcome]") } ?? "no answer"
+    }
+    _ = onWelcome(nil)
+    _ = onWelcome("English")
+    _ = onWelcome("Continue")
+    _ = onWelcome("Commander Style")
+    check(!favorites().contains("(No Favorites)"), "there are favorites to begin with")
+    // PICTURE
+    let offers = onWelcome("Start with an empty favorites list")
+    check(!offers.contains("no button"), "the welcome window offers to empty them (\(offers))")
+    let emptied = favorites()
+    check(emptied.contains(": (No Favorites), "), "and then there are none (\(emptied))")
+    _ = onWelcome("Start with an empty favorites list")
+    check(!favorites().contains("(No Favorites)"), "switched off, the first ones are back")
+    _ = onWelcome("Skip")
+    driver.send("selectionStyle", ["name": "finder"])
+    _ = driver.navigate(to: left)
+    let untouched = favorites()
+    check(untouched.contains("Add Current Folder") && !untouched.contains("(Add Current Folder)") && !untouched.contains("left"), "⌃D offers to add the folder (\(untouched))")
+    invoke("addFolderToFavorites:")
+    let added = favorites()
+    check(added.contains("left") && added.contains("(Add Current Folder)"), "it is a favorite then, and not offered again (\(added))")
+    _ = focus("list")
+    // The two layouts for commanders differ in what Ctrl becomes.
+    driver.send("shortcutPreset", ["name": "classicCommanderMac"])
+    check(opensTab("t", 17, 1) && !opensTab("t", 17, 8), "Mac Style: ⌘T opens a tab, ⌃T does not")
+    func swaps(_ modifiers: Int) -> Bool {
+        let before = driver.report()?.active.directory
+        driver.send("postKey", ["key": "", "code": "32", "modifiers": "\(modifiers)"])
+        return driver.waitForReport(timeout: 1.5) { $0.active.directory != before } != nil
+    }
+    _ = driver.navigate(to: left)
+    check(swaps(1), "Mac Style: ⌘U swaps the sides")
+    driver.send("shortcutPreset", ["name": "classicCommander"])
+    check(swaps(8), "Windows Style: ⌃U swaps the sides")
+    check(opensTab("t", 17, 8) && opensTab("t", 17, 1), "Windows Style: ⌃T opens a tab, and ⌘T still does")
     driver.send("shortcutPreset", ["name": "standard"])
     check(opensTab("t", 17, 1), "choosing a layout again brings its own keys back")
     _ = driver.navigate(to: left)
@@ -929,6 +1007,7 @@ func runInterfaceTests(_ driver: AppDriver) {
     press("\u{F706}")
     check(driver.waitForLine(after: mark) { $0 == "[menuKey] true" } != nil, "and F3 views a file from then on")
     press("\u{F706}")
+    check(welcome(["press": "Start with an empty favorites list"]).contains("no button"), "favorites of one's own are not offered to be emptied")
     says = welcome(["press": "Mark with the left mouse button"])
     check(says.contains("⌘-click") && !says.contains("Right-click"), "either mouse button can mark (\(says))")
     _ = welcome(["press": "Mark with the left mouse button"])

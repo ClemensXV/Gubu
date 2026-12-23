@@ -412,7 +412,7 @@ public final class MainWindowController: NSWindowController {
     /// a German keyboard.
     private func handleNumberKey(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.contains(.option), NumberKeys.use() != .off,
-              shortcuts.preset == .classicCommander, event.window === window, window != nil,
+              shortcuts.preset.isCommander, event.window === window, window != nil,
               !terminalHasFocus, (window?.firstResponder as? NSTextView)?.isEditable != true else { return false }
         if NumberKeys.use() == .functionKeys { return MenuKeyRouting.performNumberKey(event) }
         guard !MenuKeyRouting.hasCommand(for: event), let index = NumberKeys.tabIndex(
@@ -643,7 +643,7 @@ public final class MainWindowController: NSWindowController {
         #if DEBUG
         if case .preset(let preset) = next { ScriptedDialogAnswers.log("[layout] \(preset.rawValue)") }
         #endif
-        HUDMessage.show(next.title, detail: detail, over: window)
+        HUDMessage.show(next.title, detail: next.summary ?? detail, over: window)
     }
 
     // MARK: - Welcome window
@@ -658,6 +658,12 @@ public final class MainWindowController: NSWindowController {
         sizesInNetworkFolders: { FolderSizer.isAutomaticForRemote },
         setSizesInNetworkFolders: { [weak self] value in
             if FolderSizer.isAutomaticForRemote != value { self?.toggleRemoteFolderSizes(nil) }
+        },
+        favoritesStartEmpty: { FavoritesEditing.startsEmpty(FavoritesStore().load()) },
+        setFavoritesStartEmpty: { [weak self] empty in
+            let store = FavoritesStore()
+            store.save(FavoritesEditing.setStartsEmpty(empty, in: store.load()))
+            self?.sidebarViewController.reloadFavorites()
         },
         command: { [weak self] id in
             guard let self else { return nil }
@@ -692,7 +698,7 @@ public final class MainWindowController: NSWindowController {
     /// One answer for the shortcut layout and the way of selecting. Asks
     /// before keys go that were changed and not saved in a layout.
     private func setWorkStyle(_ style: WorkStyle) -> Bool {
-        if shortcuts.preset != style.preset, shortcuts.hasUnsavedChanges {
+        if !style.includes(shortcuts.preset), shortcuts.hasUnsavedChanges {
             let alert = NSAlert()
             alert.messageText = NSLocalizedString("Discard your changed keys?", comment: "Alert title")
             alert.informativeText = NSLocalizedString("They are not saved in a layout yet. Use Save As… first to keep them.", comment: "Alert text")
@@ -844,7 +850,13 @@ public final class MainWindowController: NSWindowController {
         let entries = shortcutEntries()
         let resolved = shortcuts.resolvedKeys(for: entries.map { ($0.entry.id, $0.entry.builtIn) })
         for (entry, item) in entries {
-            let keys = resolved[entry.id] ?? []
+            var keys = resolved[entry.id] ?? []
+            // A command for whatever has the focus carries its ⌘ key itself:
+            // one without ⌘ must take the detour below, or ⌃A would select
+            // everything in a terminal.
+            if item.target == nil, let index = keys.firstIndex(where: { $0.modifiers.contains(.command) }) {
+                keys.insert(keys.remove(at: index), at: 0)
+            }
             // The keys are the keyboard's own already. macOS would make
             // others of them again: 3 of a # typed on a German keyboard.
             item.allowsAutomaticKeyEquivalentLocalization = false
@@ -2173,6 +2185,24 @@ public final class MainWindowController: NSWindowController {
         NSApp.postEvent(event, atStart: false)
     }
 
+    /// Gives the keyboard to a part of the window, as a click there does.
+    func testFocus(_ part: String) -> String {
+        func first(_ view: NSView?, _ matches: (NSView) -> Bool) -> NSView? {
+            guard let view, !view.isHidden else { return nil }
+            if matches(view) { return view }
+            for child in view.subviews { if let found = first(child, matches) { return found } }
+            return nil
+        }
+        switch part {
+        case "nothing": window?.makeFirstResponder(nil)
+        case "sidebar": window?.makeFirstResponder(first(testSidebar.view) { $0 is NSOutlineView })
+        case "preview": window?.makeFirstResponder(first(window?.contentView) { ($0 as? NSTextView).map { !$0.isFieldEditor } ?? false })
+        case "list": activePane.activate()
+        default: break
+        }
+        return (window?.firstResponder).map { String(describing: type(of: $0)) } ?? "none"
+    }
+
     /// Offers a key to the menu bar, as a key press in the file list does.
     @discardableResult
     func testPressMenuKey(_ key: String, modifiers: ShortcutModifiers) -> Bool {
@@ -2672,11 +2702,48 @@ public final class MainWindowController: NSWindowController {
             item.toolTip = (entry.path as NSString).abbreviatingWithTildeInPath
             menu.addItem(item)
         }
+        // As in Total Commander, the same menu takes the folder shown in.
+        menu.addItem(.separator())
+        let add = NSMenuItem(title: NSLocalizedString("Add Current Folder", comment: "Favorites menu item: adds the folder the pane shows"), action: #selector(addFolderToFavorites(_:)), keyEquivalent: "+")
+        add.keyEquivalentModifierMask = []
+        add.target = self
+        add.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
+        add.isEnabled = folderForFavorites != nil
+        menu.addItem(add)
         popUp(menu, over: activePane)
+    }
+
+    /// The active pane's folder, unless it is a favorite already or no folder
+    /// of this Mac (on a server, in an archive, search results).
+    private var folderForFavorites: URL? {
+        let model = activePane.model
+        guard !model.isRemote, !model.isArchive, !model.isSearchResults, model.directory.isFileURL,
+              !FavoritesEditing.contains(model.directory, in: FavoritesStore().load()) else { return nil }
+        return model.directory
+    }
+
+    @objc func addFolderToFavorites(_ sender: Any?) {
+        guard let folder = folderForFavorites else { return NSSound.beep() }
+        let store = FavoritesStore()
+        store.save(FavoritesEditing.add([folder], at: nil, in: store.load()))
+        sidebarViewController.reloadFavorites()
+        if let window {
+            HUDMessage.show(
+                FileManager.default.displayName(atPath: folder.path),
+                detail: NSLocalizedString("Added to Favorites", comment: "Small print under a folder's name"), over: window
+            )
+        }
     }
 
     /// A menu at the top left of a pane's list, where the eye is.
     private func popUp(_ menu: NSMenu, over pane: BrowserPaneViewController) {
+        #if DEBUG
+        // An open menu would hold up a test run.
+        if ProcessInfo.processInfo.environment["GUBU_TESTING"] == "1" {
+            ScriptedDialogAnswers.log("[popUp] \(menu.title): " + menu.items.map { $0.isEnabled ? $0.title : "(\($0.title))" }.joined(separator: ", "))
+            return
+        }
+        #endif
         let view = pane.view
         let inset: CGFloat = 60
         let point = NSPoint(x: 24, y: view.isFlipped ? inset : view.bounds.height - inset)

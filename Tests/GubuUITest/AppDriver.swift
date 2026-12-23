@@ -22,7 +22,7 @@ final class AppDriver: @unchecked Sendable {
     private static let sandbox = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
 
     /// macOS lets the test app, and every program it starts, write only to
-    /// temporary folders and to its own settings. A key pressed in the wrong
+    /// temporary folders and to its own settings, and make no alert sound. A key pressed in the wrong
     /// folder once made it copy /Applications: whatever a test does by
     /// mistake, the files of the person using the Mac stay as they are.
     private static let confinement: String = {
@@ -35,6 +35,7 @@ final class AppDriver: @unchecked Sendable {
         (version 1)
         (allow default)
         (deny file-write*)
+        (deny mach-lookup (global-name "com.apple.audio.SystemSoundServer-OSX"))
         (allow file-write* (subpath "/private/var/folders") (subpath "/private/tmp") (subpath "/dev") \(own))
         """
     }()

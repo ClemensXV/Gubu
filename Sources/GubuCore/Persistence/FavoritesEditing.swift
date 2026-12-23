@@ -30,6 +30,31 @@ public enum FavoritesEditing {
         return result
     }
 
+    /// Whether the folder is among the favorites, in a group of its own too.
+    public static func contains(_ url: URL, in roots: [Favorite]) -> Bool {
+        let path = url.standardizedFileURL.path
+        return FavoritesHotlist.entries(from: roots).contains { URL(fileURLWithPath: $0.path).standardizedFileURL.path == path }
+    }
+
+    /// For the welcome window: true while the Favorites are empty, false
+    /// while they are the ones Gubu starts with, nil once the user has made
+    /// them their own. Only the first two may be exchanged without asking.
+    public static func startsEmpty(_ roots: [Favorite]) -> Bool? {
+        guard roots.filter({ $0.kind == .group }).count == 1, let group = groupIndex(in: roots) else { return nil }
+        let children = roots[group].children ?? []
+        if children.isEmpty { return true }
+        return children == Favorite.defaults[0].children ? false : nil
+    }
+
+    /// Empties untouched Favorites, or fills empty ones with the folders Gubu
+    /// starts with. The user's own stay as they are.
+    public static func setStartsEmpty(_ empty: Bool, in roots: [Favorite]) -> [Favorite] {
+        guard let now = startsEmpty(roots), now != empty, let group = groupIndex(in: roots) else { return roots }
+        var result = roots
+        result[group].children = empty ? [] : Favorite.defaults[0].children
+        return result
+    }
+
     /// Moves a favorite to `index`, counted in the list before the move.
     public static func move(_ id: UUID, to index: Int, in roots: [Favorite]) -> [Favorite] {
         guard let group = groupIndex(in: roots),

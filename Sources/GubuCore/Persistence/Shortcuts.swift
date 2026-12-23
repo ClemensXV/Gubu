@@ -423,6 +423,12 @@ public final class ShortcutStore: @unchecked Sendable {
             case .saved(let name): return name
             }
         }
+
+        /// What sets a ready-made layout apart, in a few words.
+        public var summary: String? {
+            guard case .preset(let preset) = self else { return nil }
+            return preset.summary
+        }
     }
 
     /// Every layout, in the order the shortcuts window lists them.

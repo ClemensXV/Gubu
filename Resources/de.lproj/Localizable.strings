@@ -92,7 +92,6 @@
 "Choose the application that opens files for editing" = "Programm auswählen, mit dem Dateien zum Bearbeiten geöffnet werden";
 "Choose the folder to search in" = "Ordner auswählen, der durchsucht werden soll";
 "Choose…" = "Auswählen …";
-"Classic Commander" = "Klassischer Commander";
 "clean" = "sauber";
 "Clear" = "Leeren";
 "Clear Activity Log" = "Aktivitätsprotokoll löschen";
@@ -226,6 +225,8 @@
 "Go to Folder…" = "Gehe zum Ordner …";
 "Favorites…" = "Favoriten …";
 "No Favorites" = "Keine Favoriten";
+"Add Current Folder" = "Aktuellen Ordner hinzufügen";
+"Added to Favorites" = "Zu den Favoriten hinzugefügt";
 "Top of Disk" = "Oberster Ordner";
 "Folder History…" = "Ordnerverlauf …";
 "Locations for Left Side…" = "Orte für die linke Seite …";
@@ -957,7 +958,6 @@
 "The name contains characters that cannot be sent to the server" = "Der Name enthält Zeichen, die nicht an den Server gesendet werden können";
 "Windows and Linux" = "Windows und Linux";
 "Gubu's own keys, as close to Finder as a two-pane manager allows. F5 and F6 copy and move to the other pane as well." = "Gubus eigene Tasten, so nah am Finder, wie es ein Zwei-Fenster-Manager erlaubt. F5 und F6 kopieren und bewegen zusätzlich ins andere Fenster.";
-"The function keys of Total Commander and its relatives: F3 view, F4 edit, F5 copy, F6 move, F7 new folder, F8 delete. The usual Mac keys stay where they do not collide." = "Die Funktionstasten von Total Commander und seinen Verwandten: F3 Ansehen, F4 Bearbeiten, F5 Kopieren, F6 Bewegen, F7 Neuer Ordner, F8 Löschen. Die gewohnten Mac-Tasten bleiben, wo sie nicht kollidieren.";
 "As in Windows Explorer and the Linux file managers, with ⌘ in place of Ctrl: F2 rename, Return open, ⌦ delete, F5 refresh, ⌥↑ enclosing folder." = "Wie im Windows-Explorer und in den Linux-Dateimanagern, mit ⌘ statt Strg: F2 Umbenennen, Eingabetaste Öffnen, ⌦ Löschen, F5 Aktualisieren, ⌥↑ Übergeordneter Ordner.";
 "The key shown in the menu. Bold keys were changed in this layout." = "Die Taste, die im Menü steht. Fett gedruckte Tasten wurden in dieser Belegung geändert.";
 "Second Key" = "Zweite Taste";
@@ -1091,6 +1091,16 @@
 "As in Total Commander, left mouse button" = "Wie im Total Commander, linke Maustaste";
 "As in Total Commander: a cursor moves over the files, and marked ones are what commands act on; with none marked, it is the one under the cursor. Space, Insert, ⇧↓ or a ⌘-click marks a file.\n\nRight mouse button: a right-click or dragging with the right button marks, and marks stay when you click elsewhere. The left button only moves the cursor and drags files. Hold the right button or ⌃-click for the context menu.\n\nLeft mouse button: a frame drawn with the left button marks, and a plain click takes all marks away, as in Windows. A right-click opens the context menu.\n\nQuick Look is then on ⌘Y, or F3 in the Classic Commander shortcuts." = "Wie im Total Commander: Ein Cursor bewegt sich über die Dateien, und Befehle gelten für die markierten; ist keine markiert, für die unter dem Cursor. Leertaste, Einfg, ⇧↓ oder ein ⌘-Klick markiert eine Datei.\n\nRechte Maustaste: Ein Rechtsklick oder Ziehen mit der rechten Taste markiert, und die Markierung bleibt, wenn du woanders klickst. Die linke Taste setzt nur den Cursor und zieht Dateien. Für das Kontextmenü die rechte Taste halten oder ⌃-klicken.\n\nLinke Maustaste: Ein mit der linken Taste gezogener Rahmen markiert, und ein einfacher Klick hebt alle Markierungen auf, wie in Windows. Ein Rechtsklick öffnet das Kontextmenü.\n\nDie Übersicht liegt dann auf ⌘Y, mit den Kurzbefehlen „Classic Commander“ auch auf F3.";
 
+/* The ready-made shortcut layouts */
+"Classic Commander Mac Style" = "Classic Commander Mac Style";
+"Classic Commander Windows Style" = "Classic Commander Windows Style";
+"As close to Finder as possible" = "So nah am Finder wie möglich";
+"Ctrl becomes ⌘: ⌘C, ⌘L, ⌘U, ⌘D" = "Aus Strg wird ⌘: ⌘C, ⌘L, ⌘U, ⌘D";
+"Ctrl stays ⌃: ⌃C, ⌃L, ⌃U, ⌃D. Mac keys such as ⌘C work too" = "Strg bleibt ⌃: ⌃C, ⌃L, ⌃U, ⌃D. Mac-Tasten wie ⌘C gehen auch";
+"As in Windows Explorer, with ⌘ for Ctrl" = "Wie im Windows-Explorer, mit ⌘ statt Strg";
+"Total Commander's keys with ⌘ in place of Ctrl: ⌘L folder size, ⌘U swap sides, ⌘D favorites, ⌘O terminal. Where ⌘ has another meaning on the Mac, ⌃ stays: ⌃Q preview, ⌃M rename several, ⌃⇥ next tab. F3 view, F4 edit, F5 copy, F6 move, F7 new folder, F8 delete." = "Die Tasten des Total Commander mit ⌘ statt Strg: ⌘L Ordnergröße, ⌘U Seiten tauschen, ⌘D Favoriten, ⌘O Terminal. Wo ⌘ auf dem Mac etwas anderes bedeutet, bleibt ⌃: ⌃Q Vorschau, ⌃M mehrere umbenennen, ⌃⇥ nächster Tab. F3 Ansehen, F4 Bearbeiten, F5 Kopieren, F6 Bewegen, F7 Neuer Ordner, F8 Löschen.";
+"Total Commander's keys as on Windows, with Ctrl as ⌃ throughout: ⌃C copy, ⌃V paste, ⌃Z undo, ⌃T new tab. The ⌘ keys of the Mac work as well. F3 view, F4 edit, F5 copy, F6 move, F7 new folder, F8 delete." = "Die Tasten des Total Commander wie unter Windows, mit ⌃ überall für Strg: ⌃C Kopieren, ⌃V Einsetzen, ⌃Z Widerrufen, ⌃T Neuer Tab. Die ⌘-Tasten des Mac gehen zusätzlich. F3 Ansehen, F4 Bearbeiten, F5 Kopieren, F6 Bewegen, F7 Neuer Ordner, F8 Löschen.";
+
 /* Settings, Keyboard tab, Classic Commander layouts */
 "⌥ with a digit:" = "⌥ mit einer Ziffer:";
 "Function key, without fn" = "Funktionstaste, ohne fn";
@@ -1123,6 +1133,8 @@
 "A cursor moves over the list, and files stay marked: with a right-click, Space, Insert or ⇧↓. Commands act on the marked files, or on the one under the cursor. Hold the right button for the context menu.\n\nF3 views, F4 edits, F5 copies, F6 moves, F7 makes a folder, F8 deletes. ⌥ with a digit does the same without fn: ⌥5 is F5, ⌥⌘7 is ⌥F7.\n\nKeys, selection and the digits can each be changed in Settings." = "Ein Cursor läuft über die Liste, und Dateien bleiben markiert: mit Rechtsklick, Leertaste, Einfg oder ⇧↓. Befehle gelten für die markierten Dateien, sonst für die unter dem Cursor. Rechte Taste halten öffnet das Kontextmenü.\n\nF3 zeigt an, F4 bearbeitet, F5 kopiert, F6 bewegt, F7 legt einen Ordner an, F8 löscht. ⌥ mit einer Ziffer geht genauso, ohne fn: ⌥5 ist F5, ⌥⌘7 ist ⌥F7.\n\nTasten, Auswahl und Ziffern lassen sich in den Einstellungen einzeln ändern.";
 "A cursor moves over the list, and files are marked with a frame drawn around them, ⌘-click, Space, Insert or ⇧↓; a plain click takes all marks away. Commands act on the marked files, or on the one under the cursor.\n\nF3 views, F4 edits, F5 copies, F6 moves, F7 makes a folder, F8 deletes. ⌥ with a digit does the same without fn: ⌥5 is F5, ⌥⌘7 is ⌥F7.\n\nKeys, selection and the digits can each be changed in Settings." = "Ein Cursor läuft über die Liste, und Dateien werden mit einem Rahmen um sie herum, ⌘-Klick, Leertaste, Einfg oder ⇧↓ markiert; ein einfacher Klick hebt alle Markierungen auf. Befehle gelten für die markierten Dateien, sonst für die unter dem Cursor.\n\nF3 zeigt an, F4 bearbeitet, F5 kopiert, F6 bewegt, F7 legt einen Ordner an, F8 löscht. ⌥ mit einer Ziffer geht genauso, ohne fn: ⌥5 ist F5, ⌥⌘7 ist ⌥F7.\n\nTasten, Auswahl und Ziffern lassen sich in den Einstellungen einzeln ändern.";
 "Mark with the left mouse button" = "Mit der linken Maustaste markieren";
+"Start with an empty favorites list" = "Mit leerer Favoritenliste starten";
+"Takes Home, Desktop, Documents, Downloads and Applications out of the favorites, in the sidebar too. ⌃D or ⌘D shows the favorites and adds the current folder." = "Nimmt Benutzerordner, Schreibtisch, Dokumente, Downloads und Programme aus den Favoriten, auch in der Seitenleiste. ⌃D oder ⌘D zeigt die Favoriten und fügt den aktuellen Ordner hinzu.";
 "A frame drawn with the left button marks files, and a plain click takes the marks away. Off: a right-click marks, and marks stay." = "Ein mit der linken Taste gezogener Rahmen markiert Dateien, und ein einfacher Klick hebt die Markierung auf. Aus: Ein Rechtsklick markiert, und die Markierung bleibt.";
 "Every command can get another key, and a second one, in Settings ▸ Keyboard. ⌃⌥⌘L switches between the layouts at any time." = "Jeder Befehl kann in Einstellungen ▸ Tastatur eine andere Taste bekommen, und eine zweite dazu. ⌃⌥⌘L wechselt jederzeit zwischen den Belegungen.";
 "How do you like to work?" = "Wie arbeitest du gern?";

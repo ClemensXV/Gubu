@@ -2,7 +2,7 @@
 
 The defaults of the layout Gubu Default, as close to Finder as a two-pane
 manager allows. Every one can be changed in Settings ▸ Keyboard Shortcuts,
-where the layouts Classic Commander and Windows and Linux are too.
+where the two Classic Commander layouts and Windows and Linux are too.
 
 | Action | Shortcut |
 |---|---|
