@@ -223,6 +223,25 @@ Not planned yet; to be designed before any work starts.
   other side, with both panes' folders open to it. Note: what Claude
   Code changes is not in Gubu's Undo.
 
+- F-keys without fn while Gubu is in front, as an option, above all for the
+  Commander layout. Looks possible (checked 2026-12-23, nothing tried yet):
+  - Without a Touch Bar: macOS cannot be told that fn is held, but the
+    setting "Use F1, F2, etc. keys as standard function keys" can be
+    switched while it runs (`kIOHIDFKeyModeKey` with
+    `IOHIDSetCFTypeParameter`). Fluor (MIT) does this per app. Gubu would
+    turn it on when it comes to the front and put the old value back when
+    another app does, and when it quits.
+  - It holds for the whole Mac, so after a crash it would stay on: check at
+    the next launch. With it on, brightness and volume need fn while Gubu
+    is in front. Try on Apple silicon and with external keyboards, and
+    whether it needs a permission.
+  - With a Touch Bar: Gubu can show its own F1 to F12 there (`NSTouchBar`),
+    as buttons that run the layout's commands. macOS can also show the real
+    ones for chosen apps (System Settings › Keyboard › Touch Bar Settings ›
+    Function Keys); pointing there may be enough. Needs a Mac with a Touch
+    Bar to test.
+  - Exists today: ⌥ with a digit in Classic Commander.
+
 - Gubu button in the bottom-left corner: clicking the hippo icon opens a
   menu with the special features (Compare Files, Compare Folders, preview
   on/off). Unsure whether it is needed.
