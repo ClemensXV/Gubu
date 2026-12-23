@@ -283,7 +283,7 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
             (renameButton, NSLocalizedString("Rename…", comment: "Shortcuts window button"),
              NSLocalizedString("Give the saved layout another name", comment: "Shortcuts window tooltip"), #selector(renameLayout(_:))),
             (deleteButton, NSLocalizedString("Delete", comment: "Shortcuts window button"),
-             NSLocalizedString("Delete the saved layout; the keys in use stay as they are", comment: "Shortcuts window tooltip"), #selector(deleteLayout(_:))),
+             NSLocalizedString("Delete your layout and go back to the one it is based on", comment: "Shortcuts window tooltip"), #selector(deleteLayout(_:))),
             (importButton, NSLocalizedString("Import…", comment: "Shortcuts window button"),
              NSLocalizedString("Add a layout from a file and use it", comment: "Shortcuts window tooltip"), #selector(importLayout(_:))),
             (exportButton, NSLocalizedString("Export…", comment: "Shortcuts window button"),
@@ -301,6 +301,8 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
         layoutRow.orientation = .horizontal
         layoutRow.spacing = 8
         layoutRow.translatesAutoresizingMaskIntoConstraints = false
+        // A long name gives way to the buttons beside it.
+        layoutPopup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         layoutDescription.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         layoutDescription.textColor = .secondaryLabelColor
@@ -423,14 +425,6 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
 
     private func reloadAll() {
         allEntries = entries?() ?? []
-        // A key "changed" to what it already was is no change; drop it so
-        // the window does not report unsaved changes.
-        if store.activeLayoutName == nil {
-            for entry in allEntries where store.isCustomized(id: entry.id)
-                && store.keys(forID: entry.id, builtIn: entry.builtIn) == store.defaultKeys(forID: entry.id, builtIn: entry.builtIn) {
-                store.reset(id: entry.id)
-            }
-        }
         rebuildLayoutPopup()
         applyFilter()
     }
@@ -473,12 +467,9 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
                 format: NSLocalizedString("Your layout “%@”, based on “%@”. Changes are saved into it right away.", comment: "Shortcuts window description; layout name, preset name"),
                 active, store.preset.title
             )
-        } else if store.hasUnsavedChanges {
-            layoutDescription.stringValue = store.preset.detail + " "
-                + NSLocalizedString("You changed keys: use Save As… to keep them under a name.", comment: "Shortcuts window description")
         } else {
             layoutDescription.stringValue = store.preset.detail + " "
-                + NSLocalizedString("Change any key, then use Save As… to keep your layout under a name.", comment: "Shortcuts window description")
+                + NSLocalizedString("Change a key, and Gubu makes a copy of your own; this layout stays as it is.", comment: "Shortcuts window description")
         }
     }
 
@@ -510,23 +501,8 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
 
     // MARK: - Layouts
 
-    /// Asks before unsaved key changes are thrown away.
-    private func confirmDiscardingChanges() -> Bool {
-        guard store.hasUnsavedChanges else { return true }
-        let alert = NSAlert()
-        alert.messageText = NSLocalizedString("Discard your changed keys?", comment: "Alert title")
-        alert.informativeText = NSLocalizedString("They are not saved in a layout yet. Use Save As… first to keep them.", comment: "Alert text")
-        alert.addButton(withTitle: NSLocalizedString("Discard", comment: "Alert button"))
-        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-
     @objc private func layoutChanged(_ sender: NSPopUpButton) {
         guard let tag = sender.selectedItem?.representedObject as? String else { return }
-        guard confirmDiscardingChanges() else {
-            rebuildLayoutPopup()
-            return
-        }
         if tag.hasPrefix("preset:"), let preset = ShortcutPreset(rawValue: String(tag.dropFirst(7))) {
             store.setPreset(preset)
         } else if tag.hasPrefix("layout:") {
@@ -535,23 +511,49 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
         changed()
     }
 
-    private func askForName(title: String, initial: String) -> String? {
-        let alert = NSAlert()
-        alert.messageText = title
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.stringValue = initial
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-        alert.addButton(withTitle: NSLocalizedString("Save", comment: "Alert button"))
-        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return nil }
-        if ShortcutPreset.allCases.contains(where: { $0.title == name }) {
-            NSSound.beep()
-            return nil
+    /// Asks for a layout's name until it is one that can be used. The names
+    /// of the ready-made layouts cannot, nor those in `taken`.
+    private func askForName(title: String, text: String = "", initial: String, taken: [String] = [], canCancel: Bool = true) -> String? {
+        var text = text
+        var initial = initial
+        while true {
+            let alert = NSAlert()
+            alert.messageText = title
+            alert.informativeText = text
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+            field.stringValue = initial
+            alert.accessoryView = field
+            alert.window.initialFirstResponder = field
+            alert.addButton(withTitle: NSLocalizedString("Save", comment: "Alert button"))
+            if canCancel { alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button")) }
+            #if DEBUG
+            testNameAsked?(alert, field)
+            #endif
+            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { return nil }
+            guard taken.contains(name) || ShortcutPreset.allCases.contains(where: { $0.title == name }) else { return name }
+            text = String(format: NSLocalizedString("There is already a layout named “%@”. Choose another name.", comment: "Alert text; layout name"), name)
+            initial = name
         }
-        return name
+    }
+
+    /// Changes keys. The first change to a ready-made layout goes into a
+    /// copy of it, which gets its name here.
+    private func edit(_ change: () -> Void) {
+        let before = store.activeLayoutName
+        let original = store.preset.title
+        change()
+        changed()
+        guard before == nil, let copy = store.activeLayoutName else { return }
+        if let name = askForName(
+            title: NSLocalizedString("Your keys are in a layout of your own", comment: "Alert title, after the first change to a ready-made shortcut layout"),
+            text: String(format: NSLocalizedString("“%@” stays as it is, and you can go back to it at any time. What should your copy be called?", comment: "Alert text; name of a ready-made shortcut layout"), original),
+            initial: copy, taken: store.layoutNames.filter { $0 != copy }, canCancel: false
+        ), name != copy {
+            store.renameLayout(copy, to: name)
+            changed()
+        }
     }
 
     @objc private func saveLayoutAs(_ sender: Any?) {
@@ -572,7 +574,8 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
 
     @objc private func renameLayout(_ sender: Any?) {
         guard let active = store.activeLayoutName,
-              let name = askForName(title: NSLocalizedString("Rename Layout", comment: "Alert title"), initial: active) else { return }
+              let name = askForName(title: NSLocalizedString("Rename Layout", comment: "Alert title"), initial: active,
+                                    taken: store.layoutNames.filter { $0 != active }) else { return }
         store.renameLayout(active, to: name)
         changed()
     }
@@ -581,7 +584,7 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
         guard let active = store.activeLayoutName else { return }
         let alert = NSAlert()
         alert.messageText = String(format: NSLocalizedString("Delete the layout “%@”?", comment: "Alert title; layout name"), active)
-        alert.informativeText = NSLocalizedString("The keys in use stay as they are until you choose another layout.", comment: "Alert text")
+        alert.informativeText = String(format: NSLocalizedString("The keys go back to those of “%@”.", comment: "Alert text; name of a ready-made shortcut layout"), store.preset.title)
         alert.addButton(withTitle: NSLocalizedString("Delete", comment: "Alert button"))
         alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -623,7 +626,6 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
     }
 
     @objc private func importLayout(_ sender: Any?) {
-        guard confirmDiscardingChanges() else { return }
         let panel = NSOpenPanel()
         panel.title = NSLocalizedString("Import Layout", comment: "Open panel title")
         panel.prompt = NSLocalizedString("Import", comment: "Open panel button")
@@ -707,6 +709,7 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
     private func record(slot: Int) {
         guard let entry = selectedEntry else { return }
         var current = keys(entry)
+        var takenFrom: [ShortcutEntry] = []
         // A second key needs a first one: without it this becomes the first.
         let slot = min(slot, current.count)
 
@@ -761,28 +764,43 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
                 testAlertShown?(warning)
                 #endif
                 guard warning.runModal() == .alertFirstButtonReturn else { return }
-                for other in others { store.setKeys(keys(other).filter { $0 != shortcut }, forID: other.id) }
+                takenFrom = others
             }
             current.removeAll { $0 == shortcut }
             if slot < current.count { current[slot] = shortcut } else { current.append(shortcut) }
-            store.setKeys(current, forID: entry.id)
+            // The key it had already is no change.
+            guard current != keys(entry) else { return }
+            edit {
+                for other in takenFrom { store.setKeys(keys(other).filter { $0 != shortcut }, forID: other.id) }
+                store.setKeys(current, forID: entry.id)
+            }
         case .alertSecondButtonReturn:
-            if slot < current.count { current.remove(at: slot) }
-            store.setKeys(current, forID: entry.id)
+            guard slot < current.count else { return }
+            current.remove(at: slot)
+            edit { store.setKeys(current, forID: entry.id) }
         default:
             return
         }
-        changed()
     }
 
     #if DEBUG
     private var testAlertShown: ((NSAlert) -> Void)?
+    private var testNameAsked: ((NSAlert, NSTextField) -> Void)?
+
+    /// The layout in use and the saved ones; `clear` deletes those first.
+    public func testLayouts(clear: Bool) -> String {
+        if clear { store.layoutNames.forEach(store.deleteLayout) }
+        changed()
+        return "\(store.currentLayout.title) of [\(store.layoutNames.joined(separator: ", "))] shown=\(layoutPopup.titleOfSelectedItem ?? "")"
+    }
 
     /// Test runs: records a key for a command in the real recorder. The key
     /// goes through the event queue as a press does; then the first button
     /// is clicked, and in the question about a key in use `conflictButton`.
-    /// Answers with the command's keys and with who had the key before.
-    public func testRecord(id: String, slot: Int, key: String, code: UInt16, flags: NSEvent.ModifierFlags, conflictButton: Int, showing: String) -> String {
+    /// A copy made by this is called `copyName`, or as proposed if empty.
+    /// Answers with the command's keys, with who had the key before, and
+    /// with the name proposed for the copy.
+    public func testRecord(id: String, slot: Int, key: String, code: UInt16, flags: NSEvent.ModifierFlags, conflictButton: Int, showing: String, copyName: String) -> String {
         reload()
         guard let row = shown.firstIndex(where: { $0.id == id }) else { return "no command" }
         tableView.selectRowIndexes([row], byExtendingSelection: false)
@@ -813,17 +831,24 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
                 alert.buttons[alert.buttons[0].isEnabled ? 0 : 2].performClick(nil)
             }
         }
+        var copy = ""
+        testNameAsked = { alert, field in
+            alert.window.alphaValue = 0
+            copy = field.stringValue
+            if !copyName.isEmpty { field.stringValue = copyName }
+            later(0.1) { alert.buttons[0].performClick(nil) }
+        }
         record(slot: slot)
         testAlertShown = nil
+        testNameAsked = nil
         let keys = resolved[showing.isEmpty ? id : showing, default: []].map { ShortcutFormatting.displayString(for: $0) }.joined(separator: " ")
-        return keys + (question.isEmpty ? "" : " | " + question)
+        return keys + (question.isEmpty ? "" : " | " + question) + (copy.isEmpty ? "" : " | copy: " + copy)
     }
     #endif
 
     @objc private func removeShortcut(_ sender: Any?) {
-        guard let entry = selectedEntry else { return }
-        store.setKeys([], forID: entry.id)
-        changed()
+        guard let entry = selectedEntry, !keys(entry).isEmpty else { return }
+        edit { store.setKeys([], forID: entry.id) }
     }
 
     @objc private func resetShortcut(_ sender: Any?) {

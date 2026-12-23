@@ -262,8 +262,8 @@ public final class ShortcutStore: @unchecked Sendable {
         queue.sync { loadPreset() }
     }
 
-    /// Switches layout and drops per-command overrides, so the result is a
-    /// complete, predictable preset.
+    /// Switches to a ready-made layout as it comes with Gubu. The user's own
+    /// keys stay in the layout they are saved in.
     public func setPreset(_ preset: ShortcutPreset) {
         queue.sync {
             defaults.set(preset.rawValue, forKey: presetKey)
@@ -450,11 +450,9 @@ public final class ShortcutStore: @unchecked Sendable {
     }
 
     /// Switches to the layout after the one in use, and from the last to
-    /// the first. Returns it, or `nil` if keys were changed and not saved
-    /// under a name yet: switching would throw them away.
+    /// the first. Returns it.
     @discardableResult
-    public func useNextLayout() -> LayoutChoice? {
-        guard !hasUnsavedChanges else { return nil }
+    public func useNextLayout() -> LayoutChoice {
         let choices = layoutChoices
         let index = choices.firstIndex(of: currentLayout) ?? -1
         let next = choices[(index + 1) % choices.count]
@@ -474,9 +472,25 @@ public final class ShortcutStore: @unchecked Sendable {
         queue.sync { loadLayouts().keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
     }
 
-    /// Whether keys were changed since the preset or saved layout was chosen.
-    public var hasUnsavedChanges: Bool {
-        queue.sync { defaults.string(forKey: activeKey) == nil && !loadMap().isEmpty }
+    /// Keys changed in a ready-made layout by a Gubu that did not make a
+    /// copy of it yet go into one now. Those that are no change are dropped.
+    public func moveChangesIntoCopy(of items: [(id: String, builtIn: KeyboardShortcut?)]) {
+        guard activeLayoutName == nil else { return }
+        for item in items where isCustomized(id: item.id) && !Self.layoutIndependentIDs.contains(item.id)
+            && keys(forID: item.id, builtIn: item.builtIn) == defaultKeys(forID: item.id, builtIn: item.builtIn) {
+            queue.sync {
+                var map = loadMap()
+                map.removeValue(forKey: item.id)
+                save(map)
+            }
+        }
+        queue.sync { saveActiveLayout() }
+    }
+
+    /// “Copy of Gubu Default”, with a number when there is one already.
+    private func copyName(of preset: ShortcutPreset, besides taken: [String: Layout]) -> String {
+        let name = String(format: NSLocalizedString("Copy of %@", comment: "Name of the user's changed copy of a ready-made shortcut layout; that layout's name"), preset.title)
+        return taken[name] == nil ? name : (2...).lazy.map { "\(name) \($0)" }.first { taken[$0] == nil } ?? name
     }
 
     /// Saves the current keys under a name (replacing a layout of that name)
@@ -504,7 +518,8 @@ public final class ShortcutStore: @unchecked Sendable {
         }
     }
 
-    /// Deletes a saved layout; the keys in use stay as they are.
+    /// Deletes a saved layout. If it is the one in use, the ready-made one
+    /// it was made from is used again.
     public func deleteLayout(named name: String) {
         queue.sync {
             var layouts = loadLayouts()
@@ -512,16 +527,18 @@ public final class ShortcutStore: @unchecked Sendable {
             saveLayouts(layouts)
             if defaults.string(forKey: activeKey) == name {
                 defaults.removeObject(forKey: activeKey)
+                defaults.removeObject(forKey: storageKey)
             }
         }
     }
 
+    /// Nothing happens when another layout has the new name.
     public func renameLayout(_ name: String, to newName: String) {
         let newName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !newName.isEmpty, newName != name else { return }
         queue.sync {
             var layouts = loadLayouts()
-            guard let layout = layouts.removeValue(forKey: name) else { return }
+            guard layouts[newName] == nil, let layout = layouts.removeValue(forKey: name) else { return }
             layouts[newName] = layout
             saveLayouts(layouts)
             if defaults.string(forKey: activeKey) == name {
@@ -570,11 +587,18 @@ public final class ShortcutStore: @unchecked Sendable {
     private var layoutsKey: String { storageKey + ".layouts" }
 
     /// Keeps the layout in use in step with every change (call on the queue).
+    /// The ready-made ones never change: the first change to one makes a copy
+    /// of it, which is used from then on.
     private func saveActiveLayout() {
-        guard let name = defaults.string(forKey: activeKey) else { return }
         var layouts = loadLayouts()
-        layouts[name] = Layout(preset: loadPreset(), overrides: loadMap())
+        let preset = loadPreset()
+        let map = loadMap()
+        let active = defaults.string(forKey: activeKey)
+        if active == nil, map.isEmpty { return }
+        let name = active ?? copyName(of: preset, besides: layouts)
+        layouts[name] = Layout(preset: preset, overrides: map)
         saveLayouts(layouts)
+        if active == nil { defaults.set(name, forKey: activeKey) }
     }
 
     private func loadLayouts() -> [String: Layout] {

@@ -631,15 +631,7 @@ public final class MainWindowController: NSWindowController {
     @objc func useNextShortcutLayout(_ sender: Any?) {
         guard let window else { return }
         let detail = NSLocalizedString("Shortcut Layout", comment: "Small print above the layout's name when switching layouts")
-        guard let next = shortcuts.useNextLayout() else {
-            NSSound.beep()
-            HUDMessage.show(
-                NSLocalizedString("Save your changed keys first", comment: "Message when the layout cannot be switched"),
-                detail: NSLocalizedString("Settings ▸ Keyboard ▸ Save As…", comment: "Where to save changed keys"),
-                over: window
-            )
-            return
-        }
+        let next = shortcuts.useNextLayout()
         applyShortcuts()
         shortcutsEditor?.refresh()
         #if DEBUG
@@ -652,7 +644,7 @@ public final class MainWindowController: NSWindowController {
 
     private lazy var welcomeWindowController = WelcomeWindowController(host: WelcomeHost(
         style: { [weak self] in self.flatMap { WorkStyle.current(shortcuts: $0.shortcuts) } },
-        setStyle: { [weak self] in self?.setWorkStyle($0) ?? false },
+        setStyle: { [weak self] in self?.setWorkStyle($0) },
         theme: { [weak self] in self?.currentTheme ?? .gubu },
         setTheme: { [weak self] in self?.applyTheme($0) },
         showsHidden: { [weak self] in self?.activePane.model.settings.showHidden ?? false },
@@ -697,21 +689,11 @@ public final class MainWindowController: NSWindowController {
         welcomeWindowController.present(page: page)
     }
 
-    /// One answer for the shortcut layout and the way of selecting. Asks
-    /// before keys go that were changed and not saved in a layout.
-    private func setWorkStyle(_ style: WorkStyle) -> Bool {
-        if !style.includes(shortcuts.preset), shortcuts.hasUnsavedChanges {
-            let alert = NSAlert()
-            alert.messageText = NSLocalizedString("Discard your changed keys?", comment: "Alert title")
-            alert.informativeText = NSLocalizedString("They are not saved in a layout yet. Use Save As… first to keep them.", comment: "Alert text")
-            alert.addButton(withTitle: NSLocalizedString("Discard", comment: "Alert button"))
-            alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
-            guard alert.runModal() == .alertFirstButtonReturn else { return false }
-        }
+    /// One answer for the shortcut layout and the way of selecting.
+    private func setWorkStyle(_ style: WorkStyle) {
         style.apply(shortcuts: shortcuts)
         applyShortcuts()
         shortcutsEditor?.refresh()
-        return true
     }
 
     /// Quits and opens Gubu again, with the welcome window on `page`.
@@ -850,6 +832,7 @@ public final class MainWindowController: NSWindowController {
             }
         }
         let entries = shortcutEntries()
+        shortcuts.moveChangesIntoCopy(of: entries.map { ($0.entry.id, $0.entry.builtIn) })
         let resolved = shortcuts.resolvedKeys(for: entries.map { ($0.entry.id, $0.entry.builtIn) })
         for (entry, item) in entries {
             var keys = resolved[entry.id] ?? []

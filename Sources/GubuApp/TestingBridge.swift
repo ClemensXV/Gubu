@@ -146,6 +146,11 @@ final class TestingBridge: NSObject {
             // `part`: list, sidebar, preview, nothing; empty only answers.
             ScriptedDialogAnswers.log("[focus] " + controller.testFocus(payload.value("part") ?? ""))
 
+        case "layout":
+            // The shortcut layout in use and the saved ones; `clear`
+            // deletes those first.
+            ScriptedDialogAnswers.log("[savedLayouts] " + controller.testShortcutsEditor.testLayouts(clear: payload.value("clear") != nil))
+
         case "recordKey":
             // Records a key for the command `id` in the shortcut editor's
             // own window: `key` typed with the key `code`. `conflict` is
@@ -158,7 +163,7 @@ final class TestingBridge: NSObject {
                     let answer = controller.testShortcutsEditor.testRecord(
                         id: values["id"] ?? "", slot: Int(values["slot"] ?? "") ?? 0, key: values["key"] ?? "",
                         code: UInt16(values["code"] ?? "") ?? 0, flags: flags, conflictButton: Int(values["conflict"] ?? "") ?? 0,
-                        showing: values["showing"] ?? ""
+                        showing: values["showing"] ?? "", copyName: values["copyName"] ?? ""
                     )
                     ScriptedDialogAnswers.log("[recordKey] \(answer)")
                 }
@@ -191,6 +196,7 @@ final class TestingBridge: NSObject {
             case "palette": content = controller.testCommandPalette.testContentView
             case "sidebar": content = controller.testSidebar.view
             case "favorites": content = controller.testFavoritesEditor?.window?.contentView
+            case "keyboard": content = controller.testShortcutsEditor.view
             case "welcome": content = controller.testWelcome.window?.contentView?.superview
             default: content = controller.window?.contentView
             }

@@ -6,8 +6,7 @@ import GubuCore
 @MainActor
 public struct WelcomeHost {
     public var style: () -> WorkStyle?
-    /// False when the user kept what was set.
-    public var setStyle: (WorkStyle) -> Bool
+    public var setStyle: (WorkStyle) -> Void
     public var theme: () -> Theme
     public var setTheme: (Theme) -> Void
     public var showsHidden: () -> Bool
@@ -23,7 +22,7 @@ public struct WelcomeHost {
     public var restart: (Int) -> Void
 
     public init(
-        style: @escaping () -> WorkStyle?, setStyle: @escaping (WorkStyle) -> Bool,
+        style: @escaping () -> WorkStyle?, setStyle: @escaping (WorkStyle) -> Void,
         theme: @escaping () -> Theme, setTheme: @escaping (Theme) -> Void,
         showsHidden: @escaping () -> Bool, setShowsHidden: @escaping (Bool) -> Void,
         sizesInNetworkFolders: @escaping () -> Bool, setSizesInNetworkFolders: @escaping (Bool) -> Void,
@@ -353,7 +352,7 @@ public final class WelcomeWindowController: NSWindowController {
     }
 
     private func choose(_ style: WorkStyle) {
-        if host.style() != style { _ = host.setStyle(style) }
+        if host.style() != style { host.setStyle(style) }
         showPage()
     }
 

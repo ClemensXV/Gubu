@@ -414,9 +414,9 @@ func runInterfaceTests(_ driver: AppDriver) {
 
     // Recorded in the editor's own window, then pressed: the key pressed is
     // the key that works, on whatever keyboard layout this Mac has.
-    func record(_ id: String, _ key: String, _ code: Int, _ modifiers: Int, slot: Int = 0, conflict: Int = 0, showing: String = "") -> String {
+    func record(_ id: String, _ key: String, _ code: Int, _ modifiers: Int, slot: Int = 0, conflict: Int = 0, showing: String = "", copyName: String = "") -> String {
         let before = driver.mark
-        driver.send("recordKey", ["id": id, "key": key, "code": "\(code)", "modifiers": "\(modifiers)", "slot": "\(slot)", "conflict": "\(conflict)", "showing": showing])
+        driver.send("recordKey", ["id": id, "key": key, "code": "\(code)", "modifiers": "\(modifiers)", "slot": "\(slot)", "conflict": "\(conflict)", "showing": showing, "copyName": copyName])
         return driver.waitForLine(after: before, timeout: 5) { $0.hasPrefix("[recordKey]") } ?? "no answer"
     }
     func opensTab(_ key: String, _ code: Int, _ modifiers: Int) -> Bool {
@@ -448,6 +448,26 @@ func runInterfaceTests(_ driver: AppDriver) {
         let back = record("newTab:", "\u{F70D}", 109, 0, showing: "goBack:")
         check(back.contains("⌘" + Keyboard.backKey), "\(preset): Back is shown with the key it has on this keyboard (\(back))")
     }
+    // The first change to a ready-made layout goes into a copy with a name.
+    func layouts(clear: Bool = false) -> String {
+        let before = driver.mark
+        driver.send("layout", clear ? ["clear": "1"] : [:])
+        return driver.waitForLine(after: before) { $0.hasPrefix("[savedLayouts]") } ?? "no answer"
+    }
+    let soFar = layouts()
+    check(soFar.contains("Copy of Gubu Default") && soFar.contains("Copy of Classic Commander Windows Style"), "the changes so far went into copies (\(soFar))")
+    check(layouts(clear: true).contains(" of []"), "copies can be deleted")
+    driver.send("shortcutPreset", ["name": "standard"])
+    let unchangedKey = record("newTab:", "t", 17, 1)
+    check(!unchangedKey.contains("copy:") && layouts().contains("Gubu Default of"), "the key a command has already is no change (\(unchangedKey))")
+    let firstChange = record("newTab:", "j", 38, 9, copyName: "My Keys")
+    check(firstChange.contains("| copy: Copy of Gubu Default"), "the first change asks for the name of the copy (\(firstChange))")
+    let inUse = layouts()
+    check(inUse.contains("My Keys of") && inUse.hasSuffix("shown=My Keys") && opensTab("j", 38, 9), "the copy is in use under that name (\(inUse))")
+    let nextChange = record("newTab:", "j", 38, 9, slot: 1)
+    check(!nextChange.contains("copy:"), "the next changes go into it without asking (\(nextChange))")
+    driver.send("shortcutPreset", ["name": "standard"])
+    check(!opensTab("j", 38, 9) && opensTab("t", 17, 1), "the ready-made layout still has its own keys")
     // The old key works, is changed, and from then on only the new one does,
     // without a restart. ⌃D (the favorites) also wherever the keyboard is.
     func showsFavorites(_ code: Int, _ modifiers: Int) -> Bool {

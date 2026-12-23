@@ -425,8 +425,10 @@ into the pane's current folder. A folder can't be dropped into itself.
   connect to a server, ⌃A ⌃C ⌃X ⌃V ⌃Z, all beside the ⌘ keys of the Mac, ⇧Esc minimize, …),
   **Classic Commander Mac Style** (the same with ⌘ for Ctrl: ⌘L, ⌘U, ⌘D, ⌘O;
   ⌃ stays where the Mac needs ⌘, as in ⌃Q) or **Windows and Linux** (F2 rename, Return
-  open, ⌦ delete, F5 refresh) and save your own layouts under a name;
-  changes go straight into the layout in use. Taking a key that is already
+  open, ⌦ delete, F5 refresh). These never change: the first key you change
+  makes a copy (“Copy of Gubu Default”), asks for its name and uses it, and
+  further changes go straight into it. The original stays in the menu to go
+  back to; Save As… makes more layouts. Taking a key that is already
   used offers to move it. In the Classic Commander layouts, and those made from them,
   ⌥ with a digit is the function key of that number, so no fn is needed:
   ⌥5 is F5, ⌥0 is F10, ⌥⇧6 is ⇧F6, and with ⌘ it is the key with ⌥ (⌥⌘7 is
