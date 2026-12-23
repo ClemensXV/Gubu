@@ -276,6 +276,12 @@ final class TestingBridge: NSObject {
             if let key = payload.value("show") { controller.testSidebar.testSetSection(key, shown: true) }
             ScriptedDialogAnswers.log("[sidebar] " + controller.testSidebar.testSectionStates)
 
+        case "menuKeys":
+            // Types `keys` into the ⌃D menu, or with `locations` the ⌥F1
+            // one; answers with what is lit and chosen.
+            controller.testMenuKeys = payload.value("keys")
+            if payload.value("locations") != nil { controller.showLocationsMenuLeft(nil) } else { controller.showFavoritesHotlist(nil) }
+
         case "favoritesEditor":
             // Does in the open Configure Favorites sheet what `do` names,
             // with `value`; answers with its list.

@@ -559,6 +559,33 @@ func runInterfaceTests(_ driver: AppDriver) {
         let line = driver.waitForLine(after: before) { $0.hasPrefix("[sidebar] favorite=") } ?? "no answer"
         check(line.hasSuffix(expected), "the sidebar's menu knows its favorites, in a group too (\(title): \(line))")
     }
+    // Letters in the menu: Home, Desktop, Documents,
+    // Applications, Tests [left, Third one].
+    func menuKeys(_ keys: String, locations: Bool = false) -> String {
+        let before = driver.mark
+        driver.send("menuKeys", locations ? ["keys": keys, "locations": "1"] : ["keys": keys])
+        return driver.waitForLine(after: before) { $0.hasPrefix("[menuKeys]") } ?? "no answer"
+    }
+    for (keys, expected, what) in [
+        ("h", "lit=[Home] chosen=Home", "a letter only one favorite has opens it at once"),
+        ("a", "chosen=Applications", "one further down too"),
+        ("d", "lit=[Desktop] chosen=-", "a letter two have lights the first and opens nothing"),
+        ("dd", "lit=[Desktop, Documents] chosen=-", "typed again it lights the second"),
+        ("ddd", "lit=[Desktop, Documents, Desktop] chosen=-", "and then the first again"),
+        ("dd↩", "chosen=Documents", "Return opens the one lit"),
+        ("dh", "chosen=Home", "another letter goes back up"),
+        ("t", "lit=[left] chosen=-", "a submenu's letter opens it"),
+        ("tl", "chosen=left", "and there its favorites have their letters"),
+        ("tt", "chosen=Third one", "even the one the submenu has itself"),
+        ("l", "lit=[Home] chosen=-", "which do nothing while it is closed"),
+        ("*", "chosen=Configure…", "* still configures"),
+        ("-", "chosen=Remove Current Folder", "- still takes the folder out")
+    ] {
+        let answer = menuKeys(keys)
+        check(answer.hasSuffix(expected), "\(what) (\(keys): \(answer))")
+    }
+    let disk = menuKeys("m", locations: true)
+    check(disk.contains("[Macintosh HD]"), "the menu of the disks has the letters too, and starts with the first (\(disk))")
     invoke("configureFavorites:")
     _ = editor("select", "Tests")
     _ = editor("delete")

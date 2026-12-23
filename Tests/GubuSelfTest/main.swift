@@ -106,9 +106,11 @@ do {
     let entries = FavoritesHotlist.entries(from: tree)
     check(entries.map(\.path) == ["/p", "/q", "", "/r", "/s"] && entries[2].name == "Inner", "the hotlist lists the stored folders in order, no locations")
     check(entries[2].submenu?.map(\.path) == ["/o"], "a group among them is a submenu")
-    check(entries.map(\.key) == ["p", "i", nil, "1", "2"] && entries[2].submenu?.first?.key == "o", "the hotlist gives the first free letter of the name, then digits, once in the whole menu")
+    check(entries.map(\.key) == ["p", "p", "i", "p", "1"] && entries[2].submenu?.first?.key == "o", "each has the first letter of its name, a submenu too, else a digit")
+    check([nil, 0, 1, 3, 2].map { FavoritesHotlist.next(in: [0, 1, 3], after: $0) } == [0, 1, 3, 0, 0] && FavoritesHotlist.next(in: [], after: 1) == nil, "a letter goes from one to the next and around")
+    check(FavoritesHotlist.next(in: [0, 1], after: 0, isFresh: true) == 0, "in a menu just opened on such an item, the first press stays on it")
     let defaultKeys = FavoritesHotlist.entries(from: Favorite.defaults).compactMap(\.key)
-    check(Set(defaultKeys).count == defaultKeys.count && defaultKeys.count == 5, "the default favorites each get their own key")
+    check(defaultKeys.count == 5, "the default favorites each have a letter")
 
     // The welcome window's empty start: only for favorites nobody changed.
     let start = Favorite.defaults
@@ -1679,7 +1681,7 @@ do {
     extraStore.setKeys([], forID: "connectToServer:")
     check(extraStore.resolvedKeys(for: extraItems)["connectToServer:"] == [], "a command without keys has no extra one")
     check(ShortcutPreset.allCases.allSatisfy { $0.keys["goToVolumeRoot:"]?.count == 2 }, "every layout has two keys for the top of the disk")
-    check(FavoritesHotlist.keys(for: ["Macintosh HD", "Medien", "Musik", "iCloud Drive"]) == ["m", "e", "u", "i"], "location menus share the hotlist's letters")
+    check(FavoritesHotlist.keys(for: ["Macintosh HD", "Medien", "Musik", "iCloud Drive"]) == ["m", "m", "m", "i"], "location menus share the hotlist's letters")
 
     let classicShortcuts = ShortcutCommand.allCases.compactMap { $0.shortcut(in: .classicCommander) }
     check(Set(classicShortcuts).count == classicShortcuts.count, "classic shortcuts are unique")

@@ -2687,8 +2687,9 @@ public final class MainWindowController: NSWindowController {
     }
 
     /// Go ▸ Favorites… (⌃D): the favorites as a menu over the active pane,
-    /// as Total Commander's directory hotlist. Each one has a letter that
-    /// opens it at once; the arrow keys and Return work too.
+    /// as Total Commander's directory hotlist. Each one has the first letter
+    /// of its name, which opens it at once, or, when several have it, goes
+    /// from one to the next; the arrow keys and Return work too.
     @objc public func showFavoritesHotlist(_ sender: Any?) {
         let menu = NSMenu(title: NSLocalizedString("Favorites", comment: "Sidebar section"))
         menu.autoenablesItems = false
@@ -2706,11 +2707,12 @@ public final class MainWindowController: NSWindowController {
                     submenu.autoenablesItems = false
                     add(folders, to: submenu)
                     item.submenu = submenu
+                    MenuLetters.setLetter(entry.key, of: item)
                     item.isEnabled = !folders.isEmpty
                     item.image = NSImage(systemSymbolName: entry.symbol ?? "list.bullet.indent", accessibilityDescription: nil)
                     continue
                 }
-                Self.setPlainKey(entry.key ?? "", of: item)
+                MenuLetters.setLetter(entry.key, of: item)
                 item.action = #selector(openHotlistFavorite(_:))
                 item.representedObject = entry.path
                 item.target = self
@@ -2783,6 +2785,8 @@ public final class MainWindowController: NSWindowController {
     }
 
     #if DEBUG
+    /// Keys the next menu that opens gets, for a test.
+    var testMenuKeys: String?
     var testFavoritesEditor: FavoritesEditorWindowController? { favoritesEditor }
     #endif
 
@@ -2810,7 +2814,15 @@ public final class MainWindowController: NSWindowController {
 
     /// A menu at the top left of a pane's list, where the eye is.
     private func popUp(_ menu: NSMenu, over pane: BrowserPaneViewController) {
+        let view = pane.view
+        let inset: CGFloat = 60
+        let point = NSPoint(x: 24, y: view.isFlipped ? inset : view.bounds.height - inset)
         #if DEBUG
+        if let keys = testMenuKeys {
+            testMenuKeys = nil
+            ScriptedDialogAnswers.log("[menuKeys] " + MenuLetters.test(menu, typing: keys))
+            return
+        }
         // An open menu would hold up a test run.
         if ProcessInfo.processInfo.environment["GUBU_TESTING"] == "1" {
             ScriptedDialogAnswers.log("[popUp] \(menu.title): " + menu.items.filter { !$0.isSeparatorItem }.map { item in
@@ -2820,10 +2832,7 @@ public final class MainWindowController: NSWindowController {
             return
         }
         #endif
-        let view = pane.view
-        let inset: CGFloat = 60
-        let point = NSPoint(x: 24, y: view.isFlipped ? inset : view.bounds.height - inset)
-        menu.popUp(positioning: menu.items.first, at: point, in: view)
+        MenuLetters.popUp(menu, positioning: menu.items.first, at: point, in: view)
     }
 
     // MARK: - Total Commander commands
@@ -2840,8 +2849,8 @@ public final class MainWindowController: NSWindowController {
         let menu = NSMenu(title: NSLocalizedString("Locations", comment: "Sidebar section"))
         menu.autoenablesItems = false
         for (entry, key) in zip(entries, FavoritesHotlist.keys(for: entries.map(\.name))) {
-            let item = NSMenuItem(title: entry.name, action: #selector(openLocationFromMenu(_:)), keyEquivalent: key ?? "")
-            item.keyEquivalentModifierMask = []
+            let item = NSMenuItem(title: entry.name, action: #selector(openLocationFromMenu(_:)), keyEquivalent: "")
+            MenuLetters.setLetter(key, of: item)
             item.target = self
             item.image = entry.image
             item.representedObject = LocationChoice(url: entry.url, bookmark: entry.bookmark, tabs: tabs)

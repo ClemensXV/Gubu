@@ -128,9 +128,10 @@ Everything Gubu does, by area. The [README](../README.md) has the short version 
 - Sidebar sections: Favorites (import them from Finder in Settings),
   Locations, Cloud Drives, Network and Tags.
 - Go ▸ Favorites… (⌃D) opens the favorites as a menu over the active
-  pane, as the directory hotlist of Total Commander: each folder shows a
-  letter (the first free one of its name) that opens it at once; the arrow
-  keys and Return work too. Add Current Folder (+) at its end makes the
+  pane, as the directory hotlist of Total Commander: each folder shows the
+  first letter of its name, which opens it at once. When several share a
+  letter, it goes from one to the next and Return opens the one lit. The
+  letter of a submenu opens that; the arrow keys work too. Add Current Folder (+) at its end makes the
   folder shown a favorite; when it is one already, Remove Current Folder (-)
   takes it out again. With Commander Style the welcome window offers to
   start with an empty list.
