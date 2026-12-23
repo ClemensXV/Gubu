@@ -4331,6 +4331,11 @@ public enum MenuKeyRouting {
         return NSApp.sendAction(action, to: item.target, from: item)
     }
 
+    /// Whether a menu command has exactly this key.
+    public static func hasCommand(for event: NSEvent) -> Bool {
+        NSApp.mainMenu.map { exactItem(for: event, in: $0) != nil } ?? false
+    }
+
     /// The menu item whose key and modifiers are exactly the event's.
     private static func exactItem(for event: NSEvent, in menu: NSMenu) -> NSMenuItem? {
         guard var key = event.charactersIgnoringModifiers?.lowercased(), !key.isEmpty else { return nil }
@@ -4349,6 +4354,12 @@ public enum MenuKeyRouting {
             }
             return nil
         }
+        if let item = find(menu) { return item }
+        // With ⇧ a key says what it types then (% for 5 on many keyboards);
+        // a shortcut is kept under the key itself.
+        guard modifiers.contains(.shift), let plain = event.characters(byApplyingModifiers: [])?.lowercased(),
+              !plain.isEmpty, plain != key else { return nil }
+        key = plain
         return find(menu)
     }
 }

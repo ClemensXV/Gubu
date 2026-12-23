@@ -418,7 +418,9 @@ into the pane's current folder. A folder can't be dropped into itself.
   ⌥ with a digit is the function key of that number, so no fn is needed:
   ⌥5 is F5, ⌥0 is F10, ⌥⇧6 is ⇧F6, and with ⌘ it is the key with ⌥ (⌥⌘7 is
   ⌥F7). Not while text is typed, and not in a terminal. The function keys go
-  on working; a switch in the Keyboard settings turns the digits off.
+  on working. A menu in the Keyboard settings makes ⌥ with a digit go to the
+  tab of that number instead, as in Double Commander (⌥0 the last), or turns
+  the digits off.
 - Export the layout in use to a file and import it again, on this Mac or
   another one (Import… and Export… beside Save As…). The file is JSON and lists every
   command with its place in the menu and its keys, written as text such as

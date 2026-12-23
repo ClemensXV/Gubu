@@ -379,6 +379,82 @@ func runInterfaceTests(_ driver: AppDriver) {
     check(numberKey(23, 4) == "[numberKey] false", "in another layout ⌥5 is an ordinary key")
     driver.send("shortcutPreset", ["name": "standard"])
 
+    // MARK: ⌥ with a digit: tabs instead of function keys
+
+    driver.send("shortcutPreset", ["name": "classicCommander"])
+    driver.send("numberKeysUse", ["name": "tabs"])
+    _ = driver.navigate(to: left)
+    // Only the first tab and the last one count: there may be others.
+    let tabsBefore = driver.report()?.tabs ?? 0
+    _ = numberKey(18, 4)
+    _ = driver.navigate(to: left)
+    driver.send("newTab", ["path": third.path])
+    _ = expect("another tab opens") { $0.tabs == tabsBefore + 1 && $0.active.directory == third.path && !$0.active.loading }
+    check(numberKey(18, 4) == "[numberKey] true", "⌥1 is taken")
+    _ = expect("and shows the first tab") { $0.active.directory == left.path }
+    let lastDigit = [18, 19, 20, 21][min(tabsBefore, 3)]
+    check(numberKey(lastDigit, 4) == "[numberKey] true", "⌥\(tabsBefore + 1) is taken")
+    _ = expect("and shows the new tab") { $0.active.directory == third.path }
+    _ = numberKey(18, 4)
+    _ = expect("back on the first tab") { $0.active.directory == left.path }
+    _ = numberKey(29, 4)
+    _ = expect("⌥0 shows the last tab") { $0.active.directory == third.path }
+    check(numberKey(23, 4) == "[numberKey] false", "⌥5 does nothing without a fifth tab")
+    invoke("find:")
+    Thread.sleep(forTimeInterval: 0.4)
+    typed = numberKey(18, 4, "¡")
+    check(typed == "[numberKey] false editing=¡", "in the search field ⌥1 types (\(typed ?? "no answer"))")
+    invoke("find:")
+    driver.send("filter", ["query": ""])
+    invoke("closeTab:")
+    _ = expect("the new tab is closed") { $0.tabs == tabsBefore }
+    driver.send("numberKeysUse", ["name": "functionKeys"])
+
+    // MARK: Changing keys
+
+    // Recorded in the editor's own window, then pressed: the key pressed is
+    // the key that works, on whatever keyboard layout this Mac has.
+    func record(_ id: String, _ key: String, _ code: Int, _ modifiers: Int, slot: Int = 0, conflict: Int = 0, showing: String = "") -> String {
+        let before = driver.mark
+        driver.send("recordKey", ["id": id, "key": key, "code": "\(code)", "modifiers": "\(modifiers)", "slot": "\(slot)", "conflict": "\(conflict)", "showing": showing])
+        return driver.waitForLine(after: before, timeout: 5) { $0.hasPrefix("[recordKey]") } ?? "no answer"
+    }
+    func opensTab(_ key: String, _ code: Int, _ modifiers: Int) -> Bool {
+        let tabs = driver.report()?.tabs ?? 0
+        driver.send("postKey", ["key": key, "code": "\(code)", "modifiers": "\(modifiers)"])
+        let opened = driver.waitForReport(timeout: 1.5) { $0.tabs == tabs + 1 } != nil
+        if opened {
+            invoke("closeTab:")
+            _ = driver.waitForReport(timeout: 3) { $0.tabs == tabs }
+        }
+        return opened
+    }
+    for preset in ["standard", "classicCommander"] {
+        driver.send("shortcutPreset", ["name": preset])
+        for (key, code, modifiers, held) in Keyboard.keysToRecord {
+            let answer = record("newTab:", key, code, modifiers)
+            check(opensTab("", code, modifiers), "\(preset): \(held)\(key) recorded for New Tab opens a tab (\(answer))")
+        }
+        let f9 = "\u{F70C}"
+        check(record("newTab:", f9, 101, 0).hasPrefix("[recordKey] F9") && opensTab(f9, 101, 0), "\(preset): F9 can be given to a command")
+        let second = record("newTab:", "j", 38, 9, slot: 1)
+        check(opensTab(f9, 101, 0) && opensTab("j", 38, 9), "\(preset): a second key works beside the first (\(second))")
+        // ⌥⌘S shows the sidebar: declining leaves it, accepting moves it.
+        let declined = record("newTab:", "s", 1, 5, conflict: 1)
+        check(declined.contains(" | ⌥⌘S") && !opensTab("", 1, 5) && opensTab(f9, 101, 0), "\(preset): a key in use is left alone after Cancel (\(declined))")
+        let taken = record("newTab:", "s", 1, 5)
+        check(taken.hasPrefix("[recordKey] ⌥⌘S") && opensTab("", 1, 5), "\(preset): and taken over after Use Here (\(taken))")
+        // Back (⌘[) is another key on other keyboards, and says so.
+        let back = record("newTab:", "\u{F70D}", 109, 0, showing: "goBack:")
+        check(back.contains("⌘" + Keyboard.backKey), "\(preset): Back is shown with the key it has on this keyboard (\(back))")
+    }
+    driver.send("shortcutPreset", ["name": "standard"])
+    check(opensTab("t", 17, 1), "choosing a layout again brings its own keys back")
+    _ = driver.navigate(to: left)
+    _ = driver.navigate(to: third)
+    driver.send("postKey", ["key": "", "code": Keyboard.backKey == "[" ? "33" : "41", "modifiers": "1"])
+    _ = expect("⌘\(Keyboard.backKey) goes back") { $0.active.directory == left.path }
+
     // MARK: Icon size
 
     let many = root.appendingPathComponent("many", isDirectory: true)

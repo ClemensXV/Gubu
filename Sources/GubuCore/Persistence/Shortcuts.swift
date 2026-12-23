@@ -61,6 +61,29 @@ public enum ShortcutKey {
     public static func isFunctionKey(_ key: String) -> Bool {
         functionKeys.contains(key)
     }
+
+    /// The characters of a US keyboard by key code.
+    private static let ansiKeys: [UInt16: String] = [
+        0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x",
+        8: "c", 9: "v", 11: "b", 12: "q", 13: "w", 14: "e", 15: "r",
+        16: "y", 17: "t", 18: "1", 19: "2", 20: "3", 21: "4", 22: "6",
+        23: "5", 24: "=", 25: "9", 26: "7", 27: "-", 28: "8", 29: "0",
+        30: "]", 31: "o", 32: "u", 33: "[", 34: "i", 35: "p", 37: "l",
+        38: "j", 39: "'", 40: "k", 41: ";", 42: "\\", 43: ",", 44: "/",
+        45: "n", 46: "m", 47: ".", 50: "`"
+    ]
+
+    /// The key a shortcut is kept under: the character the key types without
+    /// modifiers on the keyboard layout in use, as menus match by it (the key
+    /// marked Z is Z on a German keyboard, not Y). Where that is no Latin
+    /// letter or sign, as on a Russian layout, it is the US key in its place.
+    public static func recorded(typed: String?, code: UInt16) -> String? {
+        if let typed = typed?.lowercased(), typed.unicodeScalars.count == 1, let scalar = typed.unicodeScalars.first,
+           scalar.value > 0x20, scalar.value != 0x7F, scalar.value < 0x250 || (0xF700...0xF8FF).contains(scalar.value) {
+            return typed
+        }
+        return ansiKeys[code]
+    }
 }
 
 /// Commands whose shortcuts can be customized.
@@ -220,6 +243,15 @@ public final class ShortcutStore: @unchecked Sendable {
     private let storageKey: String
     private let queue = DispatchQueue(label: "dev.gubu.shortcuts")
 
+    /// Turns a key a layout names into the one it is on the keyboard in use
+    /// (⌘[ is ⌘Ö on a German one). Not for the user's own keys: those are
+    /// kept as typed. The app sets it; without it keys stay as named.
+    public var localize: ((KeyboardShortcut) -> KeyboardShortcut)?
+
+    private func localized(_ keys: [KeyboardShortcut]) -> [KeyboardShortcut] {
+        localize.map { keys.map($0) } ?? keys
+    }
+
     public init(defaults: UserDefaults = .standard, storageKey: String = "Gubu.shortcuts") {
         self.defaults = defaults
         self.storageKey = storageKey
@@ -280,15 +312,18 @@ public final class ShortcutStore: @unchecked Sendable {
     /// The keys a menu item gets, at most two: the user's own, else the
     /// preset's, else the one it was built with.
     public func keys(forID id: String, builtIn: KeyboardShortcut?) -> [KeyboardShortcut] {
-        queue.sync {
-            if let stored = effectiveMap()[id] { return stored.keys }
-            return loadPreset().keys[id] ?? (builtIn.map { [$0] } ?? [])
-        }
+        if let stored = queue.sync(execute: { effectiveMap()[id] }) { return stored.keys }
+        return defaultKeys(forID: id, builtIn: builtIn)
     }
 
     /// The keys a menu item has in the layout before the user changes any.
     public func defaultKeys(forID id: String, builtIn: KeyboardShortcut?) -> [KeyboardShortcut] {
-        queue.sync { loadPreset().keys[id] ?? (builtIn.map { [$0] } ?? []) }
+        localized(preset.keys[id] ?? (builtIn.map { [$0] } ?? []))
+    }
+
+    /// Those keys as the layout names them, whatever the keyboard.
+    public func namedKeys(forID id: String, builtIn: KeyboardShortcut?) -> [KeyboardShortcut] {
+        preset.keys[id] ?? (builtIn.map { [$0] } ?? [])
     }
 
     /// The keys of every menu item, with each key going to one item only.
@@ -297,9 +332,12 @@ public final class ShortcutStore: @unchecked Sendable {
     /// command without naming the command that had it before. A command can
     /// have more than two here, with the preset's `extraKeys`.
     public func resolvedKeys(for items: [(id: String, builtIn: KeyboardShortcut?)]) -> [String: [KeyboardShortcut]] {
-        queue.sync {
+        let layout = self.preset
+        let preset = layout.keys.mapValues(localized)
+        let extra = layout.extraKeys.mapValues(localized)
+        let builtIns = items.map { localized($0.builtIn.map { [$0] } ?? []) }
+        return queue.sync {
             let map = effectiveMap()
-            let preset = loadPreset().keys
             var taken = Set<KeyboardShortcut>()
             var result: [String: [KeyboardShortcut]] = [:]
             func assign(_ keys: [KeyboardShortcut], to id: String) {
@@ -311,11 +349,10 @@ public final class ShortcutStore: @unchecked Sendable {
             for item in items where result[item.id] == nil {
                 if let keys = preset[item.id] { assign(keys, to: item.id) }
             }
-            for item in items where result[item.id] == nil {
-                assign(item.builtIn.map { [$0] } ?? [], to: item.id)
+            for (item, builtIn) in zip(items, builtIns) where result[item.id] == nil {
+                assign(builtIn, to: item.id)
             }
             // Last, so they never take a key away from another command.
-            let extra = loadPreset().extraKeys
             for item in items {
                 guard let keys = extra[item.id], result[item.id]?.isEmpty == false else { continue }
                 result[item.id, default: []] += keys.filter { taken.insert($0).inserted }

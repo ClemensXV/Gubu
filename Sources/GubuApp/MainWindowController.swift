@@ -408,13 +408,18 @@ public final class MainWindowController: NSWindowController {
     }
 
     /// In the Classic Commander layout, and layouts made from it, ⌥ with a
-    /// digit is a function key. Not where text is typed: ⌥5 is [ there on
+    /// digit is a function key or goes to a tab. Not where text is typed: ⌥5 is [ there on
     /// a German keyboard.
     private func handleNumberKey(_ event: NSEvent) -> Bool {
-        guard event.modifierFlags.contains(.option), NumberKeys.isEnabled(),
+        guard event.modifierFlags.contains(.option), NumberKeys.use() != .off,
               shortcuts.preset == .classicCommander, event.window === window, window != nil,
               !terminalHasFocus, (window?.firstResponder as? NSTextView)?.isEditable != true else { return false }
-        return MenuKeyRouting.performNumberKey(event)
+        if NumberKeys.use() == .functionKeys { return MenuKeyRouting.performNumberKey(event) }
+        guard !MenuKeyRouting.hasCommand(for: event), let index = NumberKeys.tabIndex(
+            code: event.keyCode, modifiers: ShortcutModifiers(flags: event.modifierFlags), count: activeTabs.panes.count
+        ) else { return false }
+        activeTabs.selectTab(index)
+        return true
     }
 
     #if DEBUG
@@ -801,6 +806,10 @@ public final class MainWindowController: NSWindowController {
         return editor
     }
 
+    #if DEBUG
+    var testShortcutsEditor: ShortcutsEditorViewController { makeShortcutsEditor() }
+    #endif
+
     /// Marks the hidden menu items that carry a command's further keys.
     private static let secondKeyItemID = NSUserInterfaceItemIdentifier("gubu.secondKey")
 
@@ -818,15 +827,34 @@ public final class MainWindowController: NSWindowController {
         }
         if let mainMenu = NSApp.mainMenu { removeTwins(mainMenu) }
 
+        if shortcuts.localize == nil {
+            shortcuts.localize = { key in MainActor.assumeIsolated { ShortcutFormatting.localized(key) } }
+            // Another keyboard layout has other keys for [ ] and \.
+            // The window lives as long as the app, so nothing takes this back.
+            _ = NotificationCenter.default.addObserver(
+                forName: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    ShortcutFormatting.forgetLocalizedKeys()
+                    self?.applyShortcuts()
+                    self?.shortcutsEditor?.refresh()
+                }
+            }
+        }
         let entries = shortcutEntries()
         let resolved = shortcuts.resolvedKeys(for: entries.map { ($0.entry.id, $0.entry.builtIn) })
         for (entry, item) in entries {
             let keys = resolved[entry.id] ?? []
+            // The keys are the keyboard's own already. macOS would make
+            // others of them again: 3 of a # typed on a German keyboard.
+            item.allowsAutomaticKeyEquivalentLocalization = false
             item.keyEquivalent = keys.first?.key ?? ""
             item.keyEquivalentModifierMask = keys.first?.modifiers.eventFlags ?? []
             guard let menu = item.menu, let action = item.action else { continue }
             for key in keys.dropFirst().reversed() {
-                let twin = NSMenuItem(title: item.title, action: action, keyEquivalent: key.key)
+                let twin = NSMenuItem(title: item.title, action: action, keyEquivalent: "")
+                twin.allowsAutomaticKeyEquivalentLocalization = false
+                twin.keyEquivalent = key.key
                 twin.keyEquivalentModifierMask = key.modifiers.eventFlags
                 twin.target = item.target
                 twin.representedObject = item.representedObject
@@ -2121,11 +2149,26 @@ public final class MainWindowController: NSWindowController {
     }
 
     /// Puts a key press into the app's event queue, as the keyboard does.
+    /// Without `key` it types what the key code types on this Mac's layout.
     func testPostKey(_ key: String, code: UInt16, modifiers: ShortcutModifiers) {
+        var characters = key
+        var unmodified = key
+        if key.isEmpty, let press = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) {
+            press.flags = CGEventFlags(rawValue: UInt64(modifiers.eventFlags.rawValue))
+            let typed = NSEvent(cgEvent: press)
+            characters = typed?.characters ?? ""
+            unmodified = typed?.charactersIgnoringModifiers ?? ""
+            // Keys with ⌘ go to the menu, which only takes ⇧⌘ from an event
+            // as macOS makes it.
+            if modifiers.contains(.command), let typed {
+                _ = NSApp.mainMenu?.performKeyEquivalent(with: typed)
+                return
+            }
+        }
         guard let event = NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: modifiers.eventFlags,
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window?.windowNumber ?? 0,
-            context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code
+            context: nil, characters: characters, charactersIgnoringModifiers: unmodified, isARepeat: false, keyCode: code
         ) else { return }
         NSApp.postEvent(event, atStart: false)
     }

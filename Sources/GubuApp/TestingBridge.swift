@@ -70,7 +70,8 @@ final class TestingBridge: NSObject {
         "newFile:",
         "find:",
         "deleteImmediately:",
-        "useNextShortcutLayout:"
+        "useNextShortcutLayout:",
+        "closeTab:"
     ]
 
     init(controller: MainWindowController) {
@@ -136,6 +137,24 @@ final class TestingBridge: NSObject {
                 payload.value("key") ?? "", code: UInt16(payload.value("code") ?? "") ?? 0,
                 modifiers: ShortcutModifiers(rawValue: Int(payload.value("modifiers") ?? "") ?? 0)
             )
+
+        case "recordKey":
+            // Records a key for the command `id` in the shortcut editor's
+            // own window: `key` typed with the key `code`. `conflict` is
+            // the button for a key already in use (0 takes it, 1 cancels).
+            let flags = Self.flags(ShortcutModifiers(rawValue: Int(payload.value("modifiers") ?? "") ?? 0))
+            let values = payload.values
+            // From a timer, not from here: the window runs a loop of its own.
+            RunLoop.main.add(Timer(timeInterval: 0, repeats: false) { _ in
+                MainActor.assumeIsolated {
+                    let answer = controller.testShortcutsEditor.testRecord(
+                        id: values["id"] ?? "", slot: Int(values["slot"] ?? "") ?? 0, key: values["key"] ?? "",
+                        code: UInt16(values["code"] ?? "") ?? 0, flags: flags, conflictButton: Int(values["conflict"] ?? "") ?? 0,
+                        showing: values["showing"] ?? ""
+                    )
+                    ScriptedDialogAnswers.log("[recordKey] \(answer)")
+                }
+            }, forMode: .common)
 
         case "menuKey":
             // `key` as a menu item spells it; `modifiers` as the sum of
@@ -420,6 +439,9 @@ final class TestingBridge: NSObject {
 
         case "selectionStyle":
             SelectionStyle.setCurrent(SelectionStyle(rawValue: payload.value("name") ?? "") ?? .finder)
+
+        case "numberKeysUse":
+            NumberKeys.setUse(NumberKeys.Use(rawValue: payload.value("name") ?? "") ?? .functionKeys)
 
         case "numberKey":
             let with = ShortcutModifiers(rawValue: Int(payload.value("modifiers") ?? "") ?? 0)

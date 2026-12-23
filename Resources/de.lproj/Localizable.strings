@@ -1092,8 +1092,11 @@
 "As in Total Commander: a cursor moves over the files, and marked ones are what commands act on; with none marked, it is the one under the cursor. Space, Insert, ⇧↓ or a ⌘-click marks a file.\n\nRight mouse button: a right-click or dragging with the right button marks, and marks stay when you click elsewhere. The left button only moves the cursor and drags files. Hold the right button or ⌃-click for the context menu.\n\nLeft mouse button: a frame drawn with the left button marks, and a plain click takes all marks away, as in Windows. A right-click opens the context menu.\n\nQuick Look is then on ⌘Y, or F3 in the Classic Commander shortcuts." = "Wie im Total Commander: Ein Cursor bewegt sich über die Dateien, und Befehle gelten für die markierten; ist keine markiert, für die unter dem Cursor. Leertaste, Einfg, ⇧↓ oder ein ⌘-Klick markiert eine Datei.\n\nRechte Maustaste: Ein Rechtsklick oder Ziehen mit der rechten Taste markiert, und die Markierung bleibt, wenn du woanders klickst. Die linke Taste setzt nur den Cursor und zieht Dateien. Für das Kontextmenü die rechte Taste halten oder ⌃-klicken.\n\nLinke Maustaste: Ein mit der linken Taste gezogener Rahmen markiert, und ein einfacher Klick hebt alle Markierungen auf, wie in Windows. Ein Rechtsklick öffnet das Kontextmenü.\n\nDie Übersicht liegt dann auf ⌘Y, mit den Kurzbefehlen „Classic Commander“ auch auf F3.";
 
 /* Settings, Keyboard tab, Classic Commander layouts */
-"⌥ with a digit works as a function key, without fn" = "⌥ mit einer Ziffer wirkt als Funktionstaste, ohne fn";
-"⌥3 is F3, ⌥5 is F5, ⌥0 is F10; with ⌘ as well it is the key with ⌥ (⌥⌘7 is ⌥F7). The function keys go on working. Not while you type text, and not in a terminal." = "⌥3 ist F3, ⌥5 ist F5, ⌥0 ist F10; zusammen mit ⌘ ist es die Taste mit ⌥ (⌥⌘7 ist ⌥F7). Die Funktionstasten gehen weiterhin. Nicht beim Eingeben von Text und nicht im Terminal.";
+"⌥ with a digit:" = "⌥ mit einer Ziffer:";
+"Function key, without fn" = "Funktionstaste, ohne fn";
+"Go to the tab of that number" = "Zum Tab mit dieser Nummer";
+"Nothing" = "Nichts";
+"Function key: ⌥3 is F3, ⌥5 is F5, ⌥0 is F10; with ⌘ as well it is the key with ⌥ (⌥⌘7 is ⌥F7). The function keys go on working.\n\nTab: ⌥1 to ⌥9 go to the first to ninth tab of the active side, ⌥0 to the last.\n\nNot while you type text, and not in a terminal." = "Funktionstaste: ⌥3 ist F3, ⌥5 ist F5, ⌥0 ist F10; zusammen mit ⌘ ist es die Taste mit ⌥ (⌥⌘7 ist ⌥F7). Die Funktionstasten gehen weiterhin.\n\nTab: ⌥1 bis ⌥9 gehen zum ersten bis neunten Tab der aktiven Seite, ⌥0 zum letzten.\n\nNicht beim Eingeben von Text und nicht im Terminal.";
 
 /* Welcome window */
 "Welcome to Gubu" = "Willkommen bei Gubu";

@@ -248,7 +248,7 @@ public final class WelcomeWindowController: NSWindowController {
         guard let command = host.command(id) else { return [] }
         guard let first = command.keys.first else { return [command.path] }
         var shown = [ShortcutFormatting.displayString(for: first)]
-        if host.style() == .commander, NumberKeys.isEnabled(), let digit = NumberKeys.digitKey(for: first) {
+        if host.style() == .commander, NumberKeys.use() == .functionKeys, let digit = NumberKeys.digitKey(for: first) {
             shown.append(ShortcutFormatting.displayString(for: digit))
         }
         return shown

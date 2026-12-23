@@ -3,16 +3,32 @@ import Foundation
 /// ⌥ with a digit stands for the function key of that number, as Mac
 /// keyboards need fn for those: ⌥5 is F5, ⌥0 is F10. With ⌘ as well it is
 /// that function key with ⌥ (⌥⌘7 is ⌥F7). ⇧ and ⌃ stay what they are.
+/// Or, as in Double Commander, ⌥ with a digit goes to the tab of that number.
 public enum NumberKeys {
     public static let storageKey = "Gubu.numberKeysAsFunctionKeys"
 
-    /// The switch in the Keyboard settings; on unless turned off.
-    public static func isEnabled(_ defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: storageKey) as? Bool ?? true
+    /// What ⌥ with a digit does.
+    public enum Use: String, Sendable {
+        case functionKeys, tabs, off
     }
 
-    public static func setEnabled(_ enabled: Bool, _ defaults: UserDefaults = .standard) {
-        defaults.set(enabled, forKey: storageKey)
+    /// The choice in the Keyboard settings. Gubu 0.5.0 kept a yes or no.
+    public static func use(_ defaults: UserDefaults = .standard) -> Use {
+        let stored = defaults.object(forKey: storageKey)
+        if let name = stored as? String, let use = Use(rawValue: name) { return use }
+        return stored as? Bool == false ? .off : .functionKeys
+    }
+
+    public static func setUse(_ use: Use, _ defaults: UserDefaults = .standard) {
+        defaults.set(use.rawValue, forKey: storageKey)
+    }
+
+    /// The tab ⌥ with a digit means, of `count`: ⌥1 the first, ⌥0 the last.
+    /// Nil when there is no such tab or it is another key.
+    public static func tabIndex(code: UInt16, modifiers: ShortcutModifiers, count: Int) -> Int? {
+        guard modifiers == [.option], let digit = digits.firstIndex(of: code), count > 0 else { return nil }
+        if digit == 9 { return count - 1 }
+        return digit < count ? digit : nil
     }
 
     /// Key codes of the digit row, 1 to 9 and 0, on every keyboard layout.

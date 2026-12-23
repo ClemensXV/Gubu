@@ -4,7 +4,37 @@ import UniformTypeIdentifiers
 
 /// Formats and captures menu shortcuts.
 @MainActor
-enum ShortcutFormatting {
+public enum ShortcutFormatting {
+    /// The key macOS makes of a menu key on the keyboard layout in use: ⌘[
+    /// is ⌘Ö on a German one, where [ needs ⌥.
+    public static func localized(_ shortcut: KeyboardShortcut) -> KeyboardShortcut {
+        if let known = localizedKeys[shortcut] { return known }
+        final class Nothing: NSObject { @objc func run(_ sender: Any?) {} }
+        let nothing = Nothing()
+        let item = NSMenuItem(title: "", action: #selector(Nothing.run(_:)), keyEquivalent: shortcut.key)
+        item.target = nothing
+        item.keyEquivalentModifierMask = shortcut.modifiers.eventFlags
+        let menu = NSMenu()
+        menu.addItem(item)
+        // macOS translates a menu's keys when it is first asked for one.
+        if let press = CGEvent(keyboardEventSource: nil, virtualKey: 38, keyDown: true) {
+            press.flags = .maskCommand
+            if let event = NSEvent(cgEvent: press) { _ = menu.performKeyEquivalent(with: event) }
+        }
+        let result = item.keyEquivalent.isEmpty
+            ? shortcut
+            : KeyboardShortcut(key: item.keyEquivalent, modifiers: ShortcutModifiers(flags: item.keyEquivalentModifierMask))
+        localizedKeys[shortcut] = result
+        return result
+    }
+
+    private static var localizedKeys: [KeyboardShortcut: KeyboardShortcut] = [:]
+
+    /// Another keyboard layout was chosen.
+    public static func forgetLocalizedKeys() {
+        localizedKeys = [:]
+    }
+
     static func displayString(for shortcut: KeyboardShortcut?) -> String {
         guard let shortcut else { return "—" }
         var text = ""
@@ -32,6 +62,7 @@ enum ShortcutFormatting {
         case "\t": return "⇥"
         case " ": return NSLocalizedString("Space", comment: "Name of the space bar in a shortcut")
         case "\u{1b}": return "⎋"
+        case "ß": return key // uppercased it would be SS
         default: return key.uppercased()
         }
     }
@@ -43,23 +74,11 @@ enum ShortcutFormatting {
         ShortcutKey.f10: "F10", ShortcutKey.f11: "F11", ShortcutKey.f12: "F12"
     ]
 
-    /// ANSI key equivalents for the physical keys we accept. Storing these
-    /// keeps shortcuts independent of the active input source.
     private static let functionKeyCodes: [UInt16: String] = [
         122: ShortcutKey.f1, 120: ShortcutKey.f2, 99: ShortcutKey.f3,
         118: ShortcutKey.f4, 96: ShortcutKey.f5, 97: ShortcutKey.f6,
         98: ShortcutKey.f7, 100: ShortcutKey.f8, 101: ShortcutKey.f9,
         109: ShortcutKey.f10, 103: ShortcutKey.f11, 111: ShortcutKey.f12
-    ]
-
-    private static let ansiKeys: [UInt16: String] = [
-        0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x",
-        8: "c", 9: "v", 11: "b", 12: "q", 13: "w", 14: "e", 15: "r",
-        16: "y", 17: "t", 18: "1", 19: "2", 20: "3", 21: "4", 22: "6",
-        23: "5", 24: "=", 25: "9", 26: "7", 27: "-", 28: "8", 29: "0",
-        30: "]", 31: "o", 32: "u", 33: "[", 34: "i", 35: "p", 37: "l",
-        38: "j", 39: "'", 40: "k", 41: ";", 42: "\\", 43: ",", 44: "/",
-        45: "n", 46: "m", 47: ".", 50: "`"
     ]
 
     /// Converts a key event into a menu shortcut, or `nil` for a modifier-only
@@ -83,14 +102,10 @@ enum ShortcutFormatting {
         default:
             if let function = functionKeyCodes[event.keyCode] {
                 key = function
-            // Use the physical ANSI key rather than the current layout's
-            // character, so a shortcut recorded on a Russian layout still
-            // matches the same key when the layout switches.
-            } else if let canonical = ansiKeys[event.keyCode] {
-                key = canonical
-            } else if let characters = event.charactersIgnoringModifiers?.lowercased(),
-                      characters.count == 1 {
-                key = characters
+            } else if let typed = ShortcutKey.recorded(
+                typed: event.characters(byApplyingModifiers: []) ?? event.charactersIgnoringModifiers, code: event.keyCode
+            ) {
+                key = typed
             } else {
                 return nil
             }
@@ -206,8 +221,9 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
     private let importButton = NSButton()
     private let exportButton = NSButton()
     private let layoutDescription = NSTextField(wrappingLabelWithString: "")
-    /// ⌥ with a digit as a function key; Classic Commander layouts only.
-    private let numberKeysButton = NSButton(checkboxWithTitle: NSLocalizedString("⌥ with a digit works as a function key, without fn", comment: "Settings checkbox, Keyboard tab"), target: nil, action: nil)
+    /// What ⌥ with a digit does; Classic Commander layouts only.
+    private let numberKeysPopup = NSPopUpButton()
+    private let numberKeysRow = NSStackView()
     private let searchField = NSSearchField()
     private let tableView = NSTableView()
     private let scrollView = NSScrollView()
@@ -288,11 +304,22 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
 
         layoutDescription.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         layoutDescription.textColor = .secondaryLabelColor
-        numberKeysButton.target = self
-        numberKeysButton.action = #selector(numberKeysChanged(_:))
-        numberKeysButton.toolTip = NSLocalizedString("⌥3 is F3, ⌥5 is F5, ⌥0 is F10; with ⌘ as well it is the key with ⌥ (⌥⌘7 is ⌥F7). The function keys go on working. Not while you type text, and not in a terminal.", comment: "Settings tooltip, Keyboard tab")
-        // A hidden checkbox takes no room in a stack.
-        let descriptionStack = NSStackView(views: [layoutDescription, numberKeysButton])
+        let numberKeysLabel = NSTextField(labelWithString: NSLocalizedString("⌥ with a digit:", comment: "Settings label before a menu, Keyboard tab"))
+        for (use, title) in [
+            (NumberKeys.Use.functionKeys, NSLocalizedString("Function key, without fn", comment: "Settings menu item: what ⌥ with a digit does")),
+            (.tabs, NSLocalizedString("Go to the tab of that number", comment: "Settings menu item: what ⌥ with a digit does")),
+            (.off, NSLocalizedString("Nothing", comment: "Settings menu item: what ⌥ with a digit does"))
+        ] {
+            numberKeysPopup.addItem(withTitle: title)
+            numberKeysPopup.lastItem?.representedObject = use.rawValue
+        }
+        numberKeysPopup.target = self
+        numberKeysPopup.action = #selector(numberKeysChanged(_:))
+        numberKeysPopup.toolTip = NSLocalizedString("Function key: ⌥3 is F3, ⌥5 is F5, ⌥0 is F10; with ⌘ as well it is the key with ⌥ (⌥⌘7 is ⌥F7). The function keys go on working.\n\nTab: ⌥1 to ⌥9 go to the first to ninth tab of the active side, ⌥0 to the last.\n\nNot while you type text, and not in a terminal.", comment: "Settings tooltip, Keyboard tab")
+        numberKeysRow.setViews([numberKeysLabel, numberKeysPopup], in: .leading)
+        numberKeysRow.spacing = 8
+        // A hidden row takes no room in a stack.
+        let descriptionStack = NSStackView(views: [layoutDescription, numberKeysRow])
         descriptionStack.orientation = .vertical
         descriptionStack.alignment = .leading
         descriptionStack.spacing = 6
@@ -387,8 +414,9 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
         ])
     }
 
-    @objc private func numberKeysChanged(_ sender: NSButton) {
-        NumberKeys.setEnabled(sender.state == .on)
+    @objc private func numberKeysChanged(_ sender: NSPopUpButton) {
+        guard let use = (sender.selectedItem?.representedObject as? String).flatMap(NumberKeys.Use.init) else { return }
+        NumberKeys.setUse(use)
     }
 
     // MARK: - State
@@ -433,8 +461,9 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
         } else {
             layoutPopup.selectItem(at: ShortcutPreset.allCases.firstIndex(of: store.preset) ?? 0)
         }
-        numberKeysButton.isHidden = store.preset != .classicCommander
-        numberKeysButton.state = NumberKeys.isEnabled() ? .on : .off
+        numberKeysRow.isHidden = store.preset != .classicCommander
+        let use = NumberKeys.use().rawValue
+        numberKeysPopup.select(numberKeysPopup.itemArray.first { $0.representedObject as? String == use })
         renameButton.isEnabled = active != nil
         deleteButton.isEnabled = active != nil
 
@@ -570,7 +599,10 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
             ShortcutLayoutFile.Command(
                 id: entry.id,
                 menu: entry.title,
-                keys: keys(entry),
+                // As the layout names them, so that they fit another keyboard too.
+                keys: store.isCustomized(id: entry.id) ? keys(entry) : store.namedKeys(forID: entry.id, builtIn: entry.builtIn).filter {
+                    keys(entry).contains(ShortcutFormatting.localized($0))
+                },
                 changed: store.isCustomized(id: entry.id)
             )
         }
@@ -703,6 +735,9 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
             recorder.handle(event)
             return nil
         }
+        #if DEBUG
+        testAlertShown?(alert)
+        #endif
         let response = alert.runModal()
         if let monitor {
             NSEvent.removeMonitor(monitor)
@@ -721,6 +756,9 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
                 warning.informativeText = NSLocalizedString("Use it here and take it away from there?", comment: "Shortcut conflict alert text")
                 warning.addButton(withTitle: NSLocalizedString("Use Here", comment: "Alert button"))
                 warning.addButton(withTitle: NSLocalizedString("Cancel", comment: "Alert button"))
+                #if DEBUG
+                testAlertShown?(warning)
+                #endif
                 guard warning.runModal() == .alertFirstButtonReturn else { return }
                 for other in others { store.setKeys(keys(other).filter { $0 != shortcut }, forID: other.id) }
             }
@@ -735,6 +773,51 @@ public final class ShortcutsEditorViewController: NSViewController, NSSearchFiel
         }
         changed()
     }
+
+    #if DEBUG
+    private var testAlertShown: ((NSAlert) -> Void)?
+
+    /// Test runs: records a key for a command in the real recorder. The key
+    /// goes through the event queue as a press does; then the first button
+    /// is clicked, and in the question about a key in use `conflictButton`.
+    /// Answers with the command's keys and with who had the key before.
+    public func testRecord(id: String, slot: Int, key: String, code: UInt16, flags: NSEvent.ModifierFlags, conflictButton: Int, showing: String) -> String {
+        reload()
+        guard let row = shown.firstIndex(where: { $0.id == id }) else { return "no command" }
+        tableView.selectRowIndexes([row], byExtendingSelection: false)
+        var question = ""
+        var alerts = 0
+        func later(_ seconds: TimeInterval, _ action: @escaping @MainActor () -> Void) {
+            let timer = Timer(timeInterval: seconds, repeats: false) { _ in MainActor.assumeIsolated(action) }
+            RunLoop.main.add(timer, forMode: .common)
+            RunLoop.main.add(timer, forMode: .modalPanel)
+        }
+        testAlertShown = { alert in
+            alerts += 1
+            alert.window.alphaValue = 0
+            if alerts > 1 {
+                question = alert.messageText
+                later(0.1) { alert.buttons[conflictButton].performClick(nil) }
+                return
+            }
+            later(0.1) {
+                if let press = NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: alert.window.windowNumber, context: nil, characters: key,
+                    charactersIgnoringModifiers: key, isARepeat: false, keyCode: code
+                ) { NSApp.postEvent(press, atStart: false) }
+            }
+            later(0.3) {
+                // Save stays off when the key was refused.
+                alert.buttons[alert.buttons[0].isEnabled ? 0 : 2].performClick(nil)
+            }
+        }
+        record(slot: slot)
+        testAlertShown = nil
+        let keys = resolved[showing.isEmpty ? id : showing, default: []].map { ShortcutFormatting.displayString(for: $0) }.joined(separator: " ")
+        return keys + (question.isEmpty ? "" : " | " + question)
+    }
+    #endif
 
     @objc private func removeShortcut(_ sender: Any?) {
         guard let entry = selectedEntry else { return }
